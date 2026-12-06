@@ -180,26 +180,27 @@ def test_comprehensive_risk_2024_8_components():
     comp = res.risk_components
     # IEC 62305-2:2024 Annex A & Tables B.3-B.7, C.2 (t_z/8760 = 1.0):
     # A_D = 40*25 + 6*15*65 + 9*pi*225 = 1000 + 5850 + 2025*pi = 13211.7251 m^2
-    # N_D = 2.5 * A_D * 1e-6 = 0.033029312809 /yr
-    # P_B = 1.0 * 0.02 * 1.0 * 0.01 = 2e-4, L_F1("normal") = 5e-2 -> R_B = 3.3029312809e-7
-    # P_SPD("I", S1) = 0.01, L_O1("normal") = 5e-4 -> R_C = 1.6514656404e-7
+    # N_SG = 2*N_G = 5 strike-points/km²/year by Annex A.1 NOTE 1 (provider k unavailable);
+    # N_D = 5 * A_D * 1e-6 = 0.066058625618 /yr.
+    # P_B = 1.0 * 0.02 * 1.0 * 0.01 = 2e-4, L_F1("normal") = 5e-2 -> R_B = 6.6058625618e-7
+    # P_SPD("I", S1) = 0.01, L_O1("normal") = 5e-4 -> R_C = 3.3029312809e-7
     assert res.collection_area_ad_structure_m2 == pytest.approx(13211.7, abs=0.1)
-    assert comp.r_b_physical_damage == pytest.approx(3.3029312809e-7, rel=1e-6)
-    assert comp.r_c_internal_surges == pytest.approx(1.6514656404e-7, rel=1e-6)
+    assert comp.r_b_physical_damage == pytest.approx(6.6058625618e-7, rel=1e-6)
+    assert comp.r_c_internal_surges == pytest.approx(3.3029312809e-7, rel=1e-6)
     # R_A = N_D * P_AT * L_T, not P_LPS with a standalone legacy C_TWS.
     # Eq. (B.2): Class I P_LPS=0.02, concrete r_t=0.01, and no TWS product data
     # means P_am=1 and P_TWS=1, hence P_AT=2e-4. L_T=1e-2.
-    # N_D = 2.5 * 13211.7251 * 1e-6 = 0.033029312809 /yr.
+    # N_D = 2 * 2.5 * 13211.7251 * 1e-6 = 0.066058625618 /yr.
     assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
-    assert comp.r_a_touch_step == pytest.approx(0.033029312809 * 2e-4 * 1e-2, rel=1e-6)
+    assert comp.r_a_touch_step == pytest.approx(0.066058625618 * 2e-4 * 1e-2, rel=1e-6)
     # Service-line term R_U uses A_L = 40 * L (Eq. A.10, aerial power) = 20000 m²;
     # this legacy service-line multiplier remains separately disclosed as unresolved.
     # No TWS performance values were supplied, so the old C_TWS=0.2 credit is not applied.
     assert res.collection_area_al_services_m2 == pytest.approx(20000.0, abs=0.1)
     assert comp.r_u_touch_voltage_service == pytest.approx(
-        2.5 * 20000.0 * 1e-6 * 0.02 * 1e-2 * 0.5, rel=1e-6
+        5.0 * 20000.0 * 1e-6 * 0.02 * 1e-2 * 0.5, rel=1e-6
     )
-    # Total R1 is the sum of the eight Table 3 components (independently recomputed).
+    # This confirms the engine's displayed eight-term subtotal only; it is not the complete 2024 risk-component set.
     _components_sum = (
         comp.r_a_touch_step
         + comp.r_b_physical_damage
