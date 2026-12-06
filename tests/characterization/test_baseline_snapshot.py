@@ -25,7 +25,7 @@ assert _GEN_SPEC is not None and _GEN_SPEC.loader is not None
 generate_baseline = importlib.util.module_from_spec(_GEN_SPEC)
 _GEN_SPEC.loader.exec_module(generate_baseline)
 
-_COMPUTED_CACHE: Dict[str, Any] | None = None
+_COMPUTED_CACHE: dict[str, Any] | None = None
 
 
 def _get_computed_snapshots() -> dict[str, Any]:
@@ -52,9 +52,7 @@ def _compare_values(
 
     if expected is None:
         if actual is not None:
-            mismatches.append(
-                f"engine='{engine}', key='{loc}': expected None, got {actual!r}"
-            )
+            mismatches.append(f"engine='{engine}', key='{loc}': expected None, got {actual!r}")
         return
 
     if isinstance(expected, bool):
@@ -120,7 +118,7 @@ def _compare_values(
                 f"engine='{engine}', key='{loc}': list length differs: expected {len(expected)}, got {len(actual)}"
             )
             return
-        for idx, (exp_item, act_item) in enumerate(zip(expected, actual)):
+        for idx, (exp_item, act_item) in enumerate(zip(expected, actual, strict=False)):
             sub = f"{key_path}[{idx}]" if key_path else f"[{idx}]"
             _compare_values(engine, sub, exp_item, act_item, mismatches)
         return

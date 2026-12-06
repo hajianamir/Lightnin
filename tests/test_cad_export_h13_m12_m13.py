@@ -11,12 +11,11 @@ from pathlib import Path
 
 import ezdxf
 import pytest
-from fastapi.testclient import TestClient
-
 from aegislps_api.main import app
 from aegislps_engine.cad_export import GLTF3DExporter
 from aegislps_engine.dxf_exporter import DXFExporter
 from aegislps_engine.ifc_importer import IFCImporter
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +34,7 @@ def _make_step_ifc(data_lines: list[str]) -> bytes:
         f"{body}\n"
         "ENDSEC;\n"
         "END-ISO-10303-21;\n"
-    ).encode("utf-8")
+    ).encode()
 
 
 # ---------------------------------------------------------------------------

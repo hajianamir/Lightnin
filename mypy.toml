@@ -14,14 +14,3 @@ files = [
   "packages/standards-data",
 ]
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = [
-  "scipy.*",
-  "ezdxf.*",
-  "networkx.*",
-  "shapely.*",
-  "pint.*",
-  "reportlab.*",
-]
-ignore_missing_imports = true

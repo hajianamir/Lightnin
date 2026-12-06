@@ -1,3 +1,3 @@
-from .repository import StandardsRepository, StandardPart, StandardParameter
+from .repository import StandardParameter, StandardPart, StandardsRepository
 
 __all__ = ["StandardsRepository", "StandardPart", "StandardParameter"]

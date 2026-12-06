@@ -1,10 +1,18 @@
 import pytest
-from aegislps_engine.optimization import DesignOptimizationEngine, OptimizationInput, ProtectedTarget
-from aegislps_engine.pv_module import PVEngineeringModule, PVArraySpecification
-from aegislps_engine.cad_export import GLTF3DExporter
 from aegislps_domain.integrity import ProjectIntegrityEngine
+from aegislps_engine.cad_export import GLTF3DExporter
+from aegislps_engine.optimization import (
+    DesignOptimizationEngine,
+    OptimizationInput,
+    ProtectedTarget,
+)
+from aegislps_engine.pv_module import PVArraySpecification, PVEngineeringModule
 
-@pytest.mark.xfail(strict=True, reason="C1 physics: ground-referenced single-rod protection at roof z=15 m with R=20 m is <= 0.635 m; no roof coverage is reached by the 1..5 m rods in the current search space. Known open finding; see docs/KNOWN_ISSUES.md H7 / optimizer redesign (step 3.3).")
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="C1 physics: ground-referenced single-rod protection at roof z=15 m with R=20 m is <= 0.635 m; no roof coverage is reached by the 1..5 m rods in the current search space. Known open finding; see docs/KNOWN_ISSUES.md H7 / optimizer redesign (step 3.3).",
+)
 def test_design_optimization_coverage_improvement():
     engine = DesignOptimizationEngine()
     inp = OptimizationInput(
@@ -19,7 +27,7 @@ def test_design_optimization_coverage_improvement():
             ProtectedTarget(id="t5", x=0.0, y=0.0, z=16.5),
         ],
         iterations=50,
-        random_seed=123
+        random_seed=123,
     )
     res = engine.optimize_air_terminations(inp)
     assert len(res.selected_rods) >= 2
@@ -27,9 +35,10 @@ def test_design_optimization_coverage_improvement():
     assert res.total_rod_cost > 0
     assert res.iterations_run == 50
 
+
 def test_pv_rooftop_isolated_clearance():
     pv_engine = PVEngineeringModule()
-    
+
     # Case 1: Adequate physical clearance (1.5m > 0.6m req) -> Isolated PASS
     pv_isolated = PVArraySpecification(
         tilt_angle_deg=15.0,
@@ -67,22 +76,24 @@ def test_pv_rooftop_isolated_clearance():
     assert res_close.requires_equipotential_bonding is True
     assert res_close.status == "BONDING_MANDATORY"
 
+
 def test_gltf_3d_export():
     gltf_json = GLTF3DExporter.export_gltf_scene(30.0, 20.0, 15.0, [])
     assert "asset" in gltf_json
     assert "Building_Envelope" in gltf_json
     assert "2.0" in gltf_json
 
+
 def test_cryptographic_project_integrity():
     proj_data = {
         "project_id": "proj-uuid-1234",
         "name": "Substation LPS Design",
         "lps_class": "I",
-        "approved": True
+        "approved": True,
     }
     checksum = ProjectIntegrityEngine.compute_project_checksum(proj_data)
     assert isinstance(checksum, str)
-    assert len(checksum) == 64 # SHA-256 hex string
+    assert len(checksum) == 64  # SHA-256 hex string
 
     # Verify matching integrity
     assert ProjectIntegrityEngine.verify_project_integrity(proj_data, checksum) is True

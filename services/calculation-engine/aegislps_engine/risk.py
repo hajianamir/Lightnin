@@ -38,14 +38,9 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
         )
 
     if isinstance(inputs.number_of_occupants, bool) or inputs.number_of_occupants < 0:
-        raise ValueError(
-            f"number_of_occupants must be >= 0, got {inputs.number_of_occupants!r}."
-        )
+        raise ValueError(f"number_of_occupants must be >= 0, got {inputs.number_of_occupants!r}.")
 
-    if (
-        not isinstance(inputs.lps_class, str)
-        or inputs.lps_class not in _VALID_INPUT_LPS_CLASSES
-    ):
+    if not isinstance(inputs.lps_class, str) or inputs.lps_class not in _VALID_INPUT_LPS_CLASSES:
         raise ValueError(
             f"lps_class must be one of {_VALID_INPUT_LPS_CLASSES}, got {inputs.lps_class!r}."
         )
@@ -62,6 +57,9 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
         tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
         tws_probability_of_detection=inputs.tws_probability_of_detection,
         tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+        tws_complies_with_iec_62793=inputs.tws_complies_with_iec_62793,
+        tws_protective_actions_activated=inputs.tws_protective_actions_activated,
+        tws_lead_time_sufficient=inputs.tws_lead_time_sufficient,
     )
     tws_data_supplied = any(
         value is not None
@@ -72,12 +70,9 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
         )
     )
     if tws_data_supplied and (
-        not isinstance(inputs.tws_data_source, str)
-        or not inputs.tws_data_source.strip()
+        not isinstance(inputs.tws_data_source, str) or not inputs.tws_data_source.strip()
     ):
-        raise ValueError(
-            "tws_data_source is required when TWS performance data is supplied."
-        )
+        raise ValueError("tws_data_source is required when TWS performance data is supplied.")
     if not tws_data_supplied and inputs.tws_data_source is not None:
         raise ValueError(
             "tws_data_source cannot be provided without complete TWS performance data."
@@ -97,7 +92,8 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
     elif inputs.fire_risk_level is not None:
         r_f(inputs.fire_risk_level)
     else:
-        assert inputs.fire_risk_rf is not None
+        if inputs.fire_risk_rf is None:
+            raise ValueError("fire_risk_rf is required when fire_risk_level is absent.")
         map_fire_risk_rf(inputs.fire_risk_rf)
 
     p_spd(
@@ -151,6 +147,9 @@ class RiskAssessmentInput(BaseModel):
     touch_step_protection_measures: list[str] = Field(default_factory=list)
     touch_step_surface_type: str = "agricultural_concrete"
     has_tws_early_warning: bool = False
+    tws_complies_with_iec_62793: bool = False
+    tws_protective_actions_activated: bool = False
+    tws_lead_time_sufficient: bool = False
     tws_failure_to_warn_ratio: float | None = None
     tws_probability_of_detection: float | None = None
     tws_pod_lead_time_min: float | None = None
@@ -162,7 +161,9 @@ class RiskAssessmentInput(BaseModel):
         True  # Unused legacy field; provisions enters via r_p in P_B only
     )
     has_coordinated_spd: bool  # Required: coordinated SPD system installed
-    number_of_occupants: int = 100  # Unused in current R1 component formulas; retained for schema compatibility
+    number_of_occupants: int = (
+        100  # Unused in current R1 component formulas; retained for schema compatibility
+    )
     time_in_structure_hours_per_year: float = 8760.0  # IEC 62305-2:2024 Clause B.11 Eq. (B.14) NOTE 1 (p. 70): t_z / 8760 = 1 when unknown
 
     @field_validator(
@@ -188,18 +189,17 @@ class RiskAssessmentInput(BaseModel):
     @field_validator("touch_step_protection_measures", mode="before")
     @classmethod
     def _validate_touch_step_measures(cls, value):
-        if not isinstance(value, list) or any(
-            not isinstance(item, str) for item in value
-        ):
-            raise ValueError(
-                "touch_step_protection_measures must be a list of strings."
-            )
+        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+            raise ValueError("touch_step_protection_measures must be a list of strings.")
         return value
 
     @field_validator(
         "has_automatic_fire_system",
         "has_coordinated_spd",
         "has_tws_early_warning",
+        "tws_complies_with_iec_62793",
+        "tws_protective_actions_activated",
+        "tws_lead_time_sufficient",
         mode="before",
     )
     @classmethod
@@ -250,14 +250,18 @@ class RiskManagementEngine:
     def evaluate_r1_risk(self, inputs: RiskAssessmentInput) -> RiskAssessmentResult:
         _validate_risk_inputs(inputs)
 
-        l, w, h = (
+        length_m, width_m, height_m = (
             inputs.structure_length_m,
             inputs.structure_width_m,
             inputs.structure_height_m,
         )
 
         # IEC 62305-2 collection area A_D = L*W + 2*(3*H)*(L+W) + pi*(3*H)^2
-        ad = (l * w) + 6.0 * h * (l + w) + 9.0 * np.pi * (h**2)
+        ad = (
+            (length_m * width_m)
+            + 6.0 * height_m * (length_m + width_m)
+            + 9.0 * np.pi * (height_m**2)
+        )
 
         # Expected direct strikes per year N_D = N_g * A_D * C_D * 10^-6
         nd = inputs.ng_flashes_per_km2_year * ad * inputs.environmental_cd * 1e-6
@@ -272,26 +276,34 @@ class RiskManagementEngine:
             tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
             tws_probability_of_detection=inputs.tws_probability_of_detection,
             tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+            tws_complies_with_iec_62793=inputs.tws_complies_with_iec_62793,
+            tws_protective_actions_activated=inputs.tws_protective_actions_activated,
+            tws_lead_time_sufficient=inputs.tws_lead_time_sufficient,
         )
         p_at_notes = p_at_touch_step_notes(
             lps_class=inputs.lps_class,
             protection_measures=inputs.touch_step_protection_measures,
             surface_type=inputs.touch_step_surface_type,
-            surface_type_was_provided="touch_step_surface_type"
-            in inputs.model_fields_set,
+            surface_type_was_provided="touch_step_surface_type" in inputs.model_fields_set,
             has_tws=inputs.has_tws_early_warning,
             tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
             tws_probability_of_detection=inputs.tws_probability_of_detection,
             tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
             tws_data_source=inputs.tws_data_source,
+            tws_complies_with_iec_62793=inputs.tws_complies_with_iec_62793,
+            tws_protective_actions_activated=inputs.tws_protective_actions_activated,
+            tws_lead_time_sufficient=inputs.tws_lead_time_sufficient,
         )
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
-        assert inputs.fire_risk_level is not None or inputs.fire_risk_rf is not None
+        if inputs.fire_risk_level is None and inputs.fire_risk_rf is None:
+            raise ValueError(
+                "Either fire_risk_level or fire_risk_rf is required for risk evaluation."
+            )
         fire_level = (
             inputs.fire_risk_level
             if inputs.fire_risk_level is not None
-            else map_fire_risk_rf(inputs.fire_risk_rf)  # type: ignore[arg-type]
+            else map_fire_risk_rf(inputs.fire_risk_rf)
         )
         pb_val = p_b(
             lps_class=inputs.lps_class,

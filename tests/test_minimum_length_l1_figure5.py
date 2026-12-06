@@ -8,9 +8,9 @@ Primary source:
 """
 
 import io
+
 import docx
 import pytest
-
 from aegislps_domain.models import Building, Project
 from aegislps_engine.earthing import (
     EarthingAssessmentInput,
@@ -77,9 +77,7 @@ def test_class_ii_l1_figure5_values(rho: float, expected_m: float) -> None:
         (3000.0, 48.5),
     ],
 )
-def test_class_ii_l1_flat_segment_and_knee_threshold(
-    rho: float, expected_m: float
-) -> None:
+def test_class_ii_l1_flat_segment_and_knee_threshold(rho: float, expected_m: float) -> None:
     """IEC 62305-3:2024 Clause 5.4.2.2, Figure 5 (p. 34) Class II knee at (800 ohm.m, 5 m)."""
     computed = EarthingEngine.get_iec_min_length_l1("II", rho)
     if rho <= 800.0:
@@ -165,11 +163,13 @@ def test_class_ii_rise_versus_endpoint_semantics():
 
     assert E.get_iec_min_length_l1("II", 800.0) == 5.0
     assert E.get_iec_min_length_l1("II", 3000.0) == pytest.approx(48.5, abs=1e-12)
-    assert E.get_iec_min_length_l1("II", 3000.0) - E.get_iec_min_length_l1("II", 800.0) == pytest.approx(43.5, abs=1e-12)
+    assert E.get_iec_min_length_l1("II", 3000.0) - E.get_iec_min_length_l1(
+        "II", 800.0
+    ) == pytest.approx(43.5, abs=1e-12)
     # Linear in the ramp: equal increments in rho give equal increments in l1.
     d = 220.0  # 1/10 of the 2200 ohm.m span -> exactly 4.35 m per step
     vals = [E.get_iec_min_length_l1("II", 800.0 + i * d) for i in range(11)]
-    incs = [b - a for a, b in zip(vals, vals[1:])]
+    incs = [b - a for a, b in zip(vals, vals[1:], strict=False)]
     assert all(inc == pytest.approx(4.35, abs=1e-12) for inc in incs)
     assert vals[-1] == pytest.approx(48.5, abs=1e-12)
     # The value at 3000 must NEVER be the bare rise constant.

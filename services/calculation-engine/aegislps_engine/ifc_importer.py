@@ -13,9 +13,7 @@ from typing import Any
 
 _DATA_SECTION_RE = re.compile(r"\bDATA\s*;(.*?)\bENDSEC\s*;", re.IGNORECASE | re.DOTALL)
 _CARTESIAN_KEYWORD_RE = re.compile(r"\bIFCCARTESIANPOINT\b", re.IGNORECASE)
-_CARTESIAN_POINT_RE = re.compile(
-    r"\bIFCCARTESIANPOINT\s*\(\s*\(([^()]*)\)\s*\)", re.IGNORECASE
-)
+_CARTESIAN_POINT_RE = re.compile(r"\bIFCCARTESIANPOINT\s*\(\s*\(([^()]*)\)\s*\)", re.IGNORECASE)
 _SI_LENGTH_UNIT_RE = re.compile(
     r"\bIFCSIUNIT\s*\(\s*[^,]+,\s*\.LENGTHUNIT\.\s*,\s*(\.[A-Z_]+\.|\$)\s*,\s*\.METRE\.\s*\)",
     re.IGNORECASE,
@@ -99,9 +97,7 @@ class IFCImporter:
             raise ValueError("IFC payload must not be empty (0 bytes).")
         stripped = bytes(file_content).lstrip()
         if not stripped.startswith(b"ISO-10303-21"):
-            raise ValueError(
-                "Invalid IFC STEP header: payload must start with 'ISO-10303-21'."
-            )
+            raise ValueError("Invalid IFC STEP header: payload must start with 'ISO-10303-21'.")
 
         try:
             text = stripped.decode("utf-8")
@@ -117,13 +113,9 @@ class IFCImporter:
         total_keyword_hits = len(_CARTESIAN_KEYWORD_RE.findall(data_section))
         point_matches = list(_CARTESIAN_POINT_RE.finditer(data_section))
         if total_keyword_hits != len(point_matches):
-            return _failed_parse(
-                "Malformed IFCCARTESIANPOINT coordinate list in IFC DATA section."
-            )
+            return _failed_parse("Malformed IFCCARTESIANPOINT coordinate list in IFC DATA section.")
         if not point_matches:
-            return _failed_parse(
-                "No IFCCARTESIANPOINT entities found in IFC DATA section."
-            )
+            return _failed_parse("No IFCCARTESIANPOINT entities found in IFC DATA section.")
 
         scale, unit_warning = _detect_length_scale(data_section)
         points_3d: list[tuple[float, float, float]] = []
@@ -131,17 +123,13 @@ class IFCImporter:
         for match in point_matches:
             raw_coords = [tok.strip() for tok in match.group(1).split(",")]
             if len(raw_coords) not in (2, 3) or any(tok == "" for tok in raw_coords):
-                return _failed_parse(
-                    "IFCCARTESIANPOINT must contain 2 or 3 numeric coordinates."
-                )
+                return _failed_parse("IFCCARTESIANPOINT must contain 2 or 3 numeric coordinates.")
             parsed_coords: list[float] = []
             for tok in raw_coords:
                 try:
                     val = float(tok)
                 except ValueError:
-                    return _failed_parse(
-                        f"Non-numeric coordinate {tok!r} in IFCCARTESIANPOINT."
-                    )
+                    return _failed_parse(f"Non-numeric coordinate {tok!r} in IFCCARTESIANPOINT.")
                 if not math.isfinite(val):
                     return _failed_parse(
                         "Non-finite coordinate value encountered in IFCCARTESIANPOINT."
@@ -149,9 +137,7 @@ class IFCImporter:
                 parsed_coords.append(val * scale)
 
             if len(parsed_coords) == 3:
-                points_3d.append(
-                    (parsed_coords[0], parsed_coords[1], parsed_coords[2])
-                )
+                points_3d.append((parsed_coords[0], parsed_coords[1], parsed_coords[2]))
 
         if not points_3d:
             return _failed_parse(

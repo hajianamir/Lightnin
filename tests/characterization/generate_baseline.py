@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
 from aegislps_domain.models import (
     Building,
     ConductorNode,
@@ -61,7 +60,7 @@ from aegislps_engine.spd_coordination import (
     SPDEntry,
 )
 from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
-from aegislps_engine.uq_engine import UQSimulationConfig, UncertaintyQuantificationEngine
+from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
 from aegislps_geometry.mesh_method import MeshMethodEngine, MeshMethodInput
 from aegislps_geometry.mesh_rolling_sphere import (
     ArbitraryMeshRollingSphereEngine,
@@ -83,8 +82,7 @@ def serialize_value(obj: Any) -> Any:
         return serialize_value(obj.value)
     if isinstance(obj, dict):
         return {
-            str(k): serialize_value(v)
-            for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))
+            str(k): serialize_value(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))
         }
     if isinstance(obj, np.ndarray):
         return [serialize_value(v) for v in obj.tolist()]
@@ -120,14 +118,8 @@ def _build_separation_project(num_segments: int) -> Project:
         project_id="baseline-project",
         name="Baseline Project",
         lps_class="I",
-        building=Building(
-            length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"
-        ),
-        nodes=[
-            ConductorNode(
-                id="n1", x=0.0, y=0.0, z=15.0, node_type="air_termination"
-            )
-        ],
+        building=Building(length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"),
+        nodes=[ConductorNode(id="n1", x=0.0, y=0.0, z=15.0, node_type="air_termination")],
         segments=segments,
         separation_points=[
             SeparationPoint(
@@ -213,17 +205,17 @@ def compute_all_snapshots() -> dict[str, Any]:
     # 3. TouchStepEngine
     # Test fixture: explicit former defaults for characterization invariance.
     ts_engine = TouchStepEngine()
-    ts_common = dict(
-        lps_class="I",
-        soil_resistivity_ohm_m=100.0,
-        surface_layer_material="bare_soil",
-        fault_duration_s=0.05,
-        body_weight_kg=70.0,
-        peak_impulse_current_ka=100.0,
-        down_conductor_radius_m=0.005,
-        earth_potential_rise_v=10000.0,
-        electrode_equivalent_radius_m=2.0,
-    )
+    ts_common = {
+        "lps_class": "I",
+        "soil_resistivity_ohm_m": 100.0,
+        "surface_layer_material": "bare_soil",
+        "fault_duration_s": 0.05,
+        "body_weight_kg": 70.0,
+        "peak_impulse_current_ka": 100.0,
+        "down_conductor_radius_m": 0.005,
+        "earth_potential_rise_v": 10000.0,
+        "electrode_equivalent_radius_m": 2.0,
+    }
     raw["touch_step"] = {
         "default": ts_engine.evaluate(TouchStepAssessmentInput(**ts_common)),
         "restricted_access_perimeter": ts_engine.evaluate(
@@ -292,36 +284,30 @@ def compute_all_snapshots() -> dict[str, Any]:
     # 6. ComprehensiveRisk2024Engine
     # Test fixture assumption: normal-loss structure with explicit former defaults. Not defaults.
     comp_risk_engine = ComprehensiveRisk2024Engine()
-    comp_base = dict(
-        structure_length_m=40.0,
-        structure_width_m=25.0,
-        structure_height_m=15.0,
-        ng_flashes_per_km2_year=2.5,
-        environmental_cd=1.0,
-        lps_class="I",
-        loss_category="normal",
-        has_coordinated_spd=True,
-        has_tws_early_warning=True,
-        fire_risk_rf=0.01,
-    )
+    comp_base = {
+        "structure_length_m": 40.0,
+        "structure_width_m": 25.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 2.5,
+        "environmental_cd": 1.0,
+        "lps_class": "I",
+        "loss_category": "normal",
+        "has_coordinated_spd": True,
+        "has_tws_early_warning": True,
+        "fire_risk_rf": 0.01,
+    }
     raw["comprehensive_risk"] = {
-        "default": comp_risk_engine.evaluate_risk(
-            ComprehensiveRiskInput(**comp_base)
-        ),
+        "default": comp_risk_engine.evaluate_risk(ComprehensiveRiskInput(**comp_base)),
         "incoming_line_transformer_unshielded": comp_risk_engine.evaluate_risk(
             ComprehensiveRiskInput(
                 **comp_base,
-                incoming_lines=[
-                    IncomingServiceLine(transformer_present=True, shielded=False)
-                ],
+                incoming_lines=[IncomingServiceLine(transformer_present=True, shielded=False)],
             )
         ),
         "incoming_line_no_transformer_shielded": comp_risk_engine.evaluate_risk(
             ComprehensiveRiskInput(
                 **comp_base,
-                incoming_lines=[
-                    IncomingServiceLine(transformer_present=False, shielded=True)
-                ],
+                incoming_lines=[IncomingServiceLine(transformer_present=False, shielded=True)],
             )
         ),
     }

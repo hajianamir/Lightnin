@@ -3,7 +3,7 @@
   "calculation_notes": [
     "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
     "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
-    "P_TWS=1.0: no applicable TWS performance data were supplied; this follows Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit.",
+    "P_TWS=1.0; no TWS reduction credit was applied because no TWS was attested; complete FTWR/POD/lead-time data were not supplied. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
     "R1 status is indeterminate: this engine reports only R_A, R_B, and R_C; the remaining IEC 62305-2 Table 3 risk components are not included. The reported component sum is not a complete whole-structure R1 assessment; mitigation suggestions are preliminary."
   ],
   "collection_area_ad_m2": 11461.7,

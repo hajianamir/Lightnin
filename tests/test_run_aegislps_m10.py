@@ -57,9 +57,7 @@ def test_import_run_aegislps_has_no_side_effects(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     popen_calls: list[tuple] = []
-    monkeypatch.setattr(
-        subprocess, "Popen", lambda *a, **kw: popen_calls.append((a, kw))
-    )
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: popen_calls.append((a, kw)))
 
     _ensure_fallback_repo_root()
 

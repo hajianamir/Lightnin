@@ -67,15 +67,9 @@ def test_neumann_parallel_10m_matches_40pt_reference_within_1e6(
     seg_1 = SkewSegment3D(start=(0.0, 0.0, 0.0), end=(10.0, 0.0, 0.0))
     seg_2 = SkewSegment3D(start=(0.0, spacing_m, 0.0), end=(10.0, spacing_m, 0.0))
 
-    m_10 = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_1, seg_2, num_gauss_points=10
-    )
-    m_20 = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_1, seg_2, num_gauss_points=20
-    )
-    m_40 = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_1, seg_2, num_gauss_points=40
-    )
+    m_10 = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2, num_gauss_points=10)
+    m_20 = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2, num_gauss_points=20)
+    m_40 = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2, num_gauss_points=40)
 
     assert m_10 == pytest.approx(ref_40pt_h, rel=1e-6)
     assert m_20 == pytest.approx(ref_40pt_h, rel=1e-6)
@@ -123,9 +117,7 @@ def test_neumann_collinear_1mm_gap_and_noncollinear_crossing_converge():
     # Non-collinear 0.1 m segments sharing endpoint (0, 0, 0) at 60 deg:
     # Exact analytical integral = (mu_0 / (4*pi)) * L * cos(60 deg) * 2 * ln(3) = 1e-7 * 0.1 * ln(3)
     seg_v1 = SkewSegment3D(start=(0.0, 0.0, 0.0), end=(0.1, 0.0, 0.0))
-    seg_v2 = SkewSegment3D(
-        start=(0.0, 0.0, 0.0), end=(0.05, 0.05 * math.sqrt(3.0), 0.0)
-    )
+    seg_v2 = SkewSegment3D(start=(0.0, 0.0, 0.0), end=(0.05, 0.05 * math.sqrt(3.0), 0.0))
     m_vert = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_v1, seg_v2)
     assert m_vert == pytest.approx(1.098612288668e-08, rel=1e-6)
 
@@ -156,9 +148,7 @@ def test_arbitrary_mesh_rolling_sphere_protection():
     tips = [(0.0, 0.0, 20.0)]  # 5m rod above roof at z=15m
 
     res = engine.evaluate_mesh_protection(
-        MeshRollingSphereInput(
-            sphere_radius_m=20.0, triangles=triangles, air_termination_tips=tips
-        )
+        MeshRollingSphereInput(sphere_radius_m=20.0, triangles=triangles, air_termination_tips=tips)
     )
 
     assert res.evaluated_faces_count == 2
@@ -183,9 +173,7 @@ def test_comprehensive_risk_2024_8_components():
         has_coordinated_spd=True,
         has_tws_early_warning=True,
         loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
-        incoming_lines=[
-            IncomingServiceLine(service_type="aerial_power", line_length_m=500.0)
-        ],
+        incoming_lines=[IncomingServiceLine(service_type="aerial_power", line_length_m=500.0)],
     )
     res = engine.evaluate_risk(inp)
 

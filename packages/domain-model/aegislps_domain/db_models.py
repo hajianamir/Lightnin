@@ -1,16 +1,13 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import (
-    Boolean,
     Column,
     DateTime,
     Float,
     ForeignKey,
     String,
-    Text,
-    create_engine,
 )
-from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
 
@@ -32,9 +29,7 @@ class ProjectDB(Base):
         onupdate=lambda: datetime.now(UTC),
     )
 
-    nodes = relationship(
-        "ConductorNodeDB", back_populates="project", cascade="all, delete-orphan"
-    )
+    nodes = relationship("ConductorNodeDB", back_populates="project", cascade="all, delete-orphan")
     separation_points = relationship(
         "SeparationPointDB", back_populates="project", cascade="all, delete-orphan"
     )

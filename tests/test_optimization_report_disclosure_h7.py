@@ -13,7 +13,6 @@ import io
 import zipfile
 
 import pytest
-
 from aegislps_domain.models import Building, ConductorNode, Project, SeparationPoint
 from aegislps_engine.optimization import ROOF_COVERAGE_VERIFICATION_NOTE
 from aegislps_reporting.docx_renderer import DOCXReportRenderer
@@ -53,7 +52,16 @@ def _project() -> Project:
 def _optimization_payload() -> dict:
     return {
         "roof_coverage_verification_note": ROOF_COVERAGE_VERIFICATION_NOTE,
-        "coverage_percentage": None,
+        "coverage_percentage": 80.0,
+        "search_method": "simulated_annealing_heuristic",
+        "objective_definition": "covered targets minus rod-count penalty; not a Pareto optimum",
+        "coverage_basis": "finite_user_supplied_target_coordinates",
+        "target_coverage_certified": False,
+        "optimality_certified": False,
+        "limitations": [
+            "Global optimality is not certified.",
+            "Continuous roof coverage is not verified.",
+        ],
         "selected_rods": [
             {"id": "n1", "x": 0.0, "y": 0.0, "z": 10.0},
             {"id": "n2", "x": 5.0, "y": 5.0, "z": 10.0},
@@ -78,6 +86,9 @@ def test_h7_docx_report_discloses_roof_coverage_limitation() -> None:
     assert "LIMITATION" in xml
     # A reader must be told the result is not a verified compliance figure.
     assert "NOT a roof-coverage" in xml or "independently verified" in xml
+    assert "simulated_annealing_heuristic" in xml
+    assert "global optimality" in xml.lower()
+    assert "finite_user_supplied_target_coordinates" in xml
 
 
 def test_h7_docx_report_omits_section_without_optimizer_data() -> None:
@@ -103,10 +114,9 @@ def test_h7_note_text_matches_engine_constant() -> None:
 
 def test_h7_docx_endpoint_returns_report_with_disclosure() -> None:
     """End-to-end: POST /api/v1/reports/docx must return 200 and a report carrying the disclosure."""
-    fastapi = pytest.importorskip("fastapi")
-    from fastapi.testclient import TestClient
-
+    pytest.importorskip("fastapi")
     from aegislps_api.main import app
+    from fastapi.testclient import TestClient
 
     client = TestClient(app)
     response = client.post(
@@ -122,7 +132,13 @@ def test_h7_docx_endpoint_returns_report_with_disclosure() -> None:
                 "roof_type": "flat",
             },
             "nodes": [
-                {"id": "n1", "x": 0.0, "y": 0.0, "z": 10.0, "node_type": "air_termination"}
+                {
+                    "id": "n1",
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 10.0,
+                    "node_type": "air_termination",
+                }
             ],
             "separation_points": [
                 {

@@ -7,13 +7,11 @@ exercising ProjectIntegrityEngine run without modifying their assertions.
 from __future__ import annotations
 
 import os
-from typing import Iterator
+from collections.abc import Iterator
 
 import pytest
 
-TEST_ONLY_SESSION_INTEGRITY_KEY = (
-    "test-only-aegislps-session-hmac-key-not-for-production-0001"
-)
+TEST_ONLY_SESSION_INTEGRITY_KEY = "test-only-aegislps-session-hmac-key-not-for-production-0001"
 
 
 @pytest.fixture(scope="session", autouse=True)

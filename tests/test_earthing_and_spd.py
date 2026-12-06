@@ -37,18 +37,14 @@ def test_earthing_type_b_ring_dwight():
     assert res.meets_iec_l1_requirement is True
     # The reported length is the conductor circumference 2*pi*15 = 94.2478 m, which is NOT the
     # quantity used for compliance (it is ~18.8x larger than r_e and would mask a failing ring).
-    assert res.actual_effective_length_m == pytest.approx(
-        2.0 * math.pi * 15.0, rel=1e-2
-    )
+    assert res.actual_effective_length_m == pytest.approx(2.0 * math.pi * 15.0, rel=1e-2)
 
     # Sunde equivalent-radius ring resistance, recomputed here independently from the closed form:
     #   R = rho/(pi^2 * D) * ln(4D / sqrt(2*a*h)),  D = 2*r_ring, a = conductor radius, h = burial depth
     _rho, _r_ring, _dia, _h = 100.0, 15.0, 0.01, 0.5
     _a = _dia / 2.0
     _D = 2.0 * _r_ring
-    _ring_oracle = (_rho / (math.pi**2 * _D)) * math.log(
-        4.0 * _D / math.sqrt(2.0 * _a * _h)
-    )
+    _ring_oracle = (_rho / (math.pi**2 * _D)) * math.log(4.0 * _D / math.sqrt(2.0 * _a * _h))
     assert res.stationary_resistance_r_ohm == pytest.approx(_ring_oracle, rel=1e-2)
 
     # Soil ionisation can only REDUCE the apparent impulse impedance relative to the stationary
@@ -239,13 +235,9 @@ def test_iec62305_2_risk_components():
     # for Class I, no attested measures, concrete surface, and no verified TWS data.
     # L_T = 1e-2 * (t_z/8760) = 2.5e-3 for this fixture.
     assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
-    assert res.risk_ra_touch_step == pytest.approx(
-        0.050274333882 * 2e-4 * (1e-2 * 0.25), rel=1e-6
-    )
+    assert res.risk_ra_touch_step == pytest.approx(0.050274333882 * 2e-4 * (1e-2 * 0.25), rel=1e-6)
     assert res.risk_r1_loss_of_life == pytest.approx(
-        res.risk_ra_touch_step
-        + res.risk_rb_physical_damage
-        + res.risk_rc_internal_systems
+        res.risk_ra_touch_step + res.risk_rb_physical_damage + res.risk_rc_internal_systems
     )
     assert res.risk_acceptable is None
     assert res.risk_assessment_complete is False

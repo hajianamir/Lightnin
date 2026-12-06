@@ -1,12 +1,12 @@
 import math
-import numpy as np
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+import numpy as np
 from aegislps_geometry.rolling_sphere import (
     ROLLING_SPHERE_RADIUS_M_BY_CLASS,
     RollingSphereEngine,
 )
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # IEC 62305-3:2024, Clause 5.2.2.1, Table 2 (p. 21),
 # "Table 2 – Values of rolling sphere radius, mesh size and protection angle
@@ -20,6 +20,17 @@ _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
 ROOF_COVERAGE_VERIFICATION_NOTE = (
     "Roof coverage not verified (H7): the optimizer evaluates "
     "ground-referenced (z = 0) rolling-sphere coverage only."
+)
+OPTIMIZATION_LIMITATIONS_NOTE = (
+    "Heuristic search limitation: simulated annealing evaluates only the supplied "
+    "discrete target coordinates; it does not certify continuous roof coverage, "
+    "global optimality, a Pareto frontier, separation-distance constraints, or "
+    "construction compliance. Rod cost is a configured proxy, not a quotation."
+)
+OPTIMIZATION_METHOD = "simulated_annealing_heuristic"
+OPTIMIZATION_OBJECTIVE_DEFINITION = (
+    "covered_user_targets - 0.2 * selected_rod_count; this scalar search score "
+    "is not a monetary optimum or Pareto-front result."
 )
 
 
@@ -115,9 +126,7 @@ class OptimizationInput(BaseModel):
     @classmethod
     def _validate_lps_class(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator("building_bounds", mode="before")
@@ -128,9 +137,7 @@ class OptimizationInput(BaseModel):
                 f"building_bounds must be a 4-tuple (min_x, min_y, max_x, max_y), got {v!r}."
             )
         if len(v) != 4:
-            raise ValueError(
-                f"building_bounds must have length 4, got {len(v)}."
-            )
+            raise ValueError(f"building_bounds must have length 4, got {len(v)}.")
         min_x = _check_finite_float("building_bounds[0] (min_x)", v[0])
         min_y = _check_finite_float("building_bounds[1] (min_y)", v[1])
         max_x = _check_finite_float("building_bounds[2] (max_x)", v[2])
@@ -152,9 +159,7 @@ class OptimizationInput(BaseModel):
 
     @field_validator("targets_to_protect")
     @classmethod
-    def _validate_targets_non_empty(
-        cls, v: list[ProtectedTarget]
-    ) -> list[ProtectedTarget]:
+    def _validate_targets_non_empty(cls, v: list[ProtectedTarget]) -> list[ProtectedTarget]:
         if not v:
             raise ValueError("targets_to_protect must not be empty.")
         return v
@@ -170,9 +175,7 @@ class OptimizationInput(BaseModel):
     @classmethod
     def _validate_positive_hyperparams(cls, v: Any, info) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                f"{info.field_name} must be a positive int, not bool; got {v!r}."
-            )
+            raise ValueError(f"{info.field_name} must be a positive int, not bool; got {v!r}.")
         if v < 1:
             raise ValueError(f"{info.field_name} must be >= 1, got {v!r}.")
         return v
@@ -181,9 +184,7 @@ class OptimizationInput(BaseModel):
     @classmethod
     def _validate_random_seed(cls, v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                f"random_seed must be an int >= 0, not bool; got {v!r}."
-            )
+            raise ValueError(f"random_seed must be an int >= 0, not bool; got {v!r}.")
         if v < 0:
             raise ValueError(f"random_seed must be >= 0, got {v!r}.")
         return v
@@ -220,9 +221,20 @@ class OptimizationResult(BaseModel):
     coverage_percentage: float
     total_rod_cost: float
     iterations_run: int
-    pareto_score: float
+    heuristic_objective_score: float
     status: str
+    search_method: str = OPTIMIZATION_METHOD
+    objective_definition: str = OPTIMIZATION_OBJECTIVE_DEFINITION
+    coverage_basis: str = "finite_user_supplied_target_coordinates"
+    target_coverage_certified: bool = False
+    optimality_certified: bool = False
     roof_coverage_verification_note: str = ROOF_COVERAGE_VERIFICATION_NOTE
+    limitations: list[str] = Field(
+        default_factory=lambda: [
+            ROOF_COVERAGE_VERIFICATION_NOTE,
+            OPTIMIZATION_LIMITATIONS_NOTE,
+        ]
+    )
     diagnostics: list[str] = Field(default_factory=list)
 
     @property
@@ -232,27 +244,29 @@ class OptimizationResult(BaseModel):
 
 class DesignOptimizationEngine:
     """
-    Advanced Multi-Objective Design Optimization Engine.
+    Heuristic air-termination candidate search using simulated annealing.
 
-    Optimizes:
-    - Minimal rod count & total installation cost
-    - Maximal rolling-sphere geometric protection coverage
-    - Zero separation-distance violation constraints
-    Uses simulated annealing with stochastic multi-candidate mutations.
+    The routine scores only whether the supplied discrete target coordinates are
+    covered by at least one candidate rod under the rolling-sphere point check,
+    then applies a scalar rod-count penalty. The configured rod-cost proxy is
+    reported separately and does not form a validated cost optimum. No separation-
+    distance constraint is evaluated here. This search does not establish global
+    optimality, a Pareto frontier, continuous roof coverage, or standards compliance.
 
-    Geometric coverage is evaluated via RollingSphereEngine(r).check_surface_exposure
-    using ground z = 0 as the reference plane and absolute rod tip elevation
-    tip_z = rod.z + rod.height_m above z = 0 (replacing the earlier sphere
-    formula referenced only to the rod tip without ground contact).
+    Point coverage is evaluated by ``RollingSphereEngine.check_surface_exposure``
+    against rolling spheres referenced to ground z = 0; a rod tip is at
+    ``rod.z + rod.height_m``. The roof-plane limitation is separately disclosed.
     """
 
-    def _search(
-        self, inp: OptimizationInput
-    ) -> tuple[OptimizationResult, list[tuple[int, float]]]:
+    def _search(self, inp: OptimizationInput) -> tuple[OptimizationResult, list[tuple[int, float]]]:
         if not inp.targets_to_protect:
             raise ValueError("targets_to_protect must not be empty.")
         table2_r = float(ROLLING_SPHERE_RADIUS_M_BY_CLASS[inp.lps_class])
-        r = float(inp.target_sphere_radius_m) if inp.target_sphere_radius_m is not None else table2_r
+        r = (
+            float(inp.target_sphere_radius_m)
+            if inp.target_sphere_radius_m is not None
+            else table2_r
+        )
         if r <= 0.0:
             raise ValueError(f"target_sphere_radius_m must be > 0, got {r}.")
         if inp.roof_height_m + 5.0 > 2.0 * r:
@@ -270,12 +284,14 @@ class DesignOptimizationEngine:
         # Initial candidate state: 4 corner rods
         current_rods = [
             CandidateRod(id=f"rod-{i}", x=x, y=y, z=inp.roof_height_m, height_m=3.0)
-            for i, (x, y) in enumerate([
-                (min_x + 1, min_y + 1),
-                (max_x - 1, min_y + 1),
-                (max_x - 1, max_y - 1),
-                (min_x + 1, max_y - 1)
-            ])
+            for i, (x, y) in enumerate(
+                [
+                    (min_x + 1, min_y + 1),
+                    (max_x - 1, min_y + 1),
+                    (max_x - 1, max_y - 1),
+                    (min_x + 1, max_y - 1),
+                ]
+            )
         ]
 
         def evaluate_coverage(rods: list[CandidateRod]) -> tuple[int, float]:
@@ -284,9 +300,7 @@ class DesignOptimizationEngine:
                 target_covered = False
                 for rod in rods:
                     tip_z = rod.z + rod.height_m
-                    if rs.check_surface_exposure(
-                        t.x, t.y, t.z, rod.x, rod.y, tip_z
-                    )["protected"]:
+                    if rs.check_surface_exposure(t.x, t.y, t.z, rod.x, rod.y, tip_z)["protected"]:
                         target_covered = True
                         break
                 if target_covered:
@@ -313,18 +327,34 @@ class DesignOptimizationEngine:
                 old_rod = temp_rods[idx]
                 new_x = float(np.clip(old_rod.x + np.random.uniform(-2.0, 2.0), min_x, max_x))
                 new_y = float(np.clip(old_rod.y + np.random.uniform(-2.0, 2.0), min_y, max_y))
-                temp_rods[idx] = CandidateRod(id=old_rod.id, x=new_x, y=new_y, z=old_rod.z, height_m=old_rod.height_m)
+                temp_rods[idx] = CandidateRod(
+                    id=old_rod.id,
+                    x=new_x,
+                    y=new_y,
+                    z=old_rod.z,
+                    height_m=old_rod.height_m,
+                )
 
             elif mutation_choice == "height" and temp_rods:
                 idx = np.random.randint(len(temp_rods))
                 old_rod = temp_rods[idx]
                 new_h = float(np.clip(old_rod.height_m + np.random.uniform(-0.5, 1.0), 1.5, 5.0))
-                temp_rods[idx] = CandidateRod(id=old_rod.id, x=old_rod.x, y=old_rod.y, z=old_rod.z, height_m=new_h)
+                temp_rods[idx] = CandidateRod(
+                    id=old_rod.id, x=old_rod.x, y=old_rod.y, z=old_rod.z, height_m=new_h
+                )
 
             elif mutation_choice == "add" and len(temp_rods) < inp.max_candidate_rods:
                 rx = float(np.random.uniform(min_x, max_x))
                 ry = float(np.random.uniform(min_y, max_y))
-                temp_rods.append(CandidateRod(id=f"rod-opt-{step}", x=rx, y=ry, z=inp.roof_height_m, height_m=3.0))
+                temp_rods.append(
+                    CandidateRod(
+                        id=f"rod-opt-{step}",
+                        x=rx,
+                        y=ry,
+                        z=inp.roof_height_m,
+                        height_m=3.0,
+                    )
+                )
 
             elif mutation_choice == "remove" and len(temp_rods) > 2:
                 idx = np.random.randint(len(temp_rods))
@@ -351,26 +381,42 @@ class DesignOptimizationEngine:
 
         uncovered = len(targets) - best_covered
         total_cost = sum([r.cost_units * (r.height_m / 2.0) for r in best_rods])
-        pareto = float(best_pct - 0.05 * total_cost)
-
         result = OptimizationResult(
             selected_rods=best_rods,
             uncovered_targets_count=uncovered,
             coverage_percentage=round(best_pct, 1),
             total_rod_cost=round(total_cost, 2),
             iterations_run=inp.iterations,
-            pareto_score=round(pareto, 2),
-            status="CONVERGED" if uncovered == 0 else "PARTIAL_COVERAGE",
+            heuristic_objective_score=round(best_score, 2),
+            status=(
+                "SEARCH_COMPLETED_ALL_SAMPLED_TARGETS_COVERED"
+                if uncovered == 0
+                else "SEARCH_COMPLETED_WITH_UNCOVERED_SAMPLED_TARGETS"
+            ),
+            search_method=OPTIMIZATION_METHOD,
+            objective_definition=OPTIMIZATION_OBJECTIVE_DEFINITION,
+            coverage_basis="finite_user_supplied_target_coordinates",
+            target_coverage_certified=False,
+            optimality_certified=False,
             roof_coverage_verification_note=ROOF_COVERAGE_VERIFICATION_NOTE,
-            diagnostics=[
-                f"Evaluated {len(targets)} critical rooftop target coordinates.",
-                f"Optimal configuration achieved {best_pct:.1f}% coverage with {len(best_rods)} rods.",
+            limitations=[
                 ROOF_COVERAGE_VERIFICATION_NOTE,
+                OPTIMIZATION_LIMITATIONS_NOTE,
+            ],
+            diagnostics=[
+                f"Evaluated {len(targets)} user-supplied target coordinates; the reported "
+                f"{best_pct:.1f}% is the fraction of those points covered by the selected candidate.",
+                f"Best candidate found by the configured heuristic: {len(best_rods)} rods; "
+                f"{uncovered} of {len(targets)} supplied target points remain uncovered.",
+                f"Search objective score: {best_score:.2f} ({OPTIMIZATION_OBJECTIVE_DEFINITION})",
+                f"Reported rod cost proxy: {total_cost:.2f} configured cost units; not a quotation.",
+                ROOF_COVERAGE_VERIFICATION_NOTE,
+                OPTIMIZATION_LIMITATIONS_NOTE,
             ],
         )
         return result, trajectory
 
     def optimize_air_terminations(self, inp: OptimizationInput) -> OptimizationResult:
-        """ Optimize air-termination rods using ground-referenced (z = 0) rolling-sphere coverage. """
+        """Optimize air-termination rods using ground-referenced (z = 0) rolling-sphere coverage."""
         result, _ = self._search(inp)
         return result

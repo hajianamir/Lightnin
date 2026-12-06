@@ -21,8 +21,12 @@ INTEGRITY_KEY_ENV_VAR = "AEGISLPS_INTEGRITY_KEY"
 MIN_INTEGRITY_KEY_BYTES = 32
 
 
-class IntegrityKeyNotConfigured(RuntimeError):
+class IntegrityKeyNotConfiguredError(RuntimeError):
     """Raised when AEGISLPS_INTEGRITY_KEY is missing or shorter than 32 UTF-8 bytes."""
+
+
+# Compatibility alias; the canonical exception name follows Python's Error suffix convention.
+IntegrityKeyNotConfigured = IntegrityKeyNotConfiguredError
 
 
 class ProjectIntegrityEngine:
@@ -38,13 +42,13 @@ class ProjectIntegrityEngine:
     def _load_integrity_key() -> bytes:
         raw_key = os.environ.get(INTEGRITY_KEY_ENV_VAR)
         if raw_key is None or raw_key == "":
-            raise IntegrityKeyNotConfigured(
+            raise IntegrityKeyNotConfiguredError(
                 f"Environment variable {INTEGRITY_KEY_ENV_VAR} is not configured; "
                 f"provide at least {MIN_INTEGRITY_KEY_BYTES} UTF-8 bytes."
             )
         key_bytes = raw_key.encode("utf-8")
         if len(key_bytes) < MIN_INTEGRITY_KEY_BYTES:
-            raise IntegrityKeyNotConfigured(
+            raise IntegrityKeyNotConfiguredError(
                 f"Environment variable {INTEGRITY_KEY_ENV_VAR} must be at least "
                 f"{MIN_INTEGRITY_KEY_BYTES} UTF-8 bytes (got {len(key_bytes)} bytes)."
             )
@@ -57,17 +61,11 @@ class ProjectIntegrityEngine:
         Excludes transient/metadata keys 'checksum' and 'updated_at'.
         """
         key_bytes = cls._load_integrity_key()
-        clean_dict = {
-            k: v for k, v in project_dict.items() if k not in ["checksum", "updated_at"]
-        }
+        clean_dict = {k: v for k, v in project_dict.items() if k not in ["checksum", "updated_at"]}
         canonical_json = json.dumps(clean_dict, sort_keys=True, separators=(",", ":"))
-        return hmac.new(
-            key_bytes, canonical_json.encode("utf-8"), hashlib.sha256
-        ).hexdigest()
+        return hmac.new(key_bytes, canonical_json.encode("utf-8"), hashlib.sha256).hexdigest()
 
     @classmethod
-    def verify_project_integrity(
-        cls, project_dict: dict[str, Any], expected_checksum: str
-    ) -> bool:
+    def verify_project_integrity(cls, project_dict: dict[str, Any], expected_checksum: str) -> bool:
         computed = cls.compute_project_checksum(project_dict)
         return hmac.compare_digest(computed, expected_checksum)

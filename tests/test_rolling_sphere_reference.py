@@ -1,21 +1,29 @@
 import math
+
+import aegislps_geometry.mesh_rolling_sphere as mrs_mod
+import aegislps_geometry.rolling_sphere as rs_mod
 import numpy as np
 import pytest
-
-import aegislps_geometry.rolling_sphere as rs_mod
-import aegislps_geometry.mesh_rolling_sphere as mrs_mod
-from aegislps_geometry.rolling_sphere import RollingSphereEngine
 from aegislps_geometry.mesh_rolling_sphere import (
     ArbitraryMeshRollingSphereEngine,
     MeshRollingSphereInput,
     TriangleFace,
 )
+from aegislps_geometry.rolling_sphere import RollingSphereEngine
 
 
-def _protected_radius(R: float, h: float, z: float) -> float:
+def _protected_radius(radius_m: float, h: float, z: float) -> float:
     fn = getattr(rs_mod, "protected_radius_at_height", None)
-    assert fn is not None, "protected_radius_at_height is missing from aegislps_geometry.rolling_sphere"
-    return fn(R, h, z)
+    assert fn is not None, (
+        "protected_radius_at_height is missing from aegislps_geometry.rolling_sphere"
+    )
+    return fn(radius_m, h, z)
+
+
+def test_protected_radius_retains_iec_keyword_arguments():
+    assert rs_mod.protected_radius_at_height(R=20.0, h=10.0, z=2.0) == pytest.approx(
+        8.6027, abs=1e-4
+    )
 
 
 def test_reference_points_r20_h10():
@@ -57,7 +65,7 @@ def test_protected_radius_monotonic_non_increasing():
     """C.4: Monotonic non-increasing rho(z) on a grid from 0 to h."""
     z_grid = np.linspace(0.0, 10.0, 201)
     radii = [_protected_radius(20.0, 10.0, float(z)) for z in z_grid]
-    for prev_r, next_r in zip(radii, radii[1:]):
+    for prev_r, next_r in zip(radii, radii[1:], strict=False):
         assert next_r <= prev_r + 1e-12
 
 
@@ -108,7 +116,11 @@ def test_mesh_protected_and_partially_exposed_triangles():
         id="tri-one-vertex-out",
         v0=(1.0, 0.0, 2.0),
         v1=(2.0, 1.0, 2.0),
-        v2=(10.0, 0.0, 2.0),  # d=10.0 m > 8.6027 m; centroid=(4.33, 0.33, 2.0) is inside
+        v2=(
+            10.0,
+            0.0,
+            2.0,
+        ),  # d=10.0 m > 8.6027 m; centroid=(4.33, 0.33, 2.0) is inside
     )
     res = engine.evaluate_mesh_protection(
         MeshRollingSphereInput(
@@ -118,8 +130,8 @@ def test_mesh_protected_and_partially_exposed_triangles():
         )
     )
 
-    assert getattr(res.face_clearances[0], "status", None) == "PROTECTED"
-    assert res.face_clearances[0].is_protected is True
+    assert res.face_clearances[0].status == "SAMPLED_PROTECTED_UNVERIFIED"
+    assert res.face_clearances[0].is_protected is None
     assert getattr(res.face_clearances[1], "status", None) == "PARTIALLY_EXPOSED"
     assert res.face_clearances[1].is_protected is False
 
@@ -176,18 +188,23 @@ def test_mesh_nonconvex_edge_counterexample():
 def test_counterexample_edge_midpoint_exposed_public_api():
     """2.b: Verify via public API that (12.9, 0, 1) on the v0-v1 edge is exposed while vertices and centroid are protected."""
     rs_engine = RollingSphereEngine(sphere_radius_m=20.0)
-    for px, py, pz in ((17.3, 0.0, 0.0), (8.5, 0.0, 2.0), (0.0, 0.0, 2.0), (8.6, 0.0, 4.0 / 3.0)):
+    for px, py, pz in (
+        (17.3, 0.0, 0.0),
+        (8.5, 0.0, 2.0),
+        (0.0, 0.0, 2.0),
+        (8.6, 0.0, 4.0 / 3.0),
+    ):
         assert rs_engine.check_surface_exposure(px, py, pz, 0.0, 0.0, 10.0)["protected"] is True
 
     rho_at_z1 = _protected_radius(20.0, 10.0, 1.0)
     assert abs(rho_at_z1 - 11.0755) <= 0.01
-    assert 12.9 > rho_at_z1
+    assert rho_at_z1 < 12.9
     mid_exposure = rs_engine.check_surface_exposure(12.9, 0.0, 1.0, 0.0, 0.0, 10.0)
     assert mid_exposure["protected"] is False
 
 
 def test_mesh_fully_protected_small_triangle():
-    """2.c: Small triangle near rod axis is PROTECTED with FULL_COVERAGE."""
+    """2.c: Small triangle's sample grid passes, but continuous coverage remains unverified."""
     engine = ArbitraryMeshRollingSphereEngine()
     tri = TriangleFace(
         id="tri-small-protected",
@@ -203,10 +220,14 @@ def test_mesh_fully_protected_small_triangle():
         )
     )
 
-    assert res.face_clearances[0].status == "PROTECTED"
-    assert res.face_clearances[0].is_protected is True
+    assert res.face_clearances[0].status == "SAMPLED_PROTECTED_UNVERIFIED"
+    assert res.face_clearances[0].is_protected is None
+    assert res.face_clearances[0].coverage_certified is False
     assert res.unprotected_faces_count == 0
-    assert res.status == "FULL_COVERAGE"
+    assert res.coverage_percentage == 100.0
+    assert res.coverage_certified is False
+    assert res.coverage_method == "fixed_barycentric_sample_grid"
+    assert res.status == "SAMPLED_FULL_COVERAGE_UNVERIFIED"
 
 
 def test_mesh_partially_protected_flat_triangle():
@@ -254,7 +275,9 @@ def test_mesh_fully_exposed_triangle():
 def test_barycentric_grid_size_and_special_points():
     """2.f: barycentric_grid(12) has 91 points including all 3 vertices, all 3 edge midpoints, and centroid."""
     grid_fn = getattr(mrs_mod, "barycentric_grid", None)
-    assert grid_fn is not None, "barycentric_grid helper is missing from aegislps_geometry.mesh_rolling_sphere"
+    assert grid_fn is not None, (
+        "barycentric_grid helper is missing from aegislps_geometry.mesh_rolling_sphere"
+    )
     grid = grid_fn(12)
     assert len(grid) == 91
 
@@ -268,5 +291,6 @@ def test_barycentric_grid_size_and_special_points():
         (1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
     ]
     for req in required_points:
-        assert any(np.allclose(pt, req, atol=1e-12) for pt in grid), f"Missing {req} in barycentric_grid(12)"
-
+        assert any(np.allclose(pt, req, atol=1e-12) for pt in grid), (
+            f"Missing {req} in barycentric_grid(12)"
+        )

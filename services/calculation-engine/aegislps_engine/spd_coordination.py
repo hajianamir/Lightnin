@@ -37,18 +37,12 @@ class SPDEntry(BaseModel):
     spd_class: str  # Type 1, Type 2, Type 3
     technology: str  # spark_gap, varistor_mov, hybrid (required)
     uc_volts: float | None = 275.0
-    i_imp_ka: float | None = (
-        None  # 10/350 µs; required for Type 1 (Clause C.2.3.2 NOTE 2)
-    )
+    i_imp_ka: float | None = None  # 10/350 µs; required for Type 1 (Clause C.2.3.2 NOTE 2)
     i_n_ka: float | None = None  # 8/20 µs; required for Type 2 and Type 3
     up_kv: float  # Required voltage protection level U_p [kV] (> 0)
     installed_lpz_boundary: str = "LPZ 0B / 1"
-    cable_length_to_downstream_m: float | None = (
-        None  # Required for Type 1 spark_gap [m]
-    )
-    lead_length_m: float | None = (
-        None  # Connecting lead length L = L1 + L2 + L3 [m] (Figure C.3)
-    )
+    cable_length_to_downstream_m: float | None = None  # Required for Type 1 spark_gap [m]
+    lead_length_m: float | None = None  # Connecting lead length L = L1 + L2 + L3 [m] (Figure C.3)
 
     @field_validator(
         "uc_volts",
@@ -67,52 +61,36 @@ class SPDEntry(BaseModel):
 
     @model_validator(mode="after")
     def _validate_spd(self) -> "SPDEntry":
-        if (
-            not isinstance(self.spd_class, str)
-            or self.spd_class not in _VALID_SPD_CLASSES
-        ):
+        if not isinstance(self.spd_class, str) or self.spd_class not in _VALID_SPD_CLASSES:
             raise ValueError(
                 f"Unknown spd_class {self.spd_class!r}; expected one of {_VALID_SPD_CLASSES}."
             )
-        if (
-            not isinstance(self.technology, str)
-            or self.technology not in _VALID_TECHNOLOGIES
-        ):
+        if not isinstance(self.technology, str) or self.technology not in _VALID_TECHNOLOGIES:
             raise ValueError(
                 f"Unknown technology {self.technology!r}; expected one of {_VALID_TECHNOLOGIES}."
             )
         if not math.isfinite(self.up_kv) or self.up_kv <= 0.0:
             raise ValueError(f"up_kv must be finite and > 0, got {self.up_kv!r}.")
-        if self.uc_volts is not None:
-            if not math.isfinite(self.uc_volts) or self.uc_volts <= 0.0:
-                raise ValueError(
-                    f"uc_volts must be finite and > 0, got {self.uc_volts!r}."
-                )
+        if self.uc_volts is not None and (not math.isfinite(self.uc_volts) or self.uc_volts <= 0.0):
+            raise ValueError(f"uc_volts must be finite and > 0, got {self.uc_volts!r}.")
 
-        if self.i_imp_ka is not None:
-            if not math.isfinite(self.i_imp_ka) or self.i_imp_ka <= 0.0:
-                raise ValueError(
-                    f"i_imp_ka must be finite and > 0, got {self.i_imp_ka!r}."
-                )
+        if self.i_imp_ka is not None and (not math.isfinite(self.i_imp_ka) or self.i_imp_ka <= 0.0):
+            raise ValueError(f"i_imp_ka must be finite and > 0, got {self.i_imp_ka!r}.")
         if self.spd_class == "Type 1" and self.i_imp_ka is None:
             raise ValueError("i_imp_ka is required when spd_class == 'Type 1'.")
 
-        if self.i_n_ka is not None:
-            if not math.isfinite(self.i_n_ka) or self.i_n_ka <= 0.0:
-                raise ValueError(f"i_n_ka must be finite and > 0, got {self.i_n_ka!r}.")
+        if self.i_n_ka is not None and (not math.isfinite(self.i_n_ka) or self.i_n_ka <= 0.0):
+            raise ValueError(f"i_n_ka must be finite and > 0, got {self.i_n_ka!r}.")
         if self.spd_class in ("Type 2", "Type 3") and self.i_n_ka is None:
-            raise ValueError(
-                f"i_n_ka is required when spd_class is {self.spd_class!r}."
-            )
+            raise ValueError(f"i_n_ka is required when spd_class is {self.spd_class!r}.")
 
-        if self.cable_length_to_downstream_m is not None:
-            if (
-                not math.isfinite(self.cable_length_to_downstream_m)
-                or self.cable_length_to_downstream_m < 0.0
-            ):
-                raise ValueError(
-                    f"cable_length_to_downstream_m must be finite and >= 0, got {self.cable_length_to_downstream_m!r}."
-                )
+        if self.cable_length_to_downstream_m is not None and (
+            not math.isfinite(self.cable_length_to_downstream_m)
+            or self.cable_length_to_downstream_m < 0.0
+        ):
+            raise ValueError(
+                f"cable_length_to_downstream_m must be finite and >= 0, got {self.cable_length_to_downstream_m!r}."
+            )
         if (
             self.spd_class == "Type 1"
             and self.technology == "spark_gap"
@@ -122,11 +100,10 @@ class SPDEntry(BaseModel):
                 "cable_length_to_downstream_m is required when spd_class == 'Type 1' and technology == 'spark_gap'."
             )
 
-        if self.lead_length_m is not None:
-            if not math.isfinite(self.lead_length_m) or self.lead_length_m < 0.0:
-                raise ValueError(
-                    f"lead_length_m must be finite and >= 0, got {self.lead_length_m!r}."
-                )
+        if self.lead_length_m is not None and (
+            not math.isfinite(self.lead_length_m) or self.lead_length_m < 0.0
+        ):
+            raise ValueError(f"lead_length_m must be finite and >= 0, got {self.lead_length_m!r}.")
         return self
 
 
@@ -157,9 +134,7 @@ class EquipmentWithstand(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
 
-    category: str = (
-        "Cat II"  # Cat I, Cat II, Cat III, Cat IV (Table A.1 / Table C.1 metadata)
-    )
+    category: str = "Cat II"  # Cat I, Cat II, Cat III, Cat IV (Table A.1 / Table C.1 metadata)
     uw_kv: float
     induced_voltage_kv: float
     reflection_coefficient_kr: float = 2.0
@@ -277,10 +252,7 @@ class EquipmentWithstand(BaseModel):
 
     @model_validator(mode="after")
     def _validate_equipment(self) -> "EquipmentWithstand":
-        if (
-            not isinstance(self.category, str)
-            or self.category not in _VALID_EQUIPMENT_CATEGORIES
-        ):
+        if not isinstance(self.category, str) or self.category not in _VALID_EQUIPMENT_CATEGORIES:
             raise ValueError(
                 f"Unknown equipment category {self.category!r}; expected one of {_VALID_EQUIPMENT_CATEGORIES}."
             )
@@ -380,9 +352,7 @@ class SPDCoordinationEngine:
             or not math.isfinite(uw_kv)
             or uw_kv <= 0.0
         ):
-            raise ValueError(
-                "up_kv must be finite and >= 0; uw_kv must be finite and > 0."
-            )
+            raise ValueError("up_kv must be finite and >= 0; uw_kv must be finite and > 0.")
         return up_kv <= factor * uw_kv
 
     @staticmethod
@@ -423,9 +393,7 @@ class SPDCoordinationEngine:
             or not math.isfinite(lead_length_m)
             or lead_length_m < 0.0
         ):
-            raise ValueError(
-                f"lead_length_m must be finite and >= 0, got {lead_length_m!r}."
-            )
+            raise ValueError(f"lead_length_m must be finite and >= 0, got {lead_length_m!r}.")
         return float(_EQ_C4_KV_PER_KA_M * i_spd_ka * lead_length_m)
 
     @staticmethod
@@ -454,18 +422,12 @@ class SPDCoordinationEngine:
     def get_spd_test_current_ka(spd: SPDEntry) -> float:
         """Return ``I_SPD`` in kA: ``i_imp_ka`` for Type 1, ``i_n_ka`` for Type 2 and Type 3."""
         if spd.spd_class == "Type 1":
-            if (
-                spd.i_imp_ka is None
-                or not math.isfinite(spd.i_imp_ka)
-                or spd.i_imp_ka <= 0.0
-            ):
+            if spd.i_imp_ka is None or not math.isfinite(spd.i_imp_ka) or spd.i_imp_ka <= 0.0:
                 raise ValueError("i_imp_ka must be finite and > 0 for Type 1 SPD.")
             return float(spd.i_imp_ka)
         if spd.spd_class in ("Type 2", "Type 3"):
             if spd.i_n_ka is None or not math.isfinite(spd.i_n_ka) or spd.i_n_ka <= 0.0:
-                raise ValueError(
-                    f"i_n_ka must be finite and > 0 for {spd.spd_class} SPD."
-                )
+                raise ValueError(f"i_n_ka must be finite and > 0 for {spd.spd_class} SPD.")
             return float(spd.i_n_ka)
         raise ValueError(
             f"Unknown spd_class {spd.spd_class!r}; expected one of {_VALID_SPD_CLASSES}."
@@ -525,16 +487,12 @@ class SPDCoordinationEngine:
 
         # Check 1: Boundary protection presence
         if not has_type1:
-            warnings.append(
-                "Missing Type 1 (Class I) SPD at main service entrance (LPZ 0 / 1)"
-            )
+            warnings.append("Missing Type 1 (Class I) SPD at main service entrance (LPZ 0 / 1)")
         else:
             details.append("Type 1 SPD installed at main service entrance boundary")
 
         if not has_type2:
-            warnings.append(
-                "Missing Type 2 (Class II) SPD at sub-distribution boards (LPZ 1 / 2)"
-            )
+            warnings.append("Missing Type 2 (Class II) SPD at sub-distribution boards (LPZ 1 / 2)")
         else:
             details.append("Type 2 SPD installed at secondary power distribution board")
 
@@ -543,7 +501,10 @@ class SPDCoordinationEngine:
         energy_coordinated = True
         for t1 in type1_entries:
             if t1.technology == "spark_gap":
-                assert t1.cable_length_to_downstream_m is not None
+                if t1.cable_length_to_downstream_m is None:
+                    raise ValueError(
+                        "Spark-gap Type 1 SPD requires cable_length_to_downstream_m for coordination."
+                    )
                 if t1.cable_length_to_downstream_m < 10.0:
                     warnings.append(
                         f"Cable length between Type 1 spark gap and downstream SPD ({t1.cable_length_to_downstream_m}m) is less than 10m. "
@@ -584,9 +545,7 @@ class SPDCoordinationEngine:
             equip.induced_voltage_kv,
             equip.reflection_coefficient_kr,
         )
-        equip_stage_candidates = [
-            s for s in spds if s.spd_class in ("Type 2", "Type 3")
-        ]
+        equip_stage_candidates = [s for s in spds if s.spd_class in ("Type 2", "Type 3")]
 
         if not equip_stage_candidates:
             voltage_ok = False
@@ -624,9 +583,7 @@ class SPDCoordinationEngine:
                 equip_spd.technology,
             )
 
-            equip_rule1_ok = self.check_rule1_up(
-                equip_spd.up_kv, equip.uw_kv, equipment_distance_m
-            )
+            equip_rule1_ok = self.check_rule1_up(equip_spd.up_kv, equip.uw_kv, equipment_distance_m)
             c1_ok = up_f_kv <= u_req_kv
             c5_ok = self.check_oscillation_c5(up_f_kv, equip.uw_kv)
             raw_l_max_m = self.calculate_max_connecting_lead_length_m(
@@ -638,11 +595,7 @@ class SPDCoordinationEngine:
 
             numerator_positive = raw_l_max_m > 0.0
             voltage_ok = (
-                type1_rule1_ok
-                and equip_rule1_ok
-                and numerator_positive
-                and c1_ok
-                and c5_ok
+                type1_rule1_ok and equip_rule1_ok and numerator_positive and c1_ok and c5_ok
             )
 
             if not equip_rule1_ok:

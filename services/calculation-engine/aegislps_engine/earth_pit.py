@@ -1,4 +1,5 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -14,7 +15,9 @@ class EarthPitSizingInput(BaseModel):
     is_disconnect_testing_required: bool = True
     traffic_loading_area: str  # pedestrian (A15), car_park (B125), roadway_heavy (D400)
     electrode_rod_diameter_mm: float
-    auger_hole_diameter_mm: float  # Borehole diameter if backfill used (> electrode_rod_diameter_mm)
+    auger_hole_diameter_mm: (
+        float  # Borehole diameter if backfill used (> electrode_rod_diameter_mm)
+    )
     treatment_depth_m: float  # Depth of backfill column
     enhancement_material: str  # carbon_gem (GEM), sodium_bentonite, chemical_salts, native_backfill
     native_soil_resistivity_ohm_m: float
@@ -23,9 +26,7 @@ class EarthPitSizingInput(BaseModel):
     @classmethod
     def _require_strict_bool(cls, v):
         if not isinstance(v, bool):
-            raise ValueError(
-                f"is_disconnect_testing_required must be a strict boolean, got {v!r}."
-            )
+            raise ValueError(f"is_disconnect_testing_required must be a strict boolean, got {v!r}.")
         return v
 
     @field_validator(
@@ -138,9 +139,7 @@ class EarthPitEngine:
         },
     }
 
-    def evaluate_earth_pit_and_backfill(
-        self, inp: EarthPitSizingInput
-    ) -> EarthPitSizingResult:
+    def evaluate_earth_pit_and_backfill(self, inp: EarthPitSizingInput) -> EarthPitSizingResult:
         inp._validate_earth_pit_input()
 
         # Pit is mandatory if disconnect test joints or periodic electrical continuity is required
@@ -174,7 +173,7 @@ class EarthPitEngine:
         r_rod_m = (float(inp.electrode_rod_diameter_mm) / 2.0) * 1e-3
         l_depth_m = float(inp.treatment_depth_m)
 
-        v_backfill = np.pi * (r_hole_m ** 2 - r_rod_m ** 2) * l_depth_m
+        v_backfill = np.pi * (r_hole_m**2 - r_rod_m**2) * l_depth_m
         mat = self.BACKFILL_PROPERTIES[inp.enhancement_material]
 
         mass_kg = v_backfill * mat["density_kg_m3"]
@@ -189,11 +188,7 @@ class EarthPitEngine:
 
         # Conditioned two-cylinder concentric soil model:
         # R_cond = (rho_c / 2pi*L)*ln(r_hole/r_rod) + (rho / 2pi*L)*[ln(4L/r_hole) - 1]
-        rho_c = (
-            mat["rho_c"]
-            if inp.enhancement_material != "native_backfill"
-            else rho_native
-        )
+        rho_c = mat["rho_c"] if inp.enhancement_material != "native_backfill" else rho_native
         term_compound = (rho_c / (2.0 * np.pi * l_depth_m)) * np.log(r_hole_m / r_rod_m)
         term_soil = (rho_native / (2.0 * np.pi * l_depth_m)) * (
             np.log(4.0 * l_depth_m / r_hole_m) - 1.0

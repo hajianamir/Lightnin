@@ -8,19 +8,14 @@ Primary source: docs/62305-3-2024.md, Clause 6.3.1:
 Eq. (6) (Clause 6.3.2) must remain the behaviour when no segments are supplied.
 """
 
-import math
-
 import pytest
-
 from aegislps_domain.models import Building, Project, SeparationPoint
 from aegislps_engine.separation import SeparationDistanceEngine
 
 
 @pytest.fixture()
 def building():
-    return Building(
-        length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"
-    )
+    return Building(length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat")
 
 
 def _project(
@@ -209,6 +204,7 @@ def test_mixed_segment_kc_and_fallback(building):
 
 
 # --------------------------------------------------- bonded-network exemption
+
 
 def test_explicit_iec_62305_4_bonding_network_removes_separation_requirement(building):
     res = _one(

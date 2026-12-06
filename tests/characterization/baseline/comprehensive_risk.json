@@ -5,7 +5,7 @@
     "calculation_notes": [
       "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
       "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
-      "P_TWS=1.0: no applicable TWS performance data were supplied; this follows Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit.",
+      "P_TWS=1.0; no TWS reduction credit was applied because complete FTWR/POD/lead-time data were not supplied; IEC 62793 compliance was not attested; TWS-activated protective actions were not attested; sufficient lead time for the actions was not attested. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
       "R1 status is indeterminate: the displayed eight-component sum is provisional. R_M/R_U/R_V/R_W/R_Z still contain unverified fixed multipliers (0.1/0.5/0.2), and their Annex A event frequencies and Annex B probability products are not fully implemented. Do not use this sum to establish compliance with R_T.",
       "Mitigation suggestions are preliminary because the displayed R1 component sum is not a complete standards-verified assessment."
     ],
@@ -13,7 +13,11 @@
     "collection_area_al_services_m2": 0.0,
     "mitigations_required": [],
     "p_at_touch_step": 0.0002,
+    "preliminary_mitigation_considerations": [],
+    "risk_acceptance_status": "INDETERMINATE",
     "risk_assessment_complete": false,
+    "risk_component_factors_validated": false,
+    "risk_component_scope_note": "Numerical component values are provisional and are not validated for compliance decisions.",
     "risk_components": {
       "is_r1_acceptable": null,
       "r_a_touch_step": 6.60586256e-08,
@@ -27,6 +31,7 @@
       "tolerable_risk_rt": 1e-05,
       "total_risk_r1": 5.78012974e-07
     },
+    "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"
   },
   "incoming_line_no_transformer_shielded": {
@@ -35,7 +40,7 @@
     "calculation_notes": [
       "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
       "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
-      "P_TWS=1.0: no applicable TWS performance data were supplied; this follows Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit.",
+      "P_TWS=1.0; no TWS reduction credit was applied because complete FTWR/POD/lead-time data were not supplied; IEC 62793 compliance was not attested; TWS-activated protective actions were not attested; sufficient lead time for the actions was not attested. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
       "Line power-line-1: C_T omitted; assumed 1.0. Table A.3 permits 0.2 only for an HV/LV transformer with separated windings.",
       "Line power-line-1: C_E omitted; assumed rural factor 1.0 (Table A.4), the maximum listed value.",
       "R1 status is indeterminate: the displayed eight-component sum is provisional. R_M/R_U/R_V/R_W/R_Z still contain unverified fixed multipliers (0.1/0.5/0.2), and their Annex A event frequencies and Annex B probability products are not fully implemented. Do not use this sum to establish compliance with R_T.",
@@ -43,11 +48,15 @@
     ],
     "collection_area_ad_structure_m2": 13211.7,
     "collection_area_al_services_m2": 40000.0,
-    "mitigations_required": [
+    "mitigations_required": [],
+    "p_at_touch_step": 0.0002,
+    "preliminary_mitigation_considerations": [
       "Apply 5cm asphalt or gravel surface layer around down conductors."
     ],
-    "p_at_touch_step": 0.0002,
+    "risk_acceptance_status": "INDETERMINATE",
     "risk_assessment_complete": false,
+    "risk_component_factors_validated": false,
+    "risk_component_scope_note": "Numerical component values are provisional and are not validated for compliance decisions.",
     "risk_components": {
       "is_r1_acceptable": null,
       "r_a_touch_step": 6.60586256e-08,
@@ -61,6 +70,7 @@
       "tolerable_risk_rt": 1e-05,
       "total_risk_r1": 1.1378013e-05
     },
+    "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"
   },
   "incoming_line_transformer_unshielded": {
@@ -69,7 +79,7 @@
     "calculation_notes": [
       "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
       "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
-      "P_TWS=1.0: no applicable TWS performance data were supplied; this follows Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit.",
+      "P_TWS=1.0; no TWS reduction credit was applied because complete FTWR/POD/lead-time data were not supplied; IEC 62793 compliance was not attested; TWS-activated protective actions were not attested; sufficient lead time for the actions was not attested. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
       "Line power-line-1: C_T omitted; assumed 1.0. Table A.3 permits 0.2 only for an HV/LV transformer with separated windings.",
       "Line power-line-1: C_E omitted; assumed rural factor 1.0 (Table A.4), the maximum listed value.",
       "R1 status is indeterminate: the displayed eight-component sum is provisional. R_M/R_U/R_V/R_W/R_Z still contain unverified fixed multipliers (0.1/0.5/0.2), and their Annex A event frequencies and Annex B probability products are not fully implemented. Do not use this sum to establish compliance with R_T.",
@@ -77,11 +87,15 @@
     ],
     "collection_area_ad_structure_m2": 13211.7,
     "collection_area_al_services_m2": 40000.0,
-    "mitigations_required": [
+    "mitigations_required": [],
+    "p_at_touch_step": 0.0002,
+    "preliminary_mitigation_considerations": [
       "Apply 5cm asphalt or gravel surface layer around down conductors."
     ],
-    "p_at_touch_step": 0.0002,
+    "risk_acceptance_status": "INDETERMINATE",
     "risk_assessment_complete": false,
+    "risk_component_factors_validated": false,
+    "risk_component_scope_note": "Numerical component values are provisional and are not validated for compliance decisions.",
     "risk_components": {
       "is_r1_acceptable": null,
       "r_a_touch_step": 6.60586256e-08,
@@ -95,6 +109,7 @@
       "tolerable_risk_rt": 1e-05,
       "total_risk_r1": 1.1378013e-05
     },
+    "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"
   }
 }

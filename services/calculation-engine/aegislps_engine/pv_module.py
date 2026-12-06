@@ -1,8 +1,8 @@
 import math
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from aegislps_standards.repository import StandardsRepository
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 STANDARD_KEY = "IEC 62305-3:2024"
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -65,25 +65,19 @@ class PVArraySpecification(BaseModel):
     def _validate_tilt(cls, v: Any) -> float:
         val = _check_finite_float("tilt_angle_deg", v)
         if val < 0.0 or val > 90.0:
-            raise ValueError(
-                f"tilt_angle_deg must satisfy 0 <= tilt_angle_deg <= 90, got {v!r}."
-            )
+            raise ValueError(f"tilt_angle_deg must satisfy 0 <= tilt_angle_deg <= 90, got {v!r}.")
         return val
 
     @field_validator("panel_count", mode="before")
     @classmethod
     def _validate_panel_count(cls, v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                f"panel_count must be a strict int >= 1, not bool; got {v!r}."
-            )
+            raise ValueError(f"panel_count must be a strict int >= 1, not bool; got {v!r}.")
         if v < 1:
             raise ValueError(f"panel_count must be >= 1, got {v!r}.")
         return v
 
-    @field_validator(
-        "array_length_m", "array_width_m", "down_conductor_length_l_m", mode="before"
-    )
+    @field_validator("array_length_m", "array_width_m", "down_conductor_length_l_m", mode="before")
     @classmethod
     def _validate_positive_lengths(cls, v: Any, info) -> float:
         return _check_positive_finite_float(info.field_name, v)
@@ -97,9 +91,7 @@ class PVArraySpecification(BaseModel):
     @classmethod
     def _validate_bonded_bool(cls, v: Any) -> bool:
         if not isinstance(v, bool):
-            raise ValueError(
-                f"metallic_frame_bonded must be a strict boolean, got {v!r}."
-            )
+            raise ValueError(f"metallic_frame_bonded must be a strict boolean, got {v!r}.")
         return v
 
     @field_validator("down_conductor_count", mode="before")
@@ -108,9 +100,7 @@ class PVArraySpecification(BaseModel):
         if v is None:
             return v
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                f"down_conductor_count must be a strict int >= 1 or None, got {v!r}."
-            )
+            raise ValueError(f"down_conductor_count must be a strict int >= 1 or None, got {v!r}.")
         if v < 1:
             raise ValueError(f"down_conductor_count must be >= 1, got {v!r}.")
         return v
@@ -119,9 +109,7 @@ class PVArraySpecification(BaseModel):
     @classmethod
     def _validate_lps_class(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator("insulation_medium", mode="before")
@@ -243,7 +231,11 @@ class PVEngineeringModule:
             raise ValueError(
                 f"tilt_angle_deg must satisfy 0 <= tilt_angle_deg <= 90, got {pv.tilt_angle_deg!r}."
             )
-        if isinstance(pv.panel_count, bool) or not isinstance(pv.panel_count, int) or pv.panel_count < 1:
+        if (
+            isinstance(pv.panel_count, bool)
+            or not isinstance(pv.panel_count, int)
+            or pv.panel_count < 1
+        ):
             raise ValueError(
                 f"panel_count must be a strict int >= 1, not bool; got {pv.panel_count!r}."
             )

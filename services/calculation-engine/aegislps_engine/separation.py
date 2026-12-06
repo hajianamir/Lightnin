@@ -90,9 +90,7 @@ class SeparationDistanceEngine:
         if n is None or within_factor_2 is None or within_factor_2 is False:
             kc = self._require_parameter("kc_earth_resistance_fallback")
             if n is None:
-                warnings.append(
-                    "down_conductor_count was not given; kc = 1.0 assumed per Table 13"
-                )
+                warnings.append("down_conductor_count was not given; kc = 1.0 assumed per Table 13")
             elif within_factor_2 is None:
                 warnings.append(
                     "earth_resistances_within_factor_2 was not given; kc = 1.0 assumed per Table 13"
@@ -102,16 +100,12 @@ class SeparationDistanceEngine:
                     "earth resistances of single earth electrodes differ by more than a factor of 2; kc = 1.0 assumed per Table 13"
                 )
             if n == 1:
-                warnings.append(
-                    "n = 1 in Table 13 applies only in the case of an isolated LPS"
-                )
+                warnings.append("n = 1 in Table 13 applies only in the case of an isolated LPS")
             return kc, "Table 13 fallback (kc=1.0)", warnings
 
         if n == 1:
             kc = self._require_parameter("kc_n_1_isolated")
-            warnings.append(
-                "n = 1 in Table 13 applies only in the case of an isolated LPS"
-            )
+            warnings.append("n = 1 in Table 13 applies only in the case of an isolated LPS")
             return kc, "Table 13 (n=1, isolated LPS)", warnings
 
         if n == 2:
@@ -275,14 +269,10 @@ class SeparationDistanceEngine:
                 # --- Clause 6.3.1 general approach, Eq. (5) ----------------------
                 # s = (k_i / k_m) * (kc1*l1 + kc2*l2 + ... + kcn*ln)
                 note1_excluded = [
-                    idx
-                    for idx, (_, _, excluded) in enumerate(segments, start=1)
-                    if excluded
+                    idx for idx, (_, _, excluded) in enumerate(segments, start=1) if excluded
                 ]
                 included_segments = [
-                    (kc_seg, length)
-                    for kc_seg, length, excluded in segments
-                    if not excluded
+                    (kc_seg, length) for kc_seg, length, excluded in segments if not excluded
                 ]
                 if note1_excluded and not included_segments:
                     raise ValueError(
@@ -334,16 +324,10 @@ class SeparationDistanceEngine:
             margin_m = actual_m - s_m
 
             all_warnings = kc_warnings + l_warnings
-            status = (
-                CalculationStatus.WARNING
-                if all_warnings
-                else CalculationStatus.CALCULATED
-            )
+            status = CalculationStatus.WARNING if all_warnings else CalculationStatus.CALCULATED
 
             trace = (
-                f"{base_trace} | WARNING: {'; '.join(all_warnings)}"
-                if all_warnings
-                else base_trace
+                f"{base_trace} | WARNING: {'; '.join(all_warnings)}" if all_warnings else base_trace
             )
 
             res = SeparationCalculationResult(

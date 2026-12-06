@@ -78,13 +78,8 @@ class ServicePortInput(BaseModel):
                 "identifier for the actual bonding/earthing point."
             )
         if not self.metallic and self.earthing_point_id is not None:
-            raise ValueError(
-                "earthing_point_id must be None for a non-metallic service port."
-            )
-        if (
-            self.shield_or_duct_bonded_between_bonding_bar_and_equipment_earth
-            and not self.metallic
-        ):
+            raise ValueError("earthing_point_id must be None for a non-metallic service port.")
+        if self.shield_or_duct_bonded_between_bonding_bar_and_equipment_earth and not self.metallic:
             raise ValueError(
                 "shield/duct bonding evidence cannot be asserted for a non-metallic service."
             )
@@ -103,9 +98,7 @@ class MultiServiceSPDInput(BaseModel):
     single_conductor_bonding_inadequate_for_transient_equalization: bool = False
     ring_electrode_connected_to_structure_reinforcement: bool = False
     multiservice_spd_installed_between_ports: bool = False
-    multiservice_spd_withstands_sources: list[Literal["S1", "S3"]] = Field(
-        default_factory=list
-    )
+    multiservice_spd_withstands_sources: list[Literal["S1", "S3"]] = Field(default_factory=list)
     required_multiservice_spd_stress_sources: list[Literal["S1", "S3"]] = Field(
         default_factory=lambda: ["S1", "S3"], min_length=1
     )
@@ -206,8 +199,7 @@ class MultiServiceSPDEngine:
 
         ports = inputs.ports
         power_spd_present = any(
-            port.metallic and port.service_type == "power" and port.spd_installed
-            for port in ports
+            port.metallic and port.service_type == "power" and port.spd_installed for port in ports
         )
         required_additional: list[str] = []
         missing_additional: list[str] = []
@@ -217,10 +209,7 @@ class MultiServiceSPDEngine:
             for port in ports:
                 if not port.metallic or port.service_type == "power":
                     continue
-                if (
-                    port.originates_inside_structure
-                    or port.enters_via_isolation_interface
-                ):
+                if port.originates_inside_structure or port.enters_via_isolation_interface:
                     if not port.spd_installed:
                         findings.append(
                             f"Port {port.port_id}: Clause C.2.6 permits that an additional SPD "
@@ -286,9 +275,7 @@ class MultiServiceSPDEngine:
                     "points without a stated Clause C.2.6 exception."
                 )
 
-        if missing_additional or (
-            len(earthing_points) > 1 and applied_exception is None
-        ):
+        if missing_additional or (len(earthing_points) > 1 and applied_exception is None):
             status: Literal["PASS", "WARNING", "NON_COMPLIANT"] = "NON_COMPLIANT"
         elif findings:
             status = "WARNING"

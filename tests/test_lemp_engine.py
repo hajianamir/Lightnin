@@ -1,11 +1,12 @@
-import pytest
 import numpy as np
+import pytest
 from aegislps_engine.lemp_engine import (
+    InternalCableLoop,
     LEMPEngine,
     LEMPWaveformSpecification,
     ShieldingGrid,
-    InternalCableLoop
 )
+
 
 def test_heidler_first_positive_stroke_properties():
     engine = LEMPEngine()
@@ -22,29 +23,25 @@ def test_heidler_first_positive_stroke_properties():
     assert peak_time == pytest.approx(31.4278, abs=0.11)
     assert max_di_dt == pytest.approx(13.6624, rel=1e-3)
 
+
 def test_heidler_subsequent_negative_stroke_steepness():
     engine = LEMPEngine()
     t_us = np.linspace(0, 20, 2000)
     _, _, max_di_dt_subsequent = engine.evaluate_heidler_current(
         t_us, "subsequent_negative_025_100", 50.0
     )
-    _, _, max_di_dt_first = engine.evaluate_heidler_current(
-        t_us, "first_positive_10_350", 100.0
-    )
+    _, _, max_di_dt_first = engine.evaluate_heidler_current(t_us, "first_positive_10_350", 100.0)
     # Subsequent stroke has much faster rise time -> much higher di/dt
     assert max_di_dt_subsequent > max_di_dt_first
+
 
 def test_lemp_induction_and_shielding_attenuation():
     engine = LEMPEngine()
     waveform = LEMPWaveformSpecification(
-        stroke_type="first_positive_10_350",
-        peak_current_ka=100.0,
-        t_end_us=100.0
+        stroke_type="first_positive_10_350", peak_current_ka=100.0, t_end_us=100.0
     )
     loop = InternalCableLoop(
-        loop_area_m2=1.0,
-        center_distance_from_down_conductor_m=2.0,
-        equipment_withstand_uw_kv=1.5
+        loop_area_m2=1.0, center_distance_from_down_conductor_m=2.0, equipment_withstand_uw_kv=1.5
     )
 
     # 1. Unshielded Case: IEC 62305-4:2024 Eq. (A.6) H_0,max = i_max / (2 * pi * s_a)
@@ -53,7 +50,10 @@ def test_lemp_induction_and_shielding_attenuation():
     res_unshielded = engine.calculate_lemp_induction(waveform, shield_none, loop)
     assert res_unshielded.grid_shielding_factor_kms == 1.0
     assert res_unshielded.unattenuated_peak_h_field_a_per_m == pytest.approx(7967.9, abs=0.2)
-    assert res_unshielded.shielded_peak_h_field_a_per_m == res_unshielded.unattenuated_peak_h_field_a_per_m
+    assert (
+        res_unshielded.shielded_peak_h_field_a_per_m
+        == res_unshielded.unattenuated_peak_h_field_a_per_m
+    )
 
     # 2. Shielded Mesh Case (w = 2m copper/alu mesh): IEC 62305-4:2024 Table A.4
     # SF = 20 * log10(8.5 / 2.0) = 12.5678 dB -> K_MS = 2.0 / 8.5 = 0.2353

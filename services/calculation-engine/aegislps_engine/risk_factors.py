@@ -21,27 +21,27 @@ class LossValues:
     l_o2: float
 
     @property
-    def L_T(self) -> float:
+    def L_T(self) -> float:  # noqa: N802 - IEC notation retained for compatibility  # noqa: N802 - IEC 62305 notation retained for compatibility
         return self.l_t
 
     @property
-    def L_D(self) -> float:
+    def L_D(self) -> float:  # noqa: N802 - IEC notation retained for compatibility
         return self.l_d
 
     @property
-    def L_F1(self) -> float:
+    def L_F1(self) -> float:  # noqa: N802 - IEC notation retained for compatibility
         return self.l_f1
 
     @property
-    def L_F2(self) -> float:
+    def L_F2(self) -> float:  # noqa: N802 - IEC notation retained for compatibility
         return self.l_f2
 
     @property
-    def L_O1(self) -> float:
+    def L_O1(self) -> float:  # noqa: N802 - IEC notation retained for compatibility
         return self.l_o1
 
     @property
-    def L_O2(self) -> float:
+    def L_O2(self) -> float:  # noqa: N802 - IEC notation retained for compatibility
         return self.l_o2
 
     def __getitem__(self, key: str) -> float:
@@ -269,17 +269,20 @@ def p_at_touch_step(
     tws_failure_to_warn_ratio: float | None = None,
     tws_probability_of_detection: float | None = None,
     tws_pod_lead_time_min: float | None = None,
+    tws_complies_with_iec_62793: bool = False,
+    tws_protective_actions_activated: bool = False,
+    tws_lead_time_sufficient: bool = False,
 ) -> float:
     """Return P_AT per IEC 62305-2:2024 Annex B Eq. (B.2).
 
-    P_AT = P_LPS * P_am * r_t * P_TWS. TWS data are the manufacturer's
-    FTWR and POD at the declared lead time; without complete applicable TWS
-    data, Annex B Notes 1–2 require P_TWS = 1.
+    P_AT = P_LPS * P_am * r_t * P_TWS. TWS credit is applied only when the
+    caller attests IEC 62793 compliance, activated applicable protective actions,
+    sufficient lead time for those actions, and supplies complete manufacturer
+    FTWR/POD/lead-time data. Without every condition, P_TWS remains 1 per
+    IEC 62305-2:2024 Annex B.1 Notes 1–2.
     """
     measures = [] if protection_measures is None else protection_measures
-    if not isinstance(measures, list) or any(
-        not isinstance(item, str) for item in measures
-    ):
+    if not isinstance(measures, list) or any(not isinstance(item, str) for item in measures):
         raise ValueError("protection_measures must be a list of Table B.1 identifiers.")
     if len(measures) != len(set(measures)):
         raise ValueError("protection_measures must not contain duplicate identifiers.")
@@ -296,6 +299,16 @@ def p_at_touch_step(
         )
     if not isinstance(has_tws, bool):
         raise ValueError("has_tws must be a boolean.")
+    tws_eligibility_attestations = (
+        tws_complies_with_iec_62793,
+        tws_protective_actions_activated,
+        tws_lead_time_sufficient,
+    )
+    if any(not isinstance(value, bool) for value in tws_eligibility_attestations):
+        raise ValueError("TWS applicability attestations must be booleans.")
+    if any(tws_eligibility_attestations) and not has_tws:
+        raise ValueError("TWS applicability cannot be attested when has_tws is false.")
+    tws_credit_applicable = all(tws_eligibility_attestations)
 
     tws_inputs = (
         tws_failure_to_warn_ratio,
@@ -309,14 +322,14 @@ def p_at_touch_step(
             "TWS FTWR, POD, and POD lead time must be provided together; otherwise P_TWS=1."
         )
     if all(value is not None for value in tws_inputs) and not has_tws:
+        raise ValueError("TWS performance data cannot be supplied when has_tws is false.")
+    if tws_credit_applicable and not all(value is not None for value in tws_inputs):
         raise ValueError(
-            "TWS performance data cannot be supplied when has_tws is false."
+            "Complete TWS FTWR, POD, and lead-time data are required to claim TWS credit."
         )
 
     p_lps_value = p_lps(lps_class, protection_variant)
-    protection_is_effective = (
-        lps_class not in _UNPROTECTED_CLASSES or "natural_lps" in measures
-    )
+    protection_is_effective = lps_class not in _UNPROTECTED_CLASSES or "natural_lps" in measures
     if protection_is_effective:
         p_am_value = math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
         r_t_value = _TABLE_B2_R_T[surface_type]
@@ -331,24 +344,14 @@ def p_at_touch_step(
         ftwr = tws_failure_to_warn_ratio
         pod = tws_probability_of_detection
         lead_time = tws_pod_lead_time_min
-        if (
-            isinstance(ftwr, bool)
-            or not math.isfinite(ftwr)
-            or ftwr < 0.0
-            or ftwr > 1.0
-        ):
+        if isinstance(ftwr, bool) or not math.isfinite(ftwr) or ftwr < 0.0 or ftwr > 1.0:
             raise ValueError("tws_failure_to_warn_ratio must be finite and in [0, 1].")
         if isinstance(pod, bool) or not math.isfinite(pod) or pod < 0.0 or pod > 1.0:
-            raise ValueError(
-                "tws_probability_of_detection must be finite and in [0, 1]."
-            )
-        if (
-            isinstance(lead_time, bool)
-            or not math.isfinite(lead_time)
-            or lead_time <= 0.0
-        ):
+            raise ValueError("tws_probability_of_detection must be finite and in [0, 1].")
+        if isinstance(lead_time, bool) or not math.isfinite(lead_time) or lead_time <= 0.0:
             raise ValueError("tws_pod_lead_time_min must be finite and > 0.")
-        p_tws_value = max(ftwr, 1.0 - pod)
+        if tws_credit_applicable:
+            p_tws_value = max(ftwr, 1.0 - pod)
 
     if not protection_is_effective:
         p_tws_value = 1.0
@@ -366,13 +369,14 @@ def p_at_touch_step_notes(
     tws_probability_of_detection: float | None,
     tws_pod_lead_time_min: float | None,
     tws_data_source: str | None,
+    tws_complies_with_iec_62793: bool,
+    tws_protective_actions_activated: bool,
+    tws_lead_time_sufficient: bool,
 ) -> list[str]:
     """Build point-of-use disclosure notes for the P_AT inputs and defaults."""
     notes: list[str] = []
     if not protection_measures:
-        notes.append(
-            "P_am=1.0: no Table B.1 touch/step protection measures were attested."
-        )
+        notes.append("P_am=1.0: no Table B.1 touch/step protection measures were attested.")
     if not surface_type_was_provided:
         notes.append(
             f"Table B.2 surface_type omitted; assumed {surface_type!r} "
@@ -383,17 +387,51 @@ def p_at_touch_step_notes(
             "Annex B.2 NOTE 2: touch/step protection-measure credit is not applied "
             "without an LPS or natural LPS framework."
         )
-    if not has_tws or tws_failure_to_warn_ratio is None:
+    tws_data_complete = all(
+        value is not None
+        for value in (
+            tws_failure_to_warn_ratio,
+            tws_probability_of_detection,
+            tws_pod_lead_time_min,
+        )
+    )
+    tws_protection_framework_effective = (
+        lps_class not in _UNPROTECTED_CLASSES or "natural_lps" in protection_measures
+    )
+    tws_credit_applicable = (
+        tws_protection_framework_effective
+        and has_tws
+        and tws_data_complete
+        and tws_complies_with_iec_62793
+        and tws_protective_actions_activated
+        and tws_lead_time_sufficient
+    )
+    if not tws_credit_applicable:
+        reasons: list[str] = []
+        if not tws_protection_framework_effective:
+            reasons.append("Annex B.2 NOTE 2 eligibility requires an LPS or natural LPS")
+        if not has_tws:
+            reasons.append("no TWS was attested")
+        if not tws_data_complete:
+            reasons.append("complete FTWR/POD/lead-time data were not supplied")
+        if has_tws and not tws_complies_with_iec_62793:
+            reasons.append("IEC 62793 compliance was not attested")
+        if has_tws and not tws_protective_actions_activated:
+            reasons.append("TWS-activated protective actions were not attested")
+        if has_tws and not tws_lead_time_sufficient:
+            reasons.append("sufficient lead time for the actions was not attested")
         notes.append(
-            "P_TWS=1.0: no applicable TWS performance data were supplied; this follows "
-            "Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit."
+            "P_TWS=1.0; no TWS reduction credit was applied because "
+            + "; ".join(reasons)
+            + ". This follows IEC 62305-2:2024 Annex B.1 Notes 1–2."
         )
     else:
         notes.append(
             "P_TWS=max(FTWR, 1-POD) at "
             f"{tws_pod_lead_time_min:g} min = "
             f"{max(tws_failure_to_warn_ratio, 1.0 - tws_probability_of_detection):g}; "
-            f"source: {tws_data_source}. TWS performance is user-supplied, not independently verified."
+            f"IEC 62793, activated-action, and sufficient-lead-time applicability were "
+            f"user-attested. Source: {tws_data_source}; TWS details are not independently verified."
         )
     return notes
 
@@ -422,9 +460,7 @@ def map_fire_risk_rf(fire_risk_rf: int | float) -> str:
         raise ValueError(f"fire_risk_rf must be a real number, got {fire_risk_rf!r}.")
     val = float(fire_risk_rf)
     if not math.isfinite(val) or val < 0.0:
-        raise ValueError(
-            f"fire_risk_rf must be finite and non-negative, got {fire_risk_rf!r}."
-        )
+        raise ValueError(f"fire_risk_rf must be finite and non-negative, got {fire_risk_rf!r}.")
     for ref_val, level in _FIRE_RISK_FLOAT_MAP:
         if val == ref_val:
             return level

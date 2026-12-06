@@ -1,8 +1,8 @@
-from collections.abc import Callable
-
 import math
-import numpy as np
+from collections.abc import Callable
 from typing import Literal
+
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # IEC 62305-1 Annex A, Table A.1 Heidler current parameters (n = 10),
@@ -49,10 +49,7 @@ def _heidler_scalar_di_dt(
     return (
         (i_peak_ka / eta)
         * math.exp(-t_val / tau2)
-        * (
-            (n * x_n_minus_1) / (tau1 * denom * denom)
-            - (1.0 / tau2) * (x_n / denom)
-        )
+        * ((n * x_n_minus_1) / (tau1 * denom * denom) - (1.0 / tau2) * (x_n / denom))
     )
 
 
@@ -102,9 +99,7 @@ class LEMPWaveformSpecification(BaseModel):
     @classmethod
     def _validate_stroke_type(cls, v):
         if not isinstance(v, str) or v not in _VALID_STROKE_TYPES:
-            raise ValueError(
-                f"Unknown stroke_type {v!r}; expected one of {_VALID_STROKE_TYPES}."
-            )
+            raise ValueError(f"Unknown stroke_type {v!r}; expected one of {_VALID_STROKE_TYPES}.")
         return v
 
     @field_validator("peak_current_ka", "t_end_us", mode="before")
@@ -116,17 +111,13 @@ class LEMPWaveformSpecification(BaseModel):
     @classmethod
     def _validate_num_time_steps(cls, v):
         if isinstance(v, bool) or not isinstance(v, int) or v < 2:
-            raise ValueError(
-                f"num_time_steps must be an integer >= 2, got {v!r}."
-            )
+            raise ValueError(f"num_time_steps must be an integer >= 2, got {v!r}.")
         return v
 
 
 _INTERNAL_PEAK_GRID_POINTS: int = 20_000
 _MAX_RECOMMENDED_MESH_WIDTH_M: float = 5.0
-_K_SOURCE_IEC_2024: Literal["IEC 62305-4:2024 Table A.4"] = (
-    "IEC 62305-4:2024 Table A.4"
-)
+_K_SOURCE_IEC_2024: Literal["IEC 62305-4:2024 Table A.4"] = "IEC 62305-4:2024 Table A.4"
 _K_SOURCE_OVERRIDE: Literal["override"] = "override"
 
 
@@ -205,7 +196,9 @@ class ShieldingGrid(BaseModel):
 
     is_shielded: bool
     mesh_width_w_m: float | None = None
-    relative_permeability_mur: float = 1.0  # relative permeability of air-like non-magnetic material
+    relative_permeability_mur: float = (
+        1.0  # relative permeability of air-like non-magnetic material
+    )
     rod_radius_m: float | None = None
     material: str | None = None
     meshed_bonding_network: bool = False
@@ -233,26 +226,24 @@ class ShieldingGrid(BaseModel):
 
     @model_validator(mode="after")
     def _validate_shielding_grid(self) -> "ShieldingGrid":
-        _check_positive_finite(
-            "relative_permeability_mur", self.relative_permeability_mur
-        )
+        _check_positive_finite("relative_permeability_mur", self.relative_permeability_mur)
         if self.mesh_width_w_m is not None:
             _check_positive_finite("mesh_width_w_m", self.mesh_width_w_m)
         if self.rod_radius_m is not None:
             _check_positive_finite("rod_radius_m", self.rod_radius_m)
-        if self.material is not None:
-            if not isinstance(self.material, str) or self.material not in _VALID_SHIELD_MATERIALS:
-                raise ValueError(
-                    f"Unknown shield material {self.material!r}; expected one of {_VALID_SHIELD_MATERIALS}."
-                )
-        if self.shielding_factor_override_db is not None:
-            if (
-                not math.isfinite(self.shielding_factor_override_db)
-                or self.shielding_factor_override_db < 0.0
-            ):
-                raise ValueError(
-                    f"shielding_factor_override_db must be finite and >= 0, got {self.shielding_factor_override_db!r}."
-                )
+        if self.material is not None and (
+            not isinstance(self.material, str) or self.material not in _VALID_SHIELD_MATERIALS
+        ):
+            raise ValueError(
+                f"Unknown shield material {self.material!r}; expected one of {_VALID_SHIELD_MATERIALS}."
+            )
+        if self.shielding_factor_override_db is not None and (
+            not math.isfinite(self.shielding_factor_override_db)
+            or self.shielding_factor_override_db < 0.0
+        ):
+            raise ValueError(
+                f"shielding_factor_override_db must be finite and >= 0, got {self.shielding_factor_override_db!r}."
+            )
         if self.is_shielded:
             if self.mesh_width_w_m is None:
                 raise ValueError("mesh_width_w_m is required when is_shielded=True.")
@@ -369,9 +360,10 @@ class LEMPEngine:
         scale = peak_f / eta
 
         current_shape = scale * (x_n / denom) * exp_decay
-        di_dt_shape = scale * exp_decay * (
-            (n * x_n_minus_1) / (tau1 * denom * denom)
-            - (1.0 / tau2) * (x_n / denom)
+        di_dt_shape = (
+            scale
+            * exp_decay
+            * ((n * x_n_minus_1) / (tau1 * denom * denom) - (1.0 / tau2) * (x_n / denom))
         )
 
         current_ka = np.where(t_arr <= 0.0, 0.0, current_shape)
@@ -388,22 +380,18 @@ class LEMPEngine:
             a_br = float(min(t_arr[left_idx], t_arr[right_idx]))
             b_br = float(max(t_arr[left_idx], t_arr[right_idx]))
 
-            scalar_fn = lambda t_val: _heidler_scalar_di_dt(
-                t_val, peak_f, tau1, tau2, eta, n
-            )
+            def scalar_fn(t_val):
+                return _heidler_scalar_di_dt(t_val, peak_f, tau1, tau2, eta, n)
+
             if b_br > a_br:
-                max_di_dt = max(
-                    max_di_dt, _golden_section_max_abs(scalar_fn, a_br, b_br)
-                )
+                max_di_dt = max(max_di_dt, _golden_section_max_abs(scalar_fn, a_br, b_br))
 
             t_min = float(np.min(t_arr))
             t_max = float(np.max(t_arr))
             front_lo = max(0.0, t_min)
             front_hi = min(t_max, 2.0 * tau1)
             if front_hi > front_lo:
-                max_di_dt = max(
-                    max_di_dt, _golden_section_max_abs(scalar_fn, front_lo, front_hi)
-                )
+                max_di_dt = max(max_di_dt, _golden_section_max_abs(scalar_fn, front_lo, front_hi))
 
         return current_ka, di_dt, max_di_dt
 
@@ -435,14 +423,10 @@ class LEMPEngine:
             loop.center_distance_from_down_conductor_m,
         )
         a_loop = _check_positive_finite("loop_area_m2", loop.loop_area_m2)
-        uw_kv = _check_positive_finite(
-            "equipment_withstand_uw_kv", loop.equipment_withstand_uw_kv
-        )
+        uw_kv = _check_positive_finite("equipment_withstand_uw_kv", loop.equipment_withstand_uw_kv)
 
         t_us = np.linspace(0.0, t_end_us, n_steps)
-        i_ka, di_dt_ka_us, _ = self.evaluate_heidler_current(
-            t_us, waveform.stroke_type, peak_ka
-        )
+        i_ka, di_dt_ka_us, _ = self.evaluate_heidler_current(t_us, waveform.stroke_type, peak_ka)
 
         # Fine internal grid independent of num_time_steps for continuous peak evaluation
         t_fine_us = np.linspace(0.0, t_end_us, _INTERNAL_PEAK_GRID_POINTS)
@@ -456,11 +440,14 @@ class LEMPEngine:
 
         warnings: list[str] = []
         if shield.is_shielded:
-            assert (
-                shield.mesh_width_w_m is not None
-                and shield.rod_radius_m is not None
-                and shield.material is not None
-            )
+            if (
+                shield.mesh_width_w_m is None
+                or shield.rod_radius_m is None
+                or shield.material is None
+            ):
+                raise ValueError(
+                    "Shielded evaluation requires mesh width, rod radius, and material."
+                )
             if shield.mesh_width_w_m > _MAX_RECOMMENDED_MESH_WIDTH_M:
                 warnings.append(
                     f"Spatial shield mesh width w_m = {shield.mesh_width_w_m:.2f} m exceeds "
@@ -472,21 +459,23 @@ class LEMPEngine:
             sf_db = 0.0
             kms = 1.0
             safety_distance_m = 0.0
-            k_source: Literal["IEC 62305-4:2024 Table A.4", "override"] = (
-                _K_SOURCE_IEC_2024
-            )
+            k_source: Literal["IEC 62305-4:2024 Table A.4", "override"] = _K_SOURCE_IEC_2024
         elif shield.shielding_factor_override_db is not None:
-            assert shield.mesh_width_w_m is not None
+            if shield.mesh_width_w_m is None:
+                raise ValueError("mesh_width_w_m is required with a shielding factor override.")
             sf_db = float(shield.shielding_factor_override_db)
             kms = float(10.0 ** (-sf_db / 20.0))
             safety_distance_m = _safety_distance_dsf_m(shield.mesh_width_w_m, sf_db)
             k_source = _K_SOURCE_OVERRIDE
         else:
-            assert (
-                shield.mesh_width_w_m is not None
-                and shield.rod_radius_m is not None
-                and shield.material is not None
-            )
+            if (
+                shield.mesh_width_w_m is None
+                or shield.rod_radius_m is None
+                or shield.material is None
+            ):
+                raise ValueError(
+                    "Shielding-factor calculation requires mesh width, rod radius, and material."
+                )
             sf_db = _shielding_factor_db(
                 w_m=shield.mesh_width_w_m,
                 r_c=shield.rod_radius_m,
@@ -503,21 +492,15 @@ class LEMPEngine:
 
         # Faraday induced electromotive force u_i(t) (uniform-field approximation, b << s_a)
         # di/dt is in kA/us = 10^3 A / 10^-6 s = 10^9 A/s
-        loop_coupling_v_per_ka_us = (
-            self.MU_0 * kms * (a_loop / (2.0 * np.pi * s_a_m)) * 1e9
-        )
+        loop_coupling_v_per_ka_us = self.MU_0 * kms * (a_loop / (2.0 * np.pi * s_a_m)) * 1e9
         u_induced_kv = np.abs(loop_coupling_v_per_ka_us * di_dt_ka_us) * 1e-3
 
-        u_fine_peak_kv = float(
-            np.max(np.abs(loop_coupling_v_per_ka_us * di_dt_fine_ka_us)) * 1e-3
-        )
+        u_fine_peak_kv = float(np.max(np.abs(loop_coupling_v_per_ka_us * di_dt_fine_ka_us)) * 1e-3)
         u_refined_peak_kv = float(abs(loop_coupling_v_per_ka_us * max_di_dt) * 1e-3)
         peak_induced_kv = max(u_fine_peak_kv, u_refined_peak_kv)
 
         protected = peak_induced_kv <= uw_kv
-        status = (
-            "COMPLIANT_WITHIN_WITHSTAND" if protected else "EXCEEDS_WITHSTAND_HAZARD"
-        )
+        status = "COMPLIANT_WITHIN_WITHSTAND" if protected else "EXCEEDS_WITHSTAND_HAZARD"
 
         insights = [
             f"Heidler surge waveform '{waveform.stroke_type}': Peak current {peak_ka:.1f} kA, max steepness di/dt = {max_di_dt:.2f} kA/us.",
@@ -550,9 +533,7 @@ class LEMPEngine:
             status=status,
             time_series_us=[round(float(t), 2) for t in t_us[::sample_step]],
             current_waveform_ka=[round(float(i), 2) for i in i_ka[::sample_step]],
-            induced_voltage_waveform_kv=[
-                round(float(u), 3) for u in u_induced_kv[::sample_step]
-            ],
+            induced_voltage_waveform_kv=[round(float(u), 3) for u in u_induced_kv[::sample_step]],
             warnings=warnings,
             engineering_insights=insights,
         )

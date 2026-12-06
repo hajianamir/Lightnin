@@ -1,47 +1,65 @@
 import math
 
-from fastapi import Body, FastAPI, HTTPException, Request, Response, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-
-from aegislps_domain.models import Project, SeparationCalculationResult
 from aegislps_domain.integrity import IntegrityKeyNotConfigured, ProjectIntegrityEngine
-from aegislps_engine.separation import SeparationDistanceEngine
-from aegislps_engine.nodal import NodalCurrentSolver, NodeIn, SegmentIn
-from aegislps_engine.risk import RiskManagementEngine, RiskAssessmentInput
-from aegislps_engine.earthing import EarthingEngine, EarthingAssessmentInput
-from aegislps_engine.touch_step import TouchStepEngine, TouchStepAssessmentInput
-from aegislps_engine.spd_coordination import SPDCoordinationEngine, SPDEntry, EquipmentWithstand
-from aegislps_engine.spd_multiservice import MultiServiceSPDInput, MultiServiceSPDEngine
-from aegislps_engine.optimization import DesignOptimizationEngine, OptimizationInput
-from aegislps_engine.pv_module import PVEngineeringModule, PVArraySpecification
-from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
-from aegislps_engine.peec_thermal import PEECThermalEngine, ConductorThermalProperties
-from aegislps_geometry.mesh_rolling_sphere import ArbitraryMeshRollingSphereEngine, MeshRollingSphereInput
+from aegislps_domain.models import Project, SeparationCalculationResult
+from aegislps_engine.bom_engine import BOMAndLifecycleEngine
+from aegislps_engine.cad_export import GLTF3DExporter
 from aegislps_engine.comprehensive_risk import ComprehensiveRisk2024Engine, ComprehensiveRiskInput
-from aegislps_geometry.mesh_method import MeshMethodEngine, MeshMethodInput
-from aegislps_engine.hvi_conductor import HVIConductorAssistant, HVIConductorSelectionInput
+from aegislps_engine.dxf_exporter import DXFExporter
 from aegislps_engine.earth_pit import EarthPitEngine, EarthPitSizingInput
 from aegislps_engine.earth_rod_sizing import EarthRodSizingEngine, EarthRodSizingInput
-from aegislps_engine.bom_engine import BOMAndLifecycleEngine, ProjectBOMResult
-from aegislps_engine.lemp_engine import LEMPEngine, LEMPWaveformSpecification, ShieldingGrid, InternalCableLoop
-from aegislps_engine.cad_export import GLTF3DExporter
+from aegislps_engine.earthing import EarthingAssessmentInput, EarthingEngine
+from aegislps_engine.hvi_conductor import HVIConductorAssistant, HVIConductorSelectionInput
+from aegislps_engine.ifc_importer import IFCImporter
+from aegislps_engine.lemp_engine import (
+    InternalCableLoop,
+    LEMPEngine,
+    LEMPWaveformSpecification,
+    ShieldingGrid,
+)
+from aegislps_engine.nodal import NodalCurrentSolver, NodeIn, SegmentIn
+from aegislps_engine.optimization import DesignOptimizationEngine, OptimizationInput
+from aegislps_engine.peec_thermal import ConductorThermalProperties, PEECThermalEngine
+from aegislps_engine.pv_module import PVArraySpecification, PVEngineeringModule
+from aegislps_engine.risk import RiskAssessmentInput, RiskManagementEngine
+from aegislps_engine.separation import SeparationDistanceEngine
+from aegislps_engine.spd_coordination import EquipmentWithstand, SPDCoordinationEngine, SPDEntry
+from aegislps_engine.spd_multiservice import MultiServiceSPDEngine, MultiServiceSPDInput
+from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
+from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
+from aegislps_geometry.mesh_method import MeshMethodEngine, MeshMethodInput
+from aegislps_geometry.mesh_rolling_sphere import (
+    ArbitraryMeshRollingSphereEngine,
+    MeshRollingSphereInput,
+)
 from aegislps_geometry.protective_angle import ProtectiveAngleEngine
 from aegislps_geometry.rolling_sphere import (
     ROLLING_SPHERE_RADIUS_M_BY_CLASS,
     RollingSphereEngine,
 )
-from aegislps_engine.dxf_exporter import DXFExporter
-from aegislps_engine.ifc_importer import IFCImporter
-from aegislps_standards.repository import StandardsRepository
-from aegislps_reporting.report_renderer import ReportRenderer
 from aegislps_reporting.docx_renderer import DOCXReportRenderer
+from aegislps_reporting.report_renderer import ReportRenderer
+from aegislps_standards.repository import StandardsRepository
+from fastapi import Body, FastAPI, File, Request, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+ROLLING_SPHERE_OPTIONAL_BODY = Body(default=None)
+REQUIRED_IFC_UPLOAD = File(...)
 
 app = FastAPI(
     title="AegisLPS Advanced Engineering API",
     version="1.0.0-alpha.1",
-    description="AegisLPS Lightning Protection Engineering Suite Professional REST API"
+    description="AegisLPS Lightning Protection Engineering Suite Professional REST API",
 )
 
 app.add_middleware(
@@ -65,9 +83,7 @@ async def value_error_exception_handler(request: Request, exc: ValueError):
 
 
 @app.exception_handler(IntegrityKeyNotConfigured)
-async def integrity_key_not_configured_handler(
-    request: Request, exc: IntegrityKeyNotConfigured
-):
+async def integrity_key_not_configured_handler(request: Request, exc: IntegrityKeyNotConfigured):
     return JSONResponse(
         status_code=503,
         content={"detail": "Integrity key is not configured on the server."},
@@ -112,9 +128,7 @@ class RollingSphereRequest(BaseModel):
         if v is None and info.field_name == "sphere_radius_m":
             return None
         if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(
-                f"{info.field_name} must be a finite number, not bool; got {v!r}."
-            )
+            raise ValueError(f"{info.field_name} must be a finite number, not bool; got {v!r}.")
         val = float(v)
         if not math.isfinite(val):
             raise ValueError(f"{info.field_name} must be finite, got {v!r}.")
@@ -127,14 +141,11 @@ class RollingSphereRequest(BaseModel):
         has_class = self.lps_class is not None
         has_radius = self.sphere_radius_m is not None
         if has_class == has_radius:
-            raise ValueError(
-                "Exactly one of 'lps_class' or 'sphere_radius_m' must be provided."
-            )
+            raise ValueError("Exactly one of 'lps_class' or 'sphere_radius_m' must be provided.")
         if has_class:
-            assert self.lps_class is not None
-            self.sphere_radius_m = float(
-                ROLLING_SPHERE_RADIUS_M_BY_CLASS[self.lps_class]
-            )
+            if self.lps_class is None:
+                raise ValueError("lps_class must be provided when selecting a class radius.")
+            self.sphere_radius_m = float(ROLLING_SPHERE_RADIUS_M_BY_CLASS[self.lps_class])
         return self
 
 
@@ -163,18 +174,14 @@ class NodalKCRequest(BaseModel):
             raise ValueError("earth_nodes must be a non-empty list of node IDs.")
         for item in v:
             if not isinstance(item, str) or not item.strip():
-                raise ValueError(
-                    f"earth_nodes items must be non-empty strings, got {item!r}."
-                )
+                raise ValueError(f"earth_nodes items must be non-empty strings, got {item!r}.")
         return v
 
     @field_validator("total_injection_current_a", "equivalent_frequency_khz", mode="before")
     @classmethod
     def _validate_positive_scalars(cls, v, info):
         if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(
-                f"{info.field_name} must be a finite number > 0, not bool; got {v!r}."
-            )
+            raise ValueError(f"{info.field_name} must be a finite number > 0, not bool; got {v!r}.")
         val = float(v)
         if not math.isfinite(val) or val <= 0.0:
             raise ValueError(f"{info.field_name} must be finite and > 0, got {v!r}.")
@@ -186,15 +193,9 @@ class GenerateBOMRequest(BaseModel):
 
     project_name: str
     lps_class: str
-    building_length_m: float = Field(
-        validation_alias=AliasChoices("building_length_m", "length_m")
-    )
-    building_width_m: float = Field(
-        validation_alias=AliasChoices("building_width_m", "width_m")
-    )
-    building_height_m: float = Field(
-        validation_alias=AliasChoices("building_height_m", "height_m")
-    )
+    building_length_m: float = Field(validation_alias=AliasChoices("building_length_m", "length_m"))
+    building_width_m: float = Field(validation_alias=AliasChoices("building_width_m", "width_m"))
+    building_height_m: float = Field(validation_alias=AliasChoices("building_height_m", "height_m"))
     rod_count: int
     down_conductor_count: int
 
@@ -214,15 +215,11 @@ class GenerateBOMRequest(BaseModel):
             )
         return v
 
-    @field_validator(
-        "building_length_m", "building_width_m", "building_height_m", mode="before"
-    )
+    @field_validator("building_length_m", "building_width_m", "building_height_m", mode="before")
     @classmethod
     def _validate_dims(cls, v, info):
         if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(
-                f"{info.field_name} must be a finite number > 0, not bool; got {v!r}."
-            )
+            raise ValueError(f"{info.field_name} must be a finite number > 0, not bool; got {v!r}.")
         val = float(v)
         if not math.isfinite(val) or val <= 0.0:
             raise ValueError(f"{info.field_name} must be finite and > 0, got {v!r}.")
@@ -232,9 +229,7 @@ class GenerateBOMRequest(BaseModel):
     @classmethod
     def _validate_counts(cls, v, info):
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                f"{info.field_name} must be a strict int >= 1, not bool; got {v!r}."
-            )
+            raise ValueError(f"{info.field_name} must be a strict int >= 1, not bool; got {v!r}.")
         if v < 1:
             raise ValueError(f"{info.field_name} must be >= 1, got {v!r}.")
         return v
@@ -265,9 +260,7 @@ class PEECThermalRequest(BaseModel):
             )
         val = float(v)
         if not math.isfinite(val) or val <= 0.0:
-            raise ValueError(
-                f"parallel_conductor_spacing_m must be finite and > 0, got {v!r}."
-            )
+            raise ValueError(f"parallel_conductor_spacing_m must be finite and > 0, got {v!r}.")
         return val
 
 
@@ -292,19 +285,22 @@ peec_engine = PEECThermalEngine()
 mesh_rs_engine = ArbitraryMeshRollingSphereEngine()
 comp_risk_engine = ComprehensiveRisk2024Engine()
 
+
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "AegisLPS API", "version": "1.0.0-alpha.1"}
 
-@app.post("/api/v1/calculations/separation-distance", response_model=list[SeparationCalculationResult])
+
+@app.post(
+    "/api/v1/calculations/separation-distance", response_model=list[SeparationCalculationResult]
+)
 def calculate_separation_distance(project: Project):
     return calc_engine.calculate_project(project)
 
+
 @app.post("/api/v1/calculations/nodal-kc")
 def calculate_nodal_kc(inputs: NodalKCRequest):
-    solver = NodalCurrentSolver(
-        equivalent_frequency_khz=inputs.equivalent_frequency_khz
-    )
+    solver = NodalCurrentSolver(equivalent_frequency_khz=inputs.equivalent_frequency_khz)
     solver.build_network(inputs.nodes, inputs.segments)
     return solver.calculate_current_sharing(
         inputs.injection_node,
@@ -312,10 +308,11 @@ def calculate_nodal_kc(inputs: NodalKCRequest):
         inputs.total_injection_current_a,
     )
 
+
 @app.post("/api/v1/calculations/rolling-sphere")
 def calculate_rolling_sphere(
     request: Request,
-    inputs: RollingSphereRequest | None = Body(default=None),
+    inputs: RollingSphereRequest | None = ROLLING_SPHERE_OPTIONAL_BODY,
 ):
     if inputs is None:
         if not request.query_params:
@@ -337,15 +334,11 @@ def calculate_rolling_sphere(
                 "rod_height_m",
             }:
                 if raw.strip().lower() in {"true", "false"}:
-                    raise ValueError(
-                        f"{k} must be a finite number, not bool; got {raw!r}."
-                    )
+                    raise ValueError(f"{k} must be a finite number, not bool; got {raw!r}.")
                 try:
                     parsed[k] = float(raw)
                 except ValueError as exc:
-                    raise ValueError(
-                        f"{k} must be a finite number; got {raw!r}."
-                    ) from exc
+                    raise ValueError(f"{k} must be a finite number; got {raw!r}.") from exc
             else:
                 parsed[k] = raw
         try:
@@ -357,7 +350,8 @@ def calculate_rolling_sphere(
             "Provide rolling-sphere inputs either as JSON body or query parameters, not both."
         )
 
-    assert inputs.sphere_radius_m is not None
+    if inputs.sphere_radius_m is None:
+        raise ValueError("sphere_radius_m must be resolved before rolling-sphere evaluation.")
     engine = RollingSphereEngine(sphere_radius_m=inputs.sphere_radius_m)
     return engine.check_surface_exposure(
         inputs.point_x,
@@ -368,17 +362,32 @@ def calculate_rolling_sphere(
         inputs.rod_height_m,
     )
 
+
 @app.post("/api/v1/calculations/protective-angle")
-def calculate_protective_angle(lps_class: str, rod_tip_x: float, rod_tip_y: float, rod_tip_z: float, ref_plane_z: float, object_x: float, object_y: float, object_z: float):
-    return protective_angle_engine.check_object_in_cone(lps_class, rod_tip_x, rod_tip_y, rod_tip_z, ref_plane_z, object_x, object_y, object_z)
+def calculate_protective_angle(
+    lps_class: str,
+    rod_tip_x: float,
+    rod_tip_y: float,
+    rod_tip_z: float,
+    ref_plane_z: float,
+    object_x: float,
+    object_y: float,
+    object_z: float,
+):
+    return protective_angle_engine.check_object_in_cone(
+        lps_class, rod_tip_x, rod_tip_y, rod_tip_z, ref_plane_z, object_x, object_y, object_z
+    )
+
 
 @app.post("/api/v1/calculations/earthing")
 def calculate_earthing(inputs: EarthingAssessmentInput):
     return earthing_engine.evaluate_earthing_system(inputs)
 
+
 @app.post("/api/v1/calculations/touch-step")
 def calculate_touch_step(inputs: TouchStepAssessmentInput):
     return touch_step_engine.evaluate(inputs)
+
 
 @app.post("/api/v1/calculations/spd-coordination")
 def calculate_spd_coordination(spds: list[SPDEntry], equipment: EquipmentWithstand):
@@ -390,29 +399,36 @@ def calculate_spd_multiservice(inputs: MultiServiceSPDInput):
     """Screen metallic service-port SPD/bonding topology per IEC 62305-4 C.2.6."""
     return MultiServiceSPDEngine.evaluate(inputs)
 
+
 @app.post("/api/v1/calculations/risk")
 def calculate_risk(inputs: RiskAssessmentInput):
     return risk_engine.evaluate_r1_risk(inputs)
+
 
 @app.post("/api/v1/calculations/pv-clearance")
 def calculate_pv_clearance(pv_spec: PVArraySpecification):
     return pv_engine.evaluate_pv_installation(pv_spec)
 
+
 @app.post("/api/v1/calculations/earth-pit-sizing")
 def calculate_earth_pit_sizing(inputs: EarthPitSizingInput):
     return earth_pit_engine.evaluate_earth_pit_and_backfill(inputs)
+
 
 @app.post("/api/v1/calculations/earth-rod-sizing")
 def calculate_earth_rod_sizing(inputs: EarthRodSizingInput):
     return earth_rod_sizing_engine.size_earth_rod_system(inputs)
 
+
 @app.post("/api/v1/calculations/mesh-method")
 def calculate_mesh_method(inputs: MeshMethodInput):
     return mesh_method_engine.validate_mesh_design(inputs)
 
+
 @app.post("/api/v1/calculations/hvi-selection")
 def calculate_hvi_selection(inputs: HVIConductorSelectionInput):
     return hvi_assistant.evaluate_hvi_selection(inputs)
+
 
 @app.post("/api/v1/projects/generate-bom")
 def generate_project_bom(inputs: GenerateBOMRequest):
@@ -426,6 +442,7 @@ def generate_project_bom(inputs: GenerateBOMRequest):
         inputs.down_conductor_count,
     )
 
+
 @app.post("/api/v1/calculations/peec-thermal")
 def calculate_peec_thermal(inputs: PEECThermalRequest):
     return peec_engine.evaluate_thermal_and_electrodynamic_stress(
@@ -434,25 +451,33 @@ def calculate_peec_thermal(inputs: PEECThermalRequest):
         inputs.parallel_conductor_spacing_m,
     )
 
+
 @app.post("/api/v1/calculations/mesh-rolling-sphere")
 def calculate_mesh_rolling_sphere(inputs: MeshRollingSphereInput):
     return mesh_rs_engine.evaluate_mesh_protection(inputs)
+
 
 @app.post("/api/v1/calculations/comprehensive-risk-2024")
 def calculate_comprehensive_risk_2024(inputs: ComprehensiveRiskInput):
     return comp_risk_engine.evaluate_risk(inputs)
 
+
 @app.post("/api/v1/calculations/lemp-induced-voltage")
-def calculate_lemp_induced_voltage(waveform: LEMPWaveformSpecification, shield: ShieldingGrid, loop: InternalCableLoop):
+def calculate_lemp_induced_voltage(
+    waveform: LEMPWaveformSpecification, shield: ShieldingGrid, loop: InternalCableLoop
+):
     return lemp_engine.calculate_lemp_induction(waveform, shield, loop)
+
 
 @app.post("/api/v1/calculations/uq-monte-carlo")
 def calculate_uq_monte_carlo(config: UQSimulationConfig):
     return uq_engine.run_monte_carlo(config)
 
+
 @app.post("/api/v1/optimization/optimize-rods")
 def optimize_air_terminations(inputs: OptimizationInput):
     return optimization_engine.optimize_air_terminations(inputs)
+
 
 @app.post("/api/v1/exports/gltf")
 def export_gltf_3d(project: Project):
@@ -463,9 +488,14 @@ def export_gltf_3d(project: Project):
         [n.model_dump() for n in project.nodes],
         [s.model_dump() for s in project.segments] if project.segments else None,
     )
-    return Response(content=gltf_str, media_type="model/gltf+json", headers={
-        "Content-Disposition": f"attachment; filename=AegisLPS_Scene_{project.project_id[:8]}.gltf"
-    })
+    return Response(
+        content=gltf_str,
+        media_type="model/gltf+json",
+        headers={
+            "Content-Disposition": f"attachment; filename=AegisLPS_Scene_{project.project_id[:8]}.gltf"
+        },
+    )
+
 
 @app.post("/api/v1/exports/dxf")
 def export_dxf_plan(project: Project):
@@ -475,19 +505,26 @@ def export_dxf_plan(project: Project):
         [n.model_dump() for n in project.nodes],
         [s.model_dump() for s in project.segments] if project.segments else None,
     )
-    return Response(content=dxf_bytes, media_type="application/dxf", headers={
-        "Content-Disposition": f"attachment; filename=AegisLPS_2D_Plan_{project.project_id[:8]}.dxf"
-    })
+    return Response(
+        content=dxf_bytes,
+        media_type="application/dxf",
+        headers={
+            "Content-Disposition": f"attachment; filename=AegisLPS_2D_Plan_{project.project_id[:8]}.dxf"
+        },
+    )
+
 
 @app.post("/api/v1/imports/ifc")
-async def import_ifc_model(file: UploadFile = File(...)):
+async def import_ifc_model(file: UploadFile = REQUIRED_IFC_UPLOAD):
     content = await file.read()
     return IFCImporter.parse_ifc_building_elements(content)
+
 
 @app.post("/api/v1/projects/compute-checksum")
 def compute_checksum(project: Project):
     checksum = ProjectIntegrityEngine.compute_project_checksum(project.model_dump())
     return {"project_id": project.project_id, "checksum": checksum}
+
 
 @app.post("/api/v1/reports/docx")
 def generate_docx_report(project: Project):
@@ -512,8 +549,7 @@ def generate_docx_report(project: Project):
             "roof_coverage_verification_note": ROOF_COVERAGE_VERIFICATION_NOTE,
             "coverage_percentage": None,  # not computed here; explicitly left unset
             "selected_rods": [
-                {"id": n.id, "x": n.x, "y": n.y, "z": n.z}
-                for n in air_termination_nodes
+                {"id": n.id, "x": n.x, "y": n.y, "z": n.z} for n in air_termination_nodes
             ],
             "diagnostics": [
                 f"{len(air_termination_nodes)} air-termination node(s) taken from the project model.",
@@ -529,14 +565,19 @@ def generate_docx_report(project: Project):
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
             "Content-Disposition": f"attachment; filename=AegisLPS_Report_{project.project_id[:8]}.docx"
-        }
+        },
     )
+
 
 @app.post("/api/v1/reports/pdf")
 def generate_pdf_report(project: Project):
     results = calc_engine.calculate_project(project)
     pdf_bytes = ReportRenderer.render_pdf_report(project, results)
 
-    return Response(content=pdf_bytes, media_type="application/pdf", headers={
-        "Content-Disposition": f"attachment; filename=AegisLPS_Report_{project.project_id[:8]}.pdf"
-    })
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=AegisLPS_Report_{project.project_id[:8]}.pdf"
+        },
+    )

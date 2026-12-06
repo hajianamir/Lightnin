@@ -1,0 +1,5 @@
+-r requirements.txt
+ruff==0.17.6
+mypy==2.4.1
+# Starlette's TestClient uses httpx2 and warns when falling back to httpx.
+httpx2>=2.0.0

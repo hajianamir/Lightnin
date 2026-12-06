@@ -8,12 +8,10 @@ Plus HTTP API probes (422 on empty body, 200 on explicit valid body).
 """
 
 import math
+
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
-
 from aegislps_api.main import app
-from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
 from aegislps_engine.lemp_engine import (
     InternalCableLoop,
     LEMPEngine,
@@ -21,27 +19,29 @@ from aegislps_engine.lemp_engine import (
     ShieldingGrid,
     _shielding_factor_db,
 )
+from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
 from aegislps_engine.uq_engine import (
+    UncertaintyQuantificationEngine,
     UQInputDistribution,
     UQSimulationConfig,
-    UncertaintyQuantificationEngine,
 )
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
 
 def _valid_ts_kwargs(**overrides):
-    base = dict(
-        lps_class="I",
-        soil_resistivity_ohm_m=100.0,
-        surface_layer_material="bare_soil",
-        fault_duration_s=0.05,
-        body_weight_kg=70.0,
-        peak_impulse_current_ka=100.0,
-        down_conductor_radius_m=0.005,
-        earth_potential_rise_v=10000.0,
-        electrode_equivalent_radius_m=2.0,
-    )
+    base = {
+        "lps_class": "I",
+        "soil_resistivity_ohm_m": 100.0,
+        "surface_layer_material": "bare_soil",
+        "fault_duration_s": 0.05,
+        "body_weight_kg": 70.0,
+        "peak_impulse_current_ka": 100.0,
+        "down_conductor_radius_m": 0.005,
+        "earth_potential_rise_v": 10000.0,
+        "electrode_equivalent_radius_m": 2.0,
+    }
     base.update(overrides)
     return base
 
@@ -66,13 +66,13 @@ def _valid_lemp_parts():
 
 
 def _valid_uq_kwargs(**overrides):
-    base = dict(
-        lps_class="I",
-        target_clearance_d_m=1.0,
-        nominal_path_length_m=15.0,
-        nominal_soil_rho_ohm_m=100.0,
-        ring_radius_m=15.0,
-    )
+    base = {
+        "lps_class": "I",
+        "target_clearance_d_m": 1.0,
+        "nominal_path_length_m": 15.0,
+        "nominal_soil_rho_ohm_m": 100.0,
+        "ring_radius_m": 15.0,
+    }
     base.update(overrides)
     return base
 
@@ -122,7 +122,9 @@ def test_a2_soil_resistivity_reject():
 def test_a2_soil_resistivity_accept():
     engine = TouchStepEngine()
     r50 = engine.evaluate(TouchStepAssessmentInput(**_valid_ts_kwargs(soil_resistivity_ohm_m=50.0)))
-    r200 = engine.evaluate(TouchStepAssessmentInput(**_valid_ts_kwargs(soil_resistivity_ohm_m=200.0)))
+    r200 = engine.evaluate(
+        TouchStepAssessmentInput(**_valid_ts_kwargs(soil_resistivity_ohm_m=200.0))
+    )
     assert r200.tolerable_touch_voltage_v > r50.tolerable_touch_voltage_v
 
 
@@ -240,9 +242,9 @@ def test_a5_surface_layer_resistivity_accept_without_floors():
     """Measured resistivities below former 3000/10000/1000 floors are honored verbatim."""
     engine = TouchStepEngine()
     cases = [
-        ("gravel_5cm", 1500.0),   # < former 3000.0 floor
+        ("gravel_5cm", 1500.0),  # < former 3000.0 floor
         ("asphalt_5cm", 4000.0),  # < former 10000.0 floor
-        ("concrete", 500.0),      # < former 1000.0 floor
+        ("concrete", 500.0),  # < former 1000.0 floor
     ]
     for mat, rho_s in cases:
         res = engine.evaluate(
@@ -420,7 +422,9 @@ def test_b2_peak_current_ka_accept():
         shield,
         loop,
     )
-    assert res_100.peak_induced_voltage_kv == pytest.approx(2.0 * res_50.peak_induced_voltage_kv, abs=2e-3)
+    assert res_100.peak_induced_voltage_kv == pytest.approx(
+        2.0 * res_50.peak_induced_voltage_kv, abs=2e-3
+    )
 
 
 def test_b3_simulation_window_reject():
@@ -549,11 +553,11 @@ def test_b5_shielded_parameters_accept():
 
 
 def test_b6_internal_cable_loop_reject():
-    base = dict(
-        loop_area_m2=2.0,
-        center_distance_from_down_conductor_m=3.0,
-        equipment_withstand_uw_kv=1.5,
-    )
+    base = {
+        "loop_area_m2": 2.0,
+        "center_distance_from_down_conductor_m": 3.0,
+        "equipment_withstand_uw_kv": 1.5,
+    }
     for field in base:
         kw = dict(base)
         kw.pop(field)
@@ -568,9 +572,7 @@ def test_b6_internal_cable_loop_reject():
 
 def test_b6_internal_cable_loop_accept_without_clamps():
     """Values below former clamps (a_loop < 0.01 m^2, s_a < 0.5 m) scale linearly without clamping."""
-    wf = LEMPWaveformSpecification(
-        stroke_type="subsequent_negative_025_100", peak_current_ka=100.0
-    )
+    wf = LEMPWaveformSpecification(stroke_type="subsequent_negative_025_100", peak_current_ka=100.0)
     shield = ShieldingGrid(is_shielded=False)
     engine = LEMPEngine()
 
@@ -639,9 +641,7 @@ def test_c1_uq_input_distribution_reject():
             UQInputDistribution(parameter_name="soil_rho", mean=bad_mean)
 
     with pytest.raises(ValueError, match="min_val"):
-        UQInputDistribution(
-            parameter_name="soil_rho", mean=100.0, min_val=50.0, max_val=10.0
-        )
+        UQInputDistribution(parameter_name="soil_rho", mean=100.0, min_val=50.0, max_val=10.0)
 
 
 def test_c1_uq_input_distribution_accept():

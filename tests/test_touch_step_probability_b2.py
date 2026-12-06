@@ -55,10 +55,7 @@ def test_table_b1_multiple_protection_measures_multiply():
 
 
 def test_access_restrictions_give_zero_table_b1_probability():
-    assert (
-        p_at_touch_step(lps_class="III", protection_measures=["access_restrictions"])
-        == 0.0
-    )
+    assert p_at_touch_step(lps_class="III", protection_measures=["access_restrictions"]) == 0.0
 
 
 def test_annex_b2_note2_prevents_credit_without_lps_or_natural_lps():
@@ -74,19 +71,30 @@ def test_annex_b2_note2_prevents_credit_without_lps_or_natural_lps():
 
 
 def test_natural_lps_measure_allows_table_b1_credit_without_classed_lps():
-    assert p_at_touch_step(
-        lps_class="none", protection_measures=["natural_lps"]
-    ) == pytest.approx(1e-5, rel=1e-15)
+    assert p_at_touch_step(lps_class="none", protection_measures=["natural_lps"]) == pytest.approx(
+        1e-5, rel=1e-15
+    )
 
 
 def test_tws_failure_probability_is_max_of_ftwr_and_one_minus_pod():
     # P_TWS=max(0.2, 1-0.95)=0.2; all other factors are the default 2e-4.
+    # Product data alone are insufficient: no credit without explicit applicability attestation.
     assert p_at_touch_step(
         lps_class="I",
         has_tws=True,
         tws_failure_to_warn_ratio=0.2,
         tws_probability_of_detection=0.95,
         tws_pod_lead_time_min=10.0,
+    ) == pytest.approx(2e-4, rel=1e-15)
+    assert p_at_touch_step(
+        lps_class="I",
+        has_tws=True,
+        tws_failure_to_warn_ratio=0.2,
+        tws_probability_of_detection=0.95,
+        tws_pod_lead_time_min=10.0,
+        tws_complies_with_iec_62793=True,
+        tws_protective_actions_activated=True,
+        tws_lead_time_sufficient=True,
     ) == pytest.approx(4e-5, rel=1e-15)
 
 
@@ -113,10 +121,7 @@ def test_both_risk_engines_apply_p_at_and_report_probability_basis():
         "not a complete whole-structure R1 assessment" in note
         for note in risk_result.calculation_notes
     )
-    assert any(
-        "Table B.2 surface_type omitted" in note
-        for note in risk_result.calculation_notes
-    )
+    assert any("Table B.2 surface_type omitted" in note for note in risk_result.calculation_notes)
     assert any("P_TWS=1.0" in note for note in risk_result.calculation_notes)
 
     comprehensive = ComprehensiveRisk2024Engine().evaluate_risk(_comp_input())
@@ -128,10 +133,7 @@ def test_both_risk_engines_apply_p_at_and_report_probability_basis():
     assert comprehensive.risk_assessment_complete is False
     assert comprehensive.status == "INDETERMINATE (unverified Annex A/B factors)"
     assert any("fixed multipliers" in note for note in comprehensive.calculation_notes)
-    assert any(
-        "Table B.2 surface_type omitted" in note
-        for note in comprehensive.calculation_notes
-    )
+    assert any("Table B.2 surface_type omitted" in note for note in comprehensive.calculation_notes)
 
 
 def test_tws_credit_requires_complete_data_and_a_source_in_both_models():
@@ -151,13 +153,63 @@ def test_tws_credit_requires_complete_data_and_a_source_in_both_models():
             tws_probability_of_detection=0.95,
             tws_pod_lead_time_min=10.0,
             tws_data_source="manufacturer datasheet, POD at 10 min",
+            tws_complies_with_iec_62793=True,
+            tws_protective_actions_activated=True,
+            tws_lead_time_sufficient=True,
         )
         assert valid.tws_data_source.startswith("manufacturer")
+        assessment = (
+            RiskManagementEngine().evaluate_r1_risk(valid)
+            if model is RiskAssessmentInput
+            else ComprehensiveRisk2024Engine().evaluate_risk(valid)
+        )
+        assert assessment.p_at_touch_step == pytest.approx(4e-5)
 
 
 def test_unverified_tws_probability_does_not_reduce_p_at():
-    # Presence alone receives no credit: Annex B.1 says P_TWS=1 if product data are absent.
+    # Presence alone receives no credit: Annex B.1 requires demonstrated applicability.
     assert p_at_touch_step(lps_class="I", has_tws=True) == pytest.approx(2e-4)
+
+
+def test_tws_credit_requires_applicability_actions_and_sufficient_lead_time():
+    complete_product_data = {
+        "lps_class": "I",
+        "has_tws": True,
+        "tws_failure_to_warn_ratio": 0.2,
+        "tws_probability_of_detection": 0.95,
+        "tws_pod_lead_time_min": 10.0,
+    }
+    for attestations in (
+        {},
+        {"tws_complies_with_iec_62793": True},
+        {
+            "tws_complies_with_iec_62793": True,
+            "tws_protective_actions_activated": True,
+        },
+    ):
+        assert p_at_touch_step(**complete_product_data, **attestations) == pytest.approx(2e-4)
+
+    all_applicable = {
+        "tws_complies_with_iec_62793": True,
+        "tws_protective_actions_activated": True,
+        "tws_lead_time_sufficient": True,
+    }
+    assert p_at_touch_step(**complete_product_data, **all_applicable) == pytest.approx(4e-5)
+    assert p_at_touch_step(
+        lps_class="none",
+        has_tws=True,
+        tws_failure_to_warn_ratio=0.2,
+        tws_probability_of_detection=0.95,
+        tws_pod_lead_time_min=10.0,
+        **all_applicable,
+    ) == pytest.approx(1.0)
+
+
+def test_tws_applicability_attestations_are_strict_booleans():
+    with pytest.raises(ValueError, match="must be booleans"):
+        p_at_touch_step(lps_class="I", tws_complies_with_iec_62793=1)
+    with pytest.raises(ValueError, match="cannot be attested"):
+        p_at_touch_step(lps_class="I", tws_complies_with_iec_62793=True)
 
 
 @pytest.mark.parametrize(

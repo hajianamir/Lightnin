@@ -1,10 +1,10 @@
 import io
-import docx
-from fastapi.testclient import TestClient
 
+import docx
 from aegislps_api.main import app
 from aegislps_domain.models import Building, Project, SeparationCalculationResult
 from aegislps_reporting.docx_renderer import DOCXReportRenderer
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -227,11 +227,11 @@ def test_docx_report_valid_project_returns_200():
     doc = docx.Document(io.BytesIO(response.content))
     summary_table = doc.tables[1]
     assert summary_table.cell(4, 0).text == "Earthing Resistance (R_dc)"
-    assert summary_table.cell(4, 2).text == "N/A"
-    assert summary_table.cell(4, 3).text == "N/A"
+    assert summary_table.cell(4, 2).text == "No valid stationary resistance result supplied."
+    assert summary_table.cell(4, 3).text == "NOT EVALUATED"
 
 
-def test_docx_renderer_non_none_earthing_result_unchanged():
+def test_docx_renderer_earthing_result_requires_project_acceptance_criterion():
     project = Project(
         project_id="12345678-1234-5678-1234-567812345678",
         name="Nuclear Facility Lightning Protection",
@@ -265,5 +265,7 @@ def test_docx_renderer_non_none_earthing_result_unchanged():
     )
     doc = docx.Document(io.BytesIO(docx_bytes))
     summary_table = doc.tables[1]
-    assert summary_table.cell(4, 2).text == "Stationary R = 1.45 ohm"
-    assert summary_table.cell(4, 3).text == "COMPLIANT (< 10 ohm)"
+    assert summary_table.cell(4, 2).text == (
+        "Stationary R reported: 1.45 ohm; project acceptance criterion not supplied."
+    )
+    assert summary_table.cell(4, 3).text == "VALUE REPORTED; CRITERION REQUIRED"

@@ -1,16 +1,15 @@
 """Step 2.1 (H5): Sunde equivalent-radius ring formula and explicit strip length tests."""
 
 import math
-import pytest
 
 import aegislps_engine.earthing as earthing
+import pytest
 from aegislps_engine.earthing import (
     RING_METHOD_LABEL,
     EarthingAssessmentInput,
     EarthingEngine,
     SoilLayerModel,
 )
-
 
 # ---------------------------------------------------------------------------
 # Independently computed reference values (computed via standalone Python math
@@ -110,14 +109,12 @@ def test_ring_preserves_lower_bounds_on_radius_and_burial_depth():
             peak_impulse_current_ka=100.0,
         )
     )
-    expected_unclamped = (100.0 / ((math.pi ** 2) * 0.8)) * math.log(
+    expected_unclamped = (100.0 / ((math.pi**2) * 0.8)) * math.log(
         3.2 / math.sqrt(2.0 * 0.005 * 0.02)
     )
     assert expected_unclamped == pytest.approx(68.667233067054, rel=1e-12)
     assert f"{res.stationary_resistance_r_ohm:.4g}" == "68.67"
-    assert res.stationary_resistance_r_ohm == pytest.approx(
-        68.667233067054, rel=1e-6
-    )
+    assert res.stationary_resistance_r_ohm == pytest.approx(68.667233067054, rel=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -252,10 +249,7 @@ def test_strip_identity_round_conductor_exact(
 ):
     k = 2.0 - math.log(2.0)
     r_round_expected = (rho / (2.0 * math.pi * strip_length_m)) * (
-        math.log(
-            (2.0 * (strip_length_m ** 2)) / (conductor_diameter_m * burial_depth_m)
-        )
-        - k
+        math.log((2.0 * (strip_length_m**2)) / (conductor_diameter_m * burial_depth_m)) - k
     )
 
     engine = EarthingEngine()
@@ -270,9 +264,7 @@ def test_strip_identity_round_conductor_exact(
             peak_impulse_current_ka=100.0,
         )
     )
-    assert res.stationary_resistance_r_ohm == pytest.approx(
-        r_round_expected, rel=1e-12
-    )
+    assert res.stationary_resistance_r_ohm == pytest.approx(r_round_expected, rel=1e-12)
 
 
 def test_strip_model_boundary_note_is_defined():
@@ -295,4 +287,3 @@ def test_strip_model_boundary_note_is_defined():
         res.method_details
         == "Type A Horizontal Strip (L=30.0m, depth=0.5m, Sunde formula): R_stat=6.09 ohm"
     )
-

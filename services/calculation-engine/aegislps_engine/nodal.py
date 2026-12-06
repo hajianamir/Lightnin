@@ -1,12 +1,12 @@
-from collections.abc import Sequence
-
 import math
+from collections.abc import Sequence
+from typing import Any
+
 import networkx as nx
 import numpy as np
 from pydantic import BaseModel, ConfigDict, field_validator
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
-from typing import Any
 
 # Validated node_type set: domain-model roles plus nodal network "conductor".
 _VALID_NODAL_NODE_TYPES = (
@@ -70,9 +70,7 @@ class NodeIn(BaseModel):
     @classmethod
     def _validate_node_type(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_NODAL_NODE_TYPES:
-            raise ValueError(
-                f"Unknown node_type {v!r}; expected one of {_VALID_NODAL_NODE_TYPES}."
-            )
+            raise ValueError(f"Unknown node_type {v!r}; expected one of {_VALID_NODAL_NODE_TYPES}.")
         return v
 
 
@@ -151,8 +149,7 @@ class NodalCurrentSolver:
             n if isinstance(n, NodeIn) else NodeIn.model_validate(n) for n in nodes
         ]
         parsed_segments: list[SegmentIn] = [
-            s if isinstance(s, SegmentIn) else SegmentIn.model_validate(s)
-            for s in segments
+            s if isinstance(s, SegmentIn) else SegmentIn.model_validate(s) for s in segments
         ]
 
         self.graph.clear()
@@ -177,13 +174,9 @@ class NodalCurrentSolver:
 
             u, v = s.start_node_id, s.end_node_id
             if u not in self.graph:
-                raise ValueError(
-                    f"Segment {s.id!r} references unknown start_node_id {u!r}."
-                )
+                raise ValueError(f"Segment {s.id!r} references unknown start_node_id {u!r}.")
             if v not in self.graph:
-                raise ValueError(
-                    f"Segment {s.id!r} references unknown end_node_id {v!r}."
-                )
+                raise ValueError(f"Segment {s.id!r} references unknown end_node_id {v!r}.")
             if u == v:
                 raise ValueError(
                     f"Segment {s.id!r} has zero length (start_node_id == end_node_id == {u!r})."
@@ -198,9 +191,7 @@ class NodalCurrentSolver:
                 length = float(np.sqrt(dx**2 + dy**2 + dz**2))
 
             if not math.isfinite(length) or length <= 0.0:
-                raise ValueError(
-                    f"Segment {s.id!r} has zero or non-positive length ({length})."
-                )
+                raise ValueError(f"Segment {s.id!r} has zero or non-positive length ({length}).")
 
             cross_section_m2 = float(s.cross_section_mm2) * 1e-6
             rho = float(s.resistivity_ohm_m)
@@ -209,9 +200,7 @@ class NodalCurrentSolver:
             radius_m = max(1e-4, np.sqrt(cross_section_m2 / np.pi))
             l_inductance = max(
                 1e-9,
-                (2e-7)
-                * length
-                * max(1.0, (np.log(max(1.0, 2.0 * length / radius_m)) - 0.75)),
+                (2e-7) * length * max(1.0, (np.log(max(1.0, 2.0 * length / radius_m)) - 0.75)),
             )
 
             # Experimental, unverified; not in IEC 62305-3:2024. Phasor AC circuit relation Z = R + jX (IEEE Std 142-2007, Clause 2.1.5).
@@ -270,24 +259,16 @@ class NodalCurrentSolver:
             raise ValueError("Network graph is empty; add nodes before solving.")
 
         if injection_node not in self.graph:
-            raise ValueError(
-                f"Injection node {injection_node!r} does not exist in network."
-            )
+            raise ValueError(f"Injection node {injection_node!r} does not exist in network.")
 
         for en in earth_nodes:
             if en not in self.graph:
-                raise ValueError(
-                    f"Earth node {en!r} does not exist in network."
-                )
+                raise ValueError(f"Earth node {en!r} does not exist in network.")
 
-        connected_earth = [
-            en for en in earth_nodes if nx.has_path(self.graph, injection_node, en)
-        ]
+        connected_earth = [en for en in earth_nodes if nx.has_path(self.graph, injection_node, en)]
         if not connected_earth:
             return {
-                "kc_factors": {
-                    d["id"]: 0.0 for _, _, d in self.graph.edges(data=True)
-                },
+                "kc_factors": {d["id"]: 0.0 for _, _, d in self.graph.edges(data=True)},
                 "segment_currents": {},
                 "node_potentials": {},
                 "kcl_residuals": {},
@@ -300,39 +281,37 @@ class NodalCurrentSolver:
                 ],
             }
 
-        N = len(node_list)
+        node_count = len(node_list)
         idx = {node: i for i, node in enumerate(node_list)}
-        Y = lil_matrix((N, N), dtype=np.complex128)
-        I = np.zeros(N, dtype=np.complex128)
+        admittance_matrix = lil_matrix((node_count, node_count), dtype=np.complex128)
+        injected_current = np.zeros(node_count, dtype=np.complex128)
 
-        I[idx[injection_node]] = complex(i_total, 0.0)
+        injected_current[idx[injection_node]] = complex(i_total, 0.0)
 
         for u, v, data in self.graph.edges(data=True):
             i_u, i_v = idx[u], idx[v]
             y_elem = data["admittance_siemens"]
-            Y[i_u, i_u] += y_elem
-            Y[i_v, i_v] += y_elem
-            Y[i_u, i_v] -= y_elem
-            Y[i_v, i_u] -= y_elem
+            admittance_matrix[i_u, i_u] += y_elem
+            admittance_matrix[i_v, i_v] += y_elem
+            admittance_matrix[i_u, i_v] -= y_elem
+            admittance_matrix[i_v, i_u] -= y_elem
 
         for en in connected_earth:
             e_i = idx[en]
-            Y[e_i, :] = 0.0
-            Y[e_i, e_i] = 1.0 + 0.0j
-            I[e_i] = 0.0 + 0.0j
+            admittance_matrix[e_i, :] = 0.0
+            admittance_matrix[e_i, e_i] = 1.0 + 0.0j
+            injected_current[e_i] = 0.0 + 0.0j
 
-        Y_csc = Y.tocsc()
-        diag_elements = np.abs(Y_csc.diagonal())
+        admittance_csc = admittance_matrix.tocsc()
+        diag_elements = np.abs(admittance_csc.diagonal())
         diag_max = float(np.max(diag_elements)) if len(diag_elements) > 0 else 1.0
         diag_min = (
-            float(np.min(diag_elements[diag_elements > 0]))
-            if np.any(diag_elements > 0)
-            else 1e-6
+            float(np.min(diag_elements[diag_elements > 0])) if np.any(diag_elements > 0) else 1e-6
         )
         cond_estimate = diag_max / max(1e-12, diag_min)
 
         try:
-            V = np.atleast_1d(spsolve(Y_csc, I))
+            node_voltages = np.atleast_1d(spsolve(admittance_csc, injected_current))
         except Exception as err:
             return {
                 "kc_factors": {},
@@ -346,13 +325,13 @@ class NodalCurrentSolver:
                 "warnings": [f"Sparse linear solver failed: {str(err)}"],
             }
 
-        node_potentials = {node: float(abs(V[idx[node]])) for node in node_list}
+        node_potentials = {node: float(abs(node_voltages[idx[node]])) for node in node_list}
 
         kc_factors = {}
         segment_currents = {}
         for u, v, data in self.graph.edges(data=True):
             i_u, i_v = idx[u], idx[v]
-            i_branch_phasor = (V[i_u] - V[i_v]) * data["admittance_siemens"]
+            i_branch_phasor = (node_voltages[i_u] - node_voltages[i_v]) * data["admittance_siemens"]
             i_branch = float(abs(i_branch_phasor))
             segment_currents[data["id"]] = i_branch
             kc_factors[data["id"]] = float(min(1.0, max(0.0, i_branch / i_total)))
@@ -367,10 +346,8 @@ class NodalCurrentSolver:
             for neighbor in self.graph.neighbors(node):
                 nb_i = idx[neighbor]
                 y_branch = self.graph[node][neighbor]["admittance_siemens"]
-                sum_current += (V[n_i] - V[nb_i]) * y_branch
-            injected = (
-                complex(i_total, 0.0) if node == injection_node else 0.0 + 0.0j
-            )
+                sum_current += (node_voltages[n_i] - node_voltages[nb_i]) * y_branch
+            injected = complex(i_total, 0.0) if node == injection_node else 0.0 + 0.0j
             res = float(abs(sum_current - injected))
             kcl_residuals[node] = res
             if res > max_kcl_res:
@@ -382,7 +359,7 @@ class NodalCurrentSolver:
             for neighbor in self.graph.neighbors(en):
                 nb_i = idx[neighbor]
                 y_branch = self.graph[en][neighbor]["admittance_siemens"]
-                i_earth += (V[nb_i] - V[e_i]) * y_branch
+                i_earth += (node_voltages[nb_i] - node_voltages[e_i]) * y_branch
 
         total_earth_current = float(abs(i_earth))
         conservation_residual = float(abs(complex(i_total, 0.0) - i_earth))
@@ -394,7 +371,7 @@ class NodalCurrentSolver:
         ]
         if not converged:
             warnings.append(
-                f"Global current conservation residual ({rel_residual*100:.2f}%) exceeded 2% tolerance"
+                f"Global current conservation residual ({rel_residual * 100:.2f}%) exceeded 2% tolerance"
             )
         if max_kcl_res > (0.05 * i_total):
             warnings.append(

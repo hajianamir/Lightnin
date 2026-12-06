@@ -1,12 +1,12 @@
 import math
-import numpy as np
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+import numpy as np
 from aegislps_geometry.rolling_sphere import (
     ROLLING_SPHERE_RADIUS_M_BY_CLASS,
     protected_radius_at_height,
 )
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Internal numerical sample-grid subdivision level (91 points per triangle; not a standard value).
 BARYCENTRIC_SUBDIVISION_N: int = 12
@@ -36,7 +36,9 @@ def _validate_point3(
     return (x, y, z)
 
 
-def barycentric_grid(n: int = BARYCENTRIC_SUBDIVISION_N) -> list[tuple[float, float, float]]:
+def barycentric_grid(
+    n: int = BARYCENTRIC_SUBDIVISION_N,
+) -> list[tuple[float, float, float]]:
     """
     Build a uniform barycentric sample grid of subdivision level n over a triangle.
 
@@ -120,14 +122,14 @@ class MeshRollingSphereInput(BaseModel):
         has_class = self.lps_class is not None
         has_radius = self.sphere_radius_m is not None
         if has_class == has_radius:
-            raise ValueError(
-                "Exactly one of 'lps_class' or 'sphere_radius_m' must be provided."
-            )
+            raise ValueError("Exactly one of 'lps_class' or 'sphere_radius_m' must be provided.")
         if has_class:
-            assert self.lps_class is not None
+            if self.lps_class is None:
+                raise ValueError("lps_class must be provided when a class radius is selected.")
             self.sphere_radius_m = float(ROLLING_SPHERE_RADIUS_M_BY_CLASS[self.lps_class])
 
-        assert self.sphere_radius_m is not None
+        if self.sphere_radius_m is None:
+            raise ValueError("A resolved sphere_radius_m is required for mesh analysis.")
         r = float(self.sphere_radius_m)
         for tip in self.air_termination_tips:
             tz = float(tip[2])
@@ -144,7 +146,9 @@ class MeshClearanceResult(BaseModel):
     centroid_y: float
     centroid_z: float
     sphere_bottom_z_m: float
-    is_protected: bool
+    # None means all finite-grid samples passed but continuous face coverage is unproven.
+    is_protected: bool | None
+    coverage_certified: bool = False
     status: str = "EXPOSED"
     penetration_depth_m: float
 
@@ -152,8 +156,12 @@ class MeshClearanceResult(BaseModel):
 class MeshRollingSphereResult(BaseModel):
     sphere_radius_m: float
     evaluated_faces_count: int
+    # Faces with at least one exposed point in the fixed sample grid.
     unprotected_faces_count: int
+    # Percentage of faces whose finite sample grid all passed; not surface-area coverage.
     coverage_percentage: float
+    coverage_certified: bool = False
+    coverage_method: str = "fixed_barycentric_sample_grid"
     face_clearances: list[MeshClearanceResult]
     status: str
 
@@ -163,11 +171,12 @@ class ArbitraryMeshRollingSphereEngine:
     3D Analytical Rolling Sphere Analysis over Arbitrary Polygonal / Triangular Faceted Roof Meshes.
 
     Evaluates each triangular face on a uniform barycentric grid with subdivision level n = 12
-    ((n + 1)(n + 2) / 2 = 91 sample points, including all three vertices, all edge midpoints,
-    and the centroid) against rolling spheres of radius R resting on z = 0 and air-termination tips:
-    - PROTECTED: all 91 grid points are protected.
-    - PARTIALLY_EXPOSED: at least one grid point is protected, but not all.
-    - EXPOSED: no grid point is protected.
+    ((n + 1)(n + 2) / 2 = 91 sample points, including vertices, edge midpoints, and centroid)
+    against rolling spheres of radius R resting on z = 0 and air-termination tips. This is a
+    finite-sample screening method, not a continuous geometric coverage proof. All-sample-pass
+    results therefore have ``is_protected=None`` and an unverified status; only a failed sample
+    proves an exposed point. ``coverage_percentage`` counts faces whose sample grids fully pass,
+    not the area of the protected roof surface.
     """
 
     @staticmethod
@@ -250,8 +259,8 @@ class ArbitraryMeshRollingSphereEngine:
             protected_points_count = sum(1 for pt_ok, _ in evals if pt_ok)
 
             if protected_points_count == total_grid_pts:
-                face_status = "PROTECTED"
-                is_protected = True
+                face_status = "SAMPLED_PROTECTED_UNVERIFIED"
+                is_protected = None
             elif protected_points_count > 0:
                 face_status = "PARTIALLY_EXPOSED"
                 is_protected = False
@@ -259,13 +268,15 @@ class ArbitraryMeshRollingSphereEngine:
                 face_status = "EXPOSED"
                 is_protected = False
 
-            if not is_protected:
+            # A failed sample proves at least one exposed point. Passing every sample
+            # does not prove continuous coverage between samples.
+            if protected_points_count < total_grid_pts:
                 unprotected_count += 1
 
             _, centroid_sphere_z = self._evaluate_sample_point(centroid, r, tips)
             penetration = max(
                 0.0,
-                max(float(pt[2]) - z_s for pt, (_, z_s) in zip(sample_points, evals)),
+                max(float(pt[2]) - z_s for pt, (_, z_s) in zip(sample_points, evals, strict=True)),
             )
 
             results.append(
@@ -276,6 +287,7 @@ class ArbitraryMeshRollingSphereEngine:
                     centroid_z=round(float(centroid[2]), 2),
                     sphere_bottom_z_m=round(float(centroid_sphere_z), 2),
                     is_protected=is_protected,
+                    coverage_certified=False,
                     status=face_status,
                     penetration_depth_m=round(float(penetration), 2),
                 )
@@ -289,6 +301,10 @@ class ArbitraryMeshRollingSphereEngine:
             evaluated_faces_count=total_faces,
             unprotected_faces_count=unprotected_count,
             coverage_percentage=round(cov_pct, 1),
+            coverage_certified=False,
+            coverage_method="fixed_barycentric_sample_grid",
             face_clearances=results,
-            status="FULL_COVERAGE" if unprotected_count == 0 else "PARTIAL_EXPOSURE",
+            status=(
+                "SAMPLED_FULL_COVERAGE_UNVERIFIED" if unprotected_count == 0 else "PARTIAL_EXPOSURE"
+            ),
         )

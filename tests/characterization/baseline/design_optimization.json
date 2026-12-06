@@ -1,13 +1,24 @@
 {
+  "coverage_basis": "finite_user_supplied_target_coordinates",
   "coverage_percentage": 0.0,
   "diagnostics": [
-    "Evaluated 5 critical rooftop target coordinates.",
-    "Optimal configuration achieved 0.0% coverage with 2 rods.",
-    "Roof coverage not verified (H7): the optimizer evaluates ground-referenced (z = 0) rolling-sphere coverage only."
+    "Evaluated 5 user-supplied target coordinates; the reported 0.0% is the fraction of those points covered by the selected candidate.",
+    "Best candidate found by the configured heuristic: 2 rods; 5 of 5 supplied target points remain uncovered.",
+    "Search objective score: -0.40 (covered_user_targets - 0.2 * selected_rod_count; this scalar search score is not a monetary optimum or Pareto-front result.)",
+    "Reported rod cost proxy: 352.99 configured cost units; not a quotation.",
+    "Roof coverage not verified (H7): the optimizer evaluates ground-referenced (z = 0) rolling-sphere coverage only.",
+    "Heuristic search limitation: simulated annealing evaluates only the supplied discrete target coordinates; it does not certify continuous roof coverage, global optimality, a Pareto frontier, separation-distance constraints, or construction compliance. Rod cost is a configured proxy, not a quotation."
   ],
+  "heuristic_objective_score": -0.4,
   "iterations_run": 150,
-  "pareto_score": -17.65,
+  "limitations": [
+    "Roof coverage not verified (H7): the optimizer evaluates ground-referenced (z = 0) rolling-sphere coverage only.",
+    "Heuristic search limitation: simulated annealing evaluates only the supplied discrete target coordinates; it does not certify continuous roof coverage, global optimality, a Pareto frontier, separation-distance constraints, or construction compliance. Rod cost is a configured proxy, not a quotation."
+  ],
+  "objective_definition": "covered_user_targets - 0.2 * selected_rod_count; this scalar search score is not a monetary optimum or Pareto-front result.",
+  "optimality_certified": false,
   "roof_coverage_verification_note": "Roof coverage not verified (H7): the optimizer evaluates ground-referenced (z = 0) rolling-sphere coverage only.",
+  "search_method": "simulated_annealing_heuristic",
   "selected_rods": [
     {
       "cost_units": 100.0,
@@ -26,7 +37,8 @@
       "z": 15.0
     }
   ],
-  "status": "PARTIAL_COVERAGE",
+  "status": "SEARCH_COMPLETED_WITH_UNCOVERED_SAMPLED_TARGETS",
+  "target_coverage_certified": false,
   "total_rod_cost": 352.99,
   "uncovered_targets_count": 5
 }

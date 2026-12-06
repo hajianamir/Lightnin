@@ -47,9 +47,7 @@ def test_annex_a10_aerial_collection_area_and_a9_factors():
 
 
 def test_annex_a2_buried_installation_factor():
-    line = IncomingServiceLine(
-        id="buried-1", service_type="buried_power", line_length_m=100.0
-    )
+    line = IncomingServiceLine(id="buried-1", service_type="buried_power", line_length_m=100.0)
     # Table A.2 buried C_I = 0.3 at its stated 400 ohm.m basis.
     assert line.collection_area_m2() == pytest.approx(40.0 * 100.0 * 0.3)
     assert any("rho=400 ohm.m" in note for note in line.calculation_notes())
@@ -91,9 +89,7 @@ def test_annex_a3_and_a4_factor_application():
 
 
 def test_telecom_unknown_routing_uses_maximum_ci_and_discloses_assumption():
-    line = IncomingServiceLine(
-        id="telecom-unknown", service_type="telecom", line_length_m=100.0
-    )
+    line = IncomingServiceLine(id="telecom-unknown", service_type="telecom", line_length_m=100.0)
     assert line.collection_area_m2() == pytest.approx(4000.0)
     notes = " ".join(line.calculation_notes())
     assert "assumed aerial C_I=1.0" in notes
@@ -103,18 +99,12 @@ def test_telecom_unknown_routing_uses_maximum_ci_and_discloses_assumption():
 
 def test_multiple_service_lines_sum_independent_effective_collection_areas():
     lines = [
-        IncomingServiceLine(
-            id="aerial", service_type="aerial_power", line_length_m=100.0
-        ),
-        IncomingServiceLine(
-            id="buried", service_type="buried_power", line_length_m=100.0
-        ),
+        IncomingServiceLine(id="aerial", service_type="aerial_power", line_length_m=100.0),
+        IncomingServiceLine(id="buried", service_type="buried_power", line_length_m=100.0),
     ]
     result = ComprehensiveRisk2024Engine().evaluate_risk(_risk_input(lines))
     assert result.collection_area_al_services_m2 == pytest.approx(5200.0, abs=0.05)
-    assert result.annual_strikes_nl_services == pytest.approx(
-        2.5 * 5200.0e-6, rel=1e-15
-    )
+    assert result.annual_strikes_nl_services == pytest.approx(2.5 * 5200.0e-6, rel=1e-15)
     assert len(result.calculation_notes) >= 4
 
 

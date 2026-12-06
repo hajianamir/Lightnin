@@ -1,6 +1,7 @@
 import math
-import numpy as np
 from typing import Any
+
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -84,9 +85,7 @@ class ConductorThermalProperties(BaseModel):
     def _validate_initial_temp(cls, v: Any) -> float:
         val = _check_finite_float("initial_temperature_c", v)
         if val <= -273.15:
-            raise ValueError(
-                f"initial_temperature_c must be > -273.15 °C, got {v!r}."
-            )
+            raise ValueError(f"initial_temperature_c must be > -273.15 °C, got {v!r}.")
         return val
 
 
@@ -289,9 +288,7 @@ class PEECThermalEngine:
             ds = np.concatenate([hs[idx], hs[idx], hs[idx], hs[idx]])
             t0 = np.concatenate([t0[idx], t0[idx], t0[idx] + ht[idx], t0[idx] + ht[idx]])
             dt = np.concatenate([ht[idx], ht[idx], ht[idx], ht[idx]])
-            est = np.concatenate(
-                [c_est[0, idx], c_est[1, idx], c_est[2, idx], c_est[3, idx]]
-            )
+            est = np.concatenate([c_est[0, idx], c_est[1, idx], c_est[2, idx], c_est[3, idx]])
 
         raise ValueError(
             f"Neumann adaptive quadrature did not converge to relative tolerance {rtol} "
@@ -379,9 +376,7 @@ class PEECThermalEngine:
         if abs(dot_product) == 0.0:
             return 0.0
 
-        integral = cls._adaptive_neumann_unit_square_integral(
-            p1, vec_i, q1, vec_j, n_gauss
-        )
+        integral = cls._adaptive_neumann_unit_square_integral(p1, vec_i, q1, vec_j, n_gauss)
         m_ij = (cls.MU_0 / (4.0 * np.pi)) * dot_product * len_i * len_j * integral
         return float(m_ij)
 
@@ -399,12 +394,8 @@ class PEECThermalEngine:
             raise ValueError(
                 f"Unknown conductor material {props.material!r}; expected one of {_VALID_THERMAL_MATERIALS}."
             )
-        area_mm2 = _check_positive_finite_float(
-            "cross_section_mm2", props.cross_section_mm2
-        )
-        init_temp_c = _check_finite_float(
-            "initial_temperature_c", props.initial_temperature_c
-        )
+        area_mm2 = _check_positive_finite_float("cross_section_mm2", props.cross_section_mm2)
+        init_temp_c = _check_finite_float("initial_temperature_c", props.initial_temperature_c)
         if init_temp_c <= -273.15:
             raise ValueError(
                 f"initial_temperature_c must be > -273.15 °C, got {props.initial_temperature_c!r}."
@@ -437,16 +428,14 @@ class PEECThermalEngine:
 
         # Fastener spacing pitch ensuring holder anchor holds under dynamic load (typically <= 500 N per clip)
         max_holder_force_n = 500.0
-        fastener_pitch_m = float(
-            min(1.0, max(0.2, max_holder_force_n / max(1.0, f_per_m)))
-        )
+        fastener_pitch_m = float(min(1.0, max(0.2, max_holder_force_n / max(1.0, f_per_m))))
 
         status = "COMPLIANT_SAFE" if is_safe else "THERMAL_OVERHEATING_HAZARD"
 
         insights = [
-            f"Action integral W/R: {w_over_r*1e-6:.2f} MJ/ohm for LPS Class {lps_class}.",
+            f"Action integral W/R: {w_over_r * 1e-6:.2f} MJ/ohm for LPS Class {lps_class}.",
             f"Adiabatic heating: Delta_theta = +{delta_theta:.1f} K -> Final Temp = {final_temp:.1f} °C (Permitted limit: {mat['max_temp']:.0f} °C).",
-            f"Peak electrodynamic repulsion force: {f_per_m:.1f} N/m at spacing {d_m*100:.1f} cm.",
+            f"Peak electrodynamic repulsion force: {f_per_m:.1f} N/m at spacing {d_m * 100:.1f} cm.",
             f"Recommended mechanical support clip spacing: <= {fastener_pitch_m:.2f} m to withstand electrodynamic surge forces.",
         ]
 

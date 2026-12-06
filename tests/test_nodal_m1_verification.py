@@ -17,13 +17,12 @@ Verifies:
 import math
 from pathlib import Path
 
+import aegislps_engine.nodal as nodal_mod
 import numpy as np
 import pytest
+from aegislps_engine.nodal import NodalCurrentSolver
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
-
-import aegislps_engine.nodal as nodal_mod
-from aegislps_engine.nodal import NodalCurrentSolver
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -344,7 +343,7 @@ def test_m1_kirchhoff_current_conservation_at_each_node_phasor():
             y_seg = complex(1.0) / complex(seg["z_surge"], 0.0)
         else:
             p1, p2 = coords[u], coords[v]
-            dist = math.sqrt(sum((a - b) ** 2 for a, b in zip(p1, p2)))
+            dist = math.sqrt(sum((a - b) ** 2 for a, b in zip(p1, p2, strict=False)))
             y_seg = 1.0 / _hand_branch_impedance(
                 dist, seg["cross_section_mm2"], seg["resistivity_ohm_m"], freq_khz
             )

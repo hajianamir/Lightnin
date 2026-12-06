@@ -204,9 +204,7 @@ def test_nodal_ring_and_mesh_conservation():
     _cond = res["condition_number_estimate"]
     assert math.isfinite(_cond)
     assert _cond >= 1.0
-    assert _cond < 1e6, (
-        f"fixture admittance matrix should be well conditioned; got cond={_cond}"
-    )
+    assert _cond < 1e6, f"fixture admittance matrix should be well conditioned; got cond={_cond}"
     # A well-conditioned solve and a converged flag must coincide with a tiny residual.
     assert res["max_kcl_residual_a"] <= 1e-9 * 100000.0
 
@@ -420,4 +418,3 @@ def test_nodal_inductive_earth_phasor_conservation():
     assert res["converged"] is True
     assert res["conservation_residual_a"] <= 1e-9 * i_total
     assert res["total_earth_current_a"] == pytest.approx(i_total, rel=1e-9)
-

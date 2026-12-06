@@ -2,8 +2,8 @@
 
 import itertools
 import math
-import pytest
 
+import pytest
 from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
 
 EXPECTED_MITIGATION_WARNING = (
@@ -11,15 +11,15 @@ EXPECTED_MITIGATION_WARNING = (
     "engineer verification and is NOT applied in this calculation."
 )
 
-_BASE_TS_KWARGS = dict(
-    lps_class="I",
-    soil_resistivity_ohm_m=100.0,
-    surface_layer_material="bare_soil",
-    fault_duration_s=0.05,
-    body_weight_kg=70.0,
-    peak_impulse_current_ka=100.0,
-    down_conductor_radius_m=0.005,
-)
+_BASE_TS_KWARGS = {
+    "lps_class": "I",
+    "soil_resistivity_ohm_m": 100.0,
+    "surface_layer_material": "bare_soil",
+    "fault_duration_s": 0.05,
+    "body_weight_kg": 70.0,
+    "peak_impulse_current_ka": 100.0,
+    "down_conductor_radius_m": 0.005,
+}
 
 
 def test_gpr_and_equivalent_radius_required():
@@ -72,7 +72,7 @@ def test_manual_hemispherical_prospective_voltages():
 
     v_1 = gpr * r_e / (r_e + 1.0)
     expected_touch = gpr - v_1  # 3333.333... V
-    expected_step = gpr - v_1   # V(0) - V(1) = 3333.333... V (maximum 1 m step at perimeter)
+    expected_step = gpr - v_1  # V(0) - V(1) = 3333.333... V (maximum 1 m step at perimeter)
 
     assert res.prospective_touch_voltage_v == pytest.approx(expected_touch, abs=0.1)
     assert res.prospective_step_voltage_v == pytest.approx(expected_step, abs=0.1)

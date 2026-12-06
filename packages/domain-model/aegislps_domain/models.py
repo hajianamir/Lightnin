@@ -88,9 +88,7 @@ class ConductorNode(BaseModel):
     @classmethod
     def _validate_node_type(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_NODE_TYPES:
-            raise ValueError(
-                f"Unknown node_type {v!r}; expected one of {_VALID_NODE_TYPES}."
-            )
+            raise ValueError(f"Unknown node_type {v!r}; expected one of {_VALID_NODE_TYPES}.")
         return v
 
 
@@ -245,14 +243,10 @@ class SeparationPoint(BaseModel):
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(
-                "route_length_to_bonding_m must be a finite number > 0, not bool."
-            )
+            raise ValueError("route_length_to_bonding_m must be a finite number > 0, not bool.")
         val = float(v)
         if not math.isfinite(val) or val <= 0.0:
-            raise ValueError(
-                f"route_length_to_bonding_m must be finite and > 0, got {v!r}."
-            )
+            raise ValueError(f"route_length_to_bonding_m must be finite and > 0, got {v!r}.")
         return val
 
 
@@ -274,9 +268,7 @@ class Building(BaseModel):
     @classmethod
     def _validate_roof_type(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_ROOF_TYPES:
-            raise ValueError(
-                f"Unknown roof_type {v!r}; expected one of {_VALID_ROOF_TYPES}."
-            )
+            raise ValueError(f"Unknown roof_type {v!r}; expected one of {_VALID_ROOF_TYPES}.")
         return v
 
 
@@ -341,13 +333,9 @@ class Project(BaseModel):
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, int):
-            raise ValueError(
-                "down_conductor_count must be a positive int, not bool."
-            )
+            raise ValueError("down_conductor_count must be a positive int, not bool.")
         if v <= 0:
-            raise ValueError(
-                f"down_conductor_count must be a positive int (> 0), got {v}."
-            )
+            raise ValueError(f"down_conductor_count must be a positive int (> 0), got {v}.")
         return v
 
     @field_validator("earth_resistances_within_factor_2", mode="before")
@@ -356,7 +344,5 @@ class Project(BaseModel):
         if v is None:
             return None
         if not isinstance(v, bool):
-            raise ValueError(
-                "earth_resistances_within_factor_2 must be a bool or None."
-            )
+            raise ValueError("earth_resistances_within_factor_2 must be a bool or None.")
         return v
