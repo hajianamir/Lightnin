@@ -40,6 +40,8 @@ def test_pv_rooftop_isolated_clearance():
         down_conductor_length_l_m=15.0,
         separation_to_lps_m=1.5,
         insulation_medium="air",
+        # 4 down conductors -> kc = 0.44 (Table 13) -> s = 0.528 m, cleared by 1.5 m.
+        down_conductor_count=4,
     )
     res_iso = pv_engine.evaluate_pv_installation(pv_isolated)
     assert res_iso.is_isolated_lps_sufficient is True
@@ -56,6 +58,9 @@ def test_pv_rooftop_isolated_clearance():
         down_conductor_length_l_m=15.0,
         separation_to_lps_m=0.3,
         insulation_medium="air",
+        # Same conductor count, so this case isolates the clearance variable:
+        # 0.3 m < 0.528 m required.
+        down_conductor_count=4,
     )
     res_close = pv_engine.evaluate_pv_installation(pv_close)
     assert res_close.is_isolated_lps_sufficient is False

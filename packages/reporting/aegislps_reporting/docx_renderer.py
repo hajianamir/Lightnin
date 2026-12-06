@@ -5,7 +5,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
-from typing import Dict, List, Any, Optional
+from typing import Any
 
 from aegislps_domain.models import Project, SeparationCalculationResult
 
@@ -35,12 +35,13 @@ class DOCXReportRenderer:
     def render_docx_report(
         cls,
         project: Project,
-        separation_results: List[SeparationCalculationResult],
-        earthing_result: Optional[Dict[str, Any]] = None,
-        nodal_result: Optional[Dict[str, Any]] = None,
-        bom_items: Optional[List[Dict[str, Any]]] = None,
-        inspection_schedule: Optional[List[Dict[str, Any]]] = None,
-        checksum: str = "3a0e5fd34a07fd3d21fbce074f84f612060e7174"
+        separation_results: list[SeparationCalculationResult],
+        earthing_result: dict[str, Any] | None = None,
+        nodal_result: dict[str, Any] | None = None,
+        bom_items: list[dict[str, Any]] | None = None,
+        inspection_schedule: list[dict[str, Any]] | None = None,
+        checksum: str = "3a0e5fd34a07fd3d21fbce074f84f612060e7174",
+        optimization_result: dict[str, Any] | None = None,
     ) -> bytes:
         doc = docx.Document()
 
@@ -342,6 +343,58 @@ class DOCXReportRenderer:
                 cell = sched_table.cell(r_idx, c_idx)
                 cell.text = val
                 cell.paragraphs[0].runs[0].font.size = Pt(8.5)
+
+        # ---------------------------------------------------------
+        # SECTION 6: AIR-TERMINATION DESIGN OPTIMISATION DISCLOSURE (H7)
+        # ---------------------------------------------------------
+        # H7: the optimiser evaluates ground-referenced (z = 0) rolling-sphere coverage only.
+        # Its coverage figure is NOT a verified roof-coverage claim. When optimisation data is
+        # supplied to this renderer, the limitation MUST be printed so a reader cannot mistake
+        # the optimiser output for a verified protection assessment.
+        if optimization_result:
+            doc.add_paragraph().paragraph_format.space_after = Pt(14)
+            h6 = doc.add_heading(
+                "6. Air-Termination Design Optimisation (Roof Coverage NOT Verified)",
+                level=1,
+            )
+            h6.runs[0].font.color.rgb = RGBColor(14, 116, 144)
+
+            opt_note = optimization_result.get("roof_coverage_verification_note")
+            if not opt_note:
+                opt_note = (
+                    "Roof coverage not verified (H7): the optimizer evaluates "
+                    "ground-referenced (z = 0) rolling-sphere coverage only."
+                )
+            p_opt = doc.add_paragraph()
+            r_opt = p_opt.add_run(f"LIMITATION: {opt_note}")
+            r_opt.bold = True
+            r_opt.font.size = Pt(9.5)
+            r_opt.font.color.rgb = RGBColor(185, 28, 28)
+
+            cov = optimization_result.get("coverage_percentage")
+            if cov is not None:
+                p_cov = doc.add_paragraph()
+                p_cov.add_run(
+                    f"Ground-referenced coverage reported by the optimiser: {cov}% "
+                    f"(targets evaluated at the reference plane; this is NOT a roof-coverage "
+                    f"compliance figure)."
+                ).font.size = Pt(9)
+
+            rods = optimization_result.get("selected_rods") or []
+            if rods:
+                p_rods = doc.add_paragraph()
+                p_rods.add_run(
+                    f"Optimised air-termination rods: {len(rods)} rod(s) proposed. "
+                    f"Rod positions, heights and coverage shall be independently verified "
+                    f"by a qualified lightning-protection engineer before construction."
+                ).font.size = Pt(9)
+
+            diags = optimization_result.get("diagnostics") or []
+            if diags:
+                doc.add_paragraph().add_run("Optimiser diagnostics:").bold = True
+                for line in diags:
+                    p_d = doc.add_paragraph(style="List Bullet")
+                    p_d.add_run(str(line)).font.size = Pt(8.5)
 
         # ---------------------------------------------------------
         # CRYPTOGRAPHIC INTEGRITY SEAL

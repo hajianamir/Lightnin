@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 RING_METHOD_LABEL = (
@@ -27,7 +26,7 @@ _VALID_ELECTRODE_TYPES = (
 # IEC 62305-1:2024 Table 3 (p. 26), "Maximum values of lightning parameters according to LPLs",
 # First positive short stroke (T1/T2 = 10/350 us), peak current I [kA]:
 #   LPL I = 200 kA, LPL II = 150 kA, LPL III = 100 kA, LPL IV = 100 kA.
-LPL_FIRST_POSITIVE_PEAK_CURRENT_KA: Dict[str, float] = {
+LPL_FIRST_POSITIVE_PEAK_CURRENT_KA: dict[str, float] = {
     "I": 200.0,
     "II": 150.0,
     "III": 100.0,
@@ -138,8 +137,8 @@ def _validate_soil_layer_model(soil: "SoilLayerModel") -> None:
 class SoilLayerModel(BaseModel):
     is_two_layer: bool = False
     rho_upper_ohm_m: float
-    h_upper_m: Optional[float] = None
-    rho_lower_ohm_m: Optional[float] = None
+    h_upper_m: float | None = None
+    rho_lower_ohm_m: float | None = None
 
     @field_validator("is_two_layer", mode="before")
     @classmethod
@@ -252,21 +251,21 @@ class EarthingAssessmentInput(BaseModel):
     lps_class: str
     soil: SoilLayerModel
     electrode_type: str  # type_a_vertical, type_a_horizontal, type_b_ring, foundation
-    ring_radius_m: Optional[float] = None
-    strip_length_m: Optional[float] = None
+    ring_radius_m: float | None = None
+    strip_length_m: float | None = None
     conductor_diameter_m: float
     # IEC 62305-3:2024 Clause 5.4.3 (p. 35): Type B ring "should preferably be buried at a depth
     # of at least 0,5 m" and Type A "shall be installed at a depth at least 0,5 m" (with NOTE 1
     # exemption in inspection housings or below high-resistance material).
     burial_depth_m: float = 0.5
-    vertical_rod_length_m: Optional[float] = None
-    vertical_rod_count: Optional[int] = None
-    vertical_rod_spacing_m: Optional[float] = None
-    foundation_perimeter_m: Optional[float] = None
-    foundation_area_m2: Optional[float] = None
+    vertical_rod_length_m: float | None = None
+    vertical_rod_count: int | None = None
+    vertical_rod_spacing_m: float | None = None
+    foundation_perimeter_m: float | None = None
+    foundation_area_m2: float | None = None
     # When omitted, derived from lps_class per IEC 62305-1:2024 Table 3 (p. 26), first positive
     # short stroke (10/350 us) peak current I [kA]: I=200.0, II=150.0, III=100.0, IV=100.0.
-    peak_impulse_current_ka: Optional[float] = None
+    peak_impulse_current_ka: float | None = None
 
     @field_validator("lps_class", mode="before")
     @classmethod
@@ -335,7 +334,7 @@ class EarthingAssessmentResult(BaseModel):
     meets_recommended_10_ohm: bool
     status: str
     method_details: str
-    warnings: List[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class EarthingEngine:
@@ -425,15 +424,28 @@ class EarthingEngine:
         _validate_earthing_input(inp)
         rho = self.calculate_apparent_resistivity(inp.soil, inp.burial_depth_m)
         l1 = self.get_iec_min_length_l1(inp.lps_class, rho)
-        warnings: List[str] = []
+        warnings: list[str] = []
 
         r_cond = float(inp.conductor_diameter_m) / 2.0
         h_depth = float(inp.burial_depth_m)
+        # Bound for every branch; only the Type B ring path assigns a meaningful value.
+        # Kept bound up-front so the downstream compliance expression can never raise NameError.
+        r_equiv_enclosed: float | None = None
+        # Per-electrode length used by the Type A l1 test (Clause 5.4.2.2). None for Type B/foundation.
+        per_electrode_length_m: float | None = None
 
         if inp.electrode_type == "type_b_ring":
             assert inp.ring_radius_m is not None
             r_ring = float(inp.ring_radius_m)
             effective_len = float(2.0 * np.pi * r_ring)
+            # IEC 62305-3:2024, Clause 5.4.2.3, Equation (1) (p. 36):
+            #   "r_e >= l1"  where r_e is the equivalent radius of the AREA enclosed by the
+            #   ring earth electrode. For a circular ring of radius r_ring the enclosed area is
+            #   A = pi * r_ring^2, hence r_e = sqrt(A / pi) = r_ring.
+            # The l1 length-compliance test therefore uses r_e (= r_ring), NOT the ring
+            # circumference. effective_len above (circumference) is retained only for the
+            # resistance/length reporting and must NOT be used for the l1 test.
+            r_equiv_enclosed = float(r_ring)
             # Sunde equivalent-radius form (approximate; primary-source confirmation pending):
             # R_ring = (rho / (pi^2 * D)) * ln(4 * D / sqrt(2 * a * h))
             d_ring = 2.0 * r_ring
@@ -455,6 +467,14 @@ class EarthingEngine:
             n_rods = int(inp.vertical_rod_count)
             s_spacing = float(inp.vertical_rod_spacing_m)
             effective_len = float(n_rods * l_rod)
+            # IEC 62305-3:2024, Clause 5.4.2.2 (p. 35):
+            #   "The minimum length of each earth electrode at the base of each down conductor is
+            #    - l1 for horizontal electrodes, or
+            #    - 0,5 l1 for vertical (or inclined) electrodes,
+            #    where l1 is the minimum length of each earth electrode shown in the relevant part
+            #    of Figure 5."
+            # The test is therefore PER ELECTRODE, not on the summed array length.
+            per_electrode_length_m = float(l_rod)
 
             r_dc = array_resistance_identical_rods(rho, l_rod, r_cond, n_rods, s_spacing)
             method_label = (
@@ -474,6 +494,8 @@ class EarthingEngine:
                 )
             l_strip = float(inp.strip_length_m)
             effective_len = float(l_strip)
+            # Clause 5.4.2.2: a horizontal electrode must individually reach l1.
+            per_electrode_length_m = float(l_strip)
             # Sunde form. Exactly equivalent to the round-conductor form
             #   R = rho/(2*pi*L) * [ln(2L^2/(d*h)) - (2 - ln 2)],  d = conductor_diameter_m.
             # Flat-strip (width-based, k = 1) model is NOT implemented.
@@ -492,6 +514,14 @@ class EarthingEngine:
             perim = float(inp.foundation_perimeter_m)
             area = float(inp.foundation_area_m2)
             effective_len = float(perim)
+            # IEC 62305-3:2024, Clause 5.4.2.3 (p. 36, docs L1288-L1293):
+            #   "For the ring earth electrode (OR FOUNDATION EARTH ELECTRODE), the effective
+            #    radius r_e of the area enclosed by the ring earth electrode (or foundation
+            #    earth electrode) shall be not less than the value l1:  r_e >= l1  (1)"
+            # A foundation earth electrode is a Type B (closed-loop) arrangement, so its
+            # compliance uses the enclosed-area equivalent radius r_e = sqrt(A/pi),
+            # NOT the conductor perimeter.
+            r_equiv_enclosed = float(np.sqrt(area / np.pi))
             # Laurent & Nieman formulation for foundation mesh:
             # R = rho / (4 * r_equiv) + rho / perim where r_equiv = sqrt(Area / pi)
             r_equiv = np.sqrt(area / np.pi)
@@ -521,16 +551,85 @@ class EarthingEngine:
         impulse_factor = float(1.0 / np.sqrt(1.0 + (i_peak / i_critical)))
         z_impulse = float(r_dc * impulse_factor)
 
-        meets_l1 = effective_len >= l1
+        # ---------------------------------------------------------------------------
+        # IEC 62305-3:2024 earthing length-compliance rules (C4-b)
+        # ---------------------------------------------------------------------------
+        # Type B ring, Clause 5.4.2.3 Eq (1) (p. 36):
+        #     r_e >= l1,  r_e = equivalent radius of the enclosed area (= ring radius)
+        # Type A, Clause 5.4.2.2 (p. 35):
+        #     "The minimum length of each earth electrode at the base of each down conductor is
+        #      - l1 for horizontal electrodes, or
+        #      - 0,5 l1 for vertical (or inclined) electrodes,"
+        #     i.e. the requirement applies PER ELECTRODE, not to the summed array length.
+        #     For combined vertical+horizontal electrodes "the total length shall be considered".
+        # Clause 5.4.2.2 (p. 35), immediately after Figure 5:
+        #     "The minimum lengths stated in Figure 5 can be disregarded provided that an earthing
+        #      resistance of the Type A arrangement less than 10 ohm ... is achieved."
+        #     -> a Type A arrangement failing l1 but measuring R < 10 ohm is COMPLIANT BY RESISTANCE.
         meets_10 = r_dc <= 10.0
+        l1_exemption_applied = False
 
-        if not meets_l1:
-            warnings.append(
-                f"Electrode effective length ({effective_len:.1f}m) is below mandatory IEC 62305-3 l1 requirement ({l1:.1f}m)"
+        if inp.electrode_type == "type_b_ring":
+            # Ring: enclosed-area equivalent radius vs l1 (NOT the circumference).
+            l1_compliance_value = float(r_equiv_enclosed) if r_equiv_enclosed is not None else 0.0
+            meets_l1 = l1_compliance_value >= l1
+            l1_rule_text = f"r_e >= l1 [Clause 5.4.2.3 Eq (1)]; r_e={l1_compliance_value:.2f} m"
+        elif inp.electrode_type == "type_a_vertical":
+            # Vertical: each electrode must reach 0.5*l1.
+            per_elec = float(per_electrode_length_m) if per_electrode_length_m is not None else 0.0
+            required_per_electrode = 0.5 * l1
+            l1_compliance_value = per_elec
+            meets_l1 = per_elec >= required_per_electrode
+            if not meets_l1 and meets_10:
+                l1_exemption_applied = True
+                meets_l1 = True
+            l1_rule_text = (
+                f"each vertical electrode >= 0.5*l1 = {required_per_electrode:.2f} m "
+                f"[Clause 5.4.2.2]; per-electrode length={per_elec:.2f} m"
             )
+        elif inp.electrode_type == "type_a_horizontal":
+            # Horizontal: each electrode must reach l1.
+            per_elec = float(per_electrode_length_m) if per_electrode_length_m is not None else 0.0
+            l1_compliance_value = per_elec
+            meets_l1 = per_elec >= l1
+            if not meets_l1 and meets_10:
+                l1_exemption_applied = True
+                meets_l1 = True
+            l1_rule_text = (
+                f"each horizontal electrode >= l1 = {l1:.2f} m [Clause 5.4.2.2]; "
+                f"per-electrode length={per_elec:.2f} m"
+            )
+        else:
+            # Foundation earth electrode is a Type B (closed-loop) arrangement, so Clause
+            # 5.4.2.3 Eq (1) applies: r_e >= l1 where r_e = sqrt(A/pi) is the equivalent
+            # radius of the enclosed area. The perimeter is NOT the compliance quantity.
+            # The 10-ohm disregard (Clause 5.4.2.2) is stated for Type A arrangements only,
+            # so it is deliberately NOT applied to a Type B foundation electrode.
+            l1_compliance_value = (
+                float(r_equiv_enclosed) if r_equiv_enclosed is not None else 0.0
+            )
+            meets_l1 = l1_compliance_value >= l1
+            l1_rule_text = (
+                f"foundation enclosed-area equivalent radius r_e >= l1 "
+                f"[Clause 5.4.2.3 Eq (1)]; r_e={l1_compliance_value:.2f} m"
+            )
+
+        if l1_exemption_applied:
+            warnings.append(
+                f"Type A length requirement ({l1_rule_text}) NOT met, but the earthing resistance "
+                f"({r_dc:.2f} ohm) is below 10 ohm, so the minimum-length requirement is disregarded "
+                f"per IEC 62305-3:2024 Clause 5.4.2.2 (p. 35)."
+            )
+        elif not meets_l1:
+            warnings.append(
+                f"Earthing length requirement NOT met: {l1_rule_text}; mandatory l1={l1:.2f} m "
+                f"(IEC 62305-3:2024 Clause 5.4.2.2/5.4.2.3)."
+            )
+
         if not meets_10:
             warnings.append(
-                f"Stationary resistance ({r_dc:.2f} ohm) exceeds standard 10 ohm recommendation"
+                f"Stationary resistance ({r_dc:.2f} ohm) exceeds the 10 ohm recommendation "
+                f"(IEC 62305-3:2024 Clause 5.4.2.2 NOTE)."
             )
 
         status = (

@@ -1,5 +1,4 @@
 import math
-from typing import Dict, List, Tuple
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.earthing import (
@@ -96,8 +95,8 @@ class EarthRodSizingResult(BaseModel):
     inter_rod_spacing_rule_m: float
     total_array_resistance_ohm: float
     target_achieved: bool
-    recommended_rod_coordinates: List[Tuple[float, float]]
-    material_compliance_notes: List[str] = Field(default_factory=list)
+    recommended_rod_coordinates: list[tuple[float, float]]
+    material_compliance_notes: list[str] = Field(default_factory=list)
     status: str
 
 
@@ -106,41 +105,59 @@ class EarthRodSizingEngine:
     Advanced Multi-Material Earth Rod Sizing & Array Placement Engine.
 
     Standards:
-    - IEC 62561-2 Table 1 (Earth electrodes material, configuration and minimum dimensions):
-      * Copper-bonded steel: minimum 14.2 mm diameter with >= 250 um copper coating
-      * Solid copper: minimum 15.0 mm diameter
-      * Hot-dip galvanized steel: minimum 20.0 mm diameter (or 16mm round with >= 50 um zinc)
-      * Stainless steel (V4A 1.4571): minimum 16.0 mm diameter
+    - IEC 62561-2 Table 1 (Earth electrodes material, configuration and minimum dimensions).
+      IEC 62561-2 is NOT bundled in docs/; no material claims a verified standard minimum
+      diameter until the Table 1 values are available. See the notes in the module docstring.
     - Dwight mutual coupling formula for multi-rod array interaction
     - Inter-rod spacing rule (s >= 2 * L) to prevent severe resistance overlap shielding
     - Permitted setback distances from building foundation (d >= 1.0 m).
+
+    IEC_62561_2_SPECS has two diameter fields per material:
+      standard_min_dia_mm : IEC 62561-2 Table 1 minimum; None when unverified.
+      applied_dia_mm      : commercial diameter used in the resistance calculation.
     """
 
-    # Material specifications per IEC 62561-2 Table 1
-    IEC_62561_2_SPECS: Dict[str, Dict] = {
+    # Material specifications. Two diameter numbers are kept deliberately separate:
+    #
+    #   standard_min_dia_mm  IEC 62561-2 Table 1 minimum, or None where the value has not
+    #                        been established against the primary source. IEC 62561-2 is
+    #                        NOT bundled in docs/, so no material claims a standard minimum
+    #                        until the table is available; see the class docstring.
+    #   applied_dia_mm       The commercial diameter this engine actually uses for the
+    #                        resistance calculation and reports as the nominal size.
+    #
+    # Conflating these two previously produced a user-facing statement, "Conforms to
+    # IEC 62561-2 Table 1 minimum diameter: 16.0 mm", asserting a standard minimum that
+    # the engine had never sourced. Applied diameters are unchanged, so no resistance
+    # result moves.
+    IEC_62561_2_SPECS: dict[str, dict] = {
         "copper_bonded_steel": {
-            "min_dia_mm": 16.0,  # Commonly specified 5/8" (16mm)
+            "standard_min_dia_mm": None,
+            "applied_dia_mm": 16.0,  # commercial 5/8 in copper-bonded rod
             "coating_type": "Electroplated copper coating",
             "min_coating_um": 250.0,
             "corrosion_resistance": "High (suitable for most soils pH 3-10)",
             "driveability": "High tensile carbon steel core (> 600 N/mm2)",
         },
         "solid_copper": {
-            "min_dia_mm": 15.0,
+            "standard_min_dia_mm": None,
+            "applied_dia_mm": 15.0,
             "coating_type": "Solid pure copper (Cu-ETP)",
             "min_coating_um": 0.0,
             "corrosion_resistance": "Very High",
             "driveability": "Moderate (requires pre-drilling in rocky terrain)",
         },
         "galvanized_steel": {
-            "min_dia_mm": 20.0,
+            "standard_min_dia_mm": None,
+            "applied_dia_mm": 20.0,
             "coating_type": "Hot-dip zinc galvanization",
             "min_coating_um": 50.0,
             "corrosion_resistance": "Moderate (avoid acidic/clay soils)",
             "driveability": "High",
         },
         "stainless_steel": {
-            "min_dia_mm": 16.0,
+            "standard_min_dia_mm": None,
+            "applied_dia_mm": 16.0,
             "coating_type": "Austenitic Stainless Steel (1.4571 / AISI 316Ti)",
             "min_coating_um": 0.0,
             "corrosion_resistance": "Maximum (ideal for chemical/marine environments)",
@@ -151,7 +168,7 @@ class EarthRodSizingEngine:
     def size_earth_rod_system(self, inp: EarthRodSizingInput) -> EarthRodSizingResult:
         inp._validate_earth_rod_input()
         mat_spec = self.IEC_62561_2_SPECS[inp.electrode_material]
-        dia_mm = mat_spec["min_dia_mm"]
+        dia_mm = mat_spec["applied_dia_mm"]
         radius_m = (dia_mm / 2.0) * 1e-3
         l_rod = float(inp.rod_length_per_unit_m)
         rho = float(inp.soil_resistivity_ohm_m)
@@ -181,7 +198,7 @@ class EarthRodSizingEngine:
         w_bldg = float(inp.site_boundary_width_m)
 
         # Distribute rods around building corners and sides
-        coords: List[Tuple[float, float]] = []
+        coords: list[tuple[float, float]] = []
         base_corners = [
             (-l_bldg / 2 - setback, -w_bldg / 2 - setback),
             (l_bldg / 2 + setback, -w_bldg / 2 - setback),
@@ -194,9 +211,26 @@ class EarthRodSizingEngine:
             bx, by = base_corners[corner_idx]
             coords.append((round(bx + offset * 0.5, 2), round(by, 2)))
 
+        standard_min_mm = mat_spec["standard_min_dia_mm"]
+        if standard_min_mm is None:
+            diameter_note = (
+                f"Applied rod diameter: {dia_mm:.1f} mm (commercial size; IEC 62561-2 "
+                "Table 1 minimum not verified in this build)."
+            )
+        elif dia_mm >= standard_min_mm:
+            diameter_note = (
+                f"Applied rod diameter: {dia_mm:.1f} mm, not less than the IEC 62561-2 "
+                f"Table 1 minimum of {standard_min_mm:.1f} mm."
+            )
+        else:
+            diameter_note = (
+                f"Applied rod diameter: {dia_mm:.1f} mm is BELOW the IEC 62561-2 Table 1 "
+                f"minimum of {standard_min_mm:.1f} mm."
+            )
+
         notes = [
             f"Electrode material: {inp.electrode_material.replace('_', ' ').title()}.",
-            f"Conforms to IEC 62561-2 Table 1 minimum diameter: {dia_mm:.1f} mm.",
+            diameter_note,
             f"Coating: {mat_spec['coating_type']} ({mat_spec['min_coating_um']} um).",
             f"Single rod resistance: {r1:.2f} ohm.",
             f"Total array: {n_rods} rods x {l_rod:.1f} m spaced at {s_spacing:.1f} m achieves R_tot = {r_array:.2f} ohm (Target <= {r_target:.1f} ohm).",

@@ -1,5 +1,5 @@
 import math
-from typing import Any, List
+from typing import Any
 from pydantic import BaseModel
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -41,8 +41,8 @@ class InspectionChecklistItem(BaseModel):
 class ProjectBOMResult(BaseModel):
     project_name: str
     lps_class: str
-    items: List[BOMItem]
-    inspection_schedule: List[InspectionChecklistItem]
+    items: list[BOMItem]
+    inspection_schedule: list[InspectionChecklistItem]
     total_components_count: int
 
 
@@ -129,7 +129,12 @@ class BOMAndLifecycleEngine:
         )
 
         # 3. Earthing System
-        earth_ring_len = 2.0 * (b_len + b_wid + 8.0)  # 1m offset around building
+        # Type B ring at a 1 m offset from the external walls (IEC 62305-3:2024, Clause 5.4.3,
+        # p. 36: the ring "should preferably be buried at a depth of at least 0,5 m and at a
+        # distance of about 1 m away from the external walls").
+        # A 1 m offset all round gives a ring of (b_len + 2) x (b_wid + 2), so the perimeter is
+        # 2 * (b_len + 2 + b_wid + 2) = 2 * (b_len + b_wid + 4.0).
+        earth_ring_len = 2.0 * (b_len + b_wid + 4.0)  # 1 m offset all round (per IEC 62305-3 5.4.3)
         items.append(
             BOMItem(
                 category="earthing",

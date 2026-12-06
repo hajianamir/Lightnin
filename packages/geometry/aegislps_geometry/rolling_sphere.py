@@ -1,5 +1,5 @@
 import math
-from typing import Any, Dict
+from typing import Any
 import numpy as np
 
 
@@ -13,7 +13,7 @@ import numpy as np
 # Protection angle: see Figure 1 of IEC 62305-3:2024, Clause 5.2.2.1.
 # Table 2 note: one dimension of the mesh cell may be increased by up to +25 %,
 # provided the mesh cell perimeter is not increased (recorded as reference note only).
-ROLLING_SPHERE_RADIUS_M_BY_CLASS: Dict[str, float] = {
+ROLLING_SPHERE_RADIUS_M_BY_CLASS: dict[str, float] = {
     "I": 20.0,
     "II": 30.0,
     "III": 45.0,

@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import List, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_SRC = REPO_ROOT / "apps" / "web" / "src"
@@ -21,7 +20,7 @@ def _resolve_web_src() -> Path:
     return Path(override) if override else DEFAULT_WEB_SRC
 
 
-def _iter_source_files(web_src: Path) -> List[Path]:
+def _iter_source_files(web_src: Path) -> list[Path]:
     assert web_src.is_dir(), f"Expected web source directory at {web_src}"
     files = sorted(p for p in web_src.rglob("*") if p.is_file())
     assert files, f"No source files found under {web_src}"
@@ -30,7 +29,7 @@ def _iter_source_files(web_src: Path) -> List[Path]:
 
 def test_web_src_contains_no_localhost_or_127_0_0_1() -> None:
     web_src = _resolve_web_src()
-    offenders: List[str] = []
+    offenders: list[str] = []
     for path in _iter_source_files(web_src):
         text = path.read_text(encoding="utf-8")
         for lineno, line in enumerate(text.splitlines(), start=1):
@@ -46,8 +45,8 @@ def test_web_src_contains_no_localhost_or_127_0_0_1() -> None:
 
 def test_web_src_fetch_calls_use_relative_paths_without_http_scheme() -> None:
     web_src = _resolve_web_src()
-    fetch_urls: List[Tuple[str, int, str]] = []
-    absolute_offenders: List[str] = []
+    fetch_urls: list[tuple[str, int, str]] = []
+    absolute_offenders: list[str] = []
 
     for path in _iter_source_files(web_src):
         text = path.read_text(encoding="utf-8")

@@ -1,5 +1,4 @@
 import math
-from typing import Optional
 
 from fastapi import Body, FastAPI, HTTPException, Request, Response, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
@@ -77,8 +76,8 @@ async def integrity_key_not_configured_handler(
 class RollingSphereRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
-    lps_class: Optional[str] = None
-    sphere_radius_m: Optional[float] = None
+    lps_class: str | None = None
+    sphere_radius_m: float | None = None
     point_x: float
     point_y: float
     point_z: float
@@ -315,7 +314,7 @@ def calculate_nodal_kc(inputs: NodalKCRequest):
 @app.post("/api/v1/calculations/rolling-sphere")
 def calculate_rolling_sphere(
     request: Request,
-    inputs: Optional[RollingSphereRequest] = Body(default=None),
+    inputs: RollingSphereRequest | None = Body(default=None),
 ):
     if inputs is None:
         if not request.query_params:
@@ -486,7 +485,38 @@ def compute_checksum(project: Project):
 @app.post("/api/v1/reports/docx")
 def generate_docx_report(project: Project):
     results = calc_engine.calculate_project(project)
-    docx_bytes = DOCXReportRenderer.render_docx_report(project, results)
+
+    # ---------------------------------------------------------------
+    # H7 disclosure: if the project defines air-termination rods, carry the
+    # ground-referenced-coverage limitation into the generated report so the
+    # optimiser's output can never be mistaken for a verified roof-coverage claim.
+    # The rods come from project.nodes filtered on node_type == "air_termination";
+    # no optimiser run is performed here (the report documents the limitation and the
+    # existing rod configuration, it does not re-design the system).
+    # ---------------------------------------------------------------
+    optimization_payload = None
+    air_termination_nodes = [
+        n for n in project.nodes if getattr(n, "node_type", None) == "air_termination"
+    ]
+    if air_termination_nodes:
+        from aegislps_engine.optimization import ROOF_COVERAGE_VERIFICATION_NOTE
+
+        optimization_payload = {
+            "roof_coverage_verification_note": ROOF_COVERAGE_VERIFICATION_NOTE,
+            "coverage_percentage": None,  # not computed here; explicitly left unset
+            "selected_rods": [
+                {"id": n.id, "x": n.x, "y": n.y, "z": n.z}
+                for n in air_termination_nodes
+            ],
+            "diagnostics": [
+                f"{len(air_termination_nodes)} air-termination node(s) taken from the project model.",
+                ROOF_COVERAGE_VERIFICATION_NOTE,
+            ],
+        }
+
+    docx_bytes = DOCXReportRenderer.render_docx_report(
+        project, results, optimization_result=optimization_payload
+    )
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

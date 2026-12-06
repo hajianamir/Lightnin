@@ -1,6 +1,6 @@
 import math
 import numpy as np
-from typing import Any, List, Optional, Tuple
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_geometry.rolling_sphere import (
@@ -101,12 +101,12 @@ class OptimizationInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     lps_class: str
-    building_bounds: Tuple[float, float, float, float]  # (min_x, min_y, max_x, max_y)
+    building_bounds: tuple[float, float, float, float]  # (min_x, min_y, max_x, max_y)
     roof_height_m: float
-    targets_to_protect: List[ProtectedTarget]
+    targets_to_protect: list[ProtectedTarget]
     # optimizer hyperparameters, not physical inputs
     max_candidate_rods: int = 8
-    target_sphere_radius_m: Optional[float] = None
+    target_sphere_radius_m: float | None = None
     # optimizer hyperparameters, not physical inputs
     iterations: int = 150
     random_seed: int = 42
@@ -122,7 +122,7 @@ class OptimizationInput(BaseModel):
 
     @field_validator("building_bounds", mode="before")
     @classmethod
-    def _validate_bounds(cls, v: Any) -> Tuple[float, float, float, float]:
+    def _validate_bounds(cls, v: Any) -> tuple[float, float, float, float]:
         if isinstance(v, (str, bytes)) or not isinstance(v, (list, tuple)):
             raise ValueError(
                 f"building_bounds must be a 4-tuple (min_x, min_y, max_x, max_y), got {v!r}."
@@ -153,15 +153,15 @@ class OptimizationInput(BaseModel):
     @field_validator("targets_to_protect")
     @classmethod
     def _validate_targets_non_empty(
-        cls, v: List[ProtectedTarget]
-    ) -> List[ProtectedTarget]:
+        cls, v: list[ProtectedTarget]
+    ) -> list[ProtectedTarget]:
         if not v:
             raise ValueError("targets_to_protect must not be empty.")
         return v
 
     @field_validator("target_sphere_radius_m", mode="before")
     @classmethod
-    def _validate_target_sphere_radius(cls, v: Any) -> Optional[float]:
+    def _validate_target_sphere_radius(cls, v: Any) -> float | None:
         if v is None:
             return None
         return _check_positive_finite_float("target_sphere_radius_m", v)
@@ -215,7 +215,7 @@ class OptimizationInput(BaseModel):
 
 
 class OptimizationResult(BaseModel):
-    selected_rods: List[CandidateRod]
+    selected_rods: list[CandidateRod]
     uncovered_targets_count: int
     coverage_percentage: float
     total_rod_cost: float
@@ -223,10 +223,10 @@ class OptimizationResult(BaseModel):
     pareto_score: float
     status: str
     roof_coverage_verification_note: str = ROOF_COVERAGE_VERIFICATION_NOTE
-    diagnostics: List[str] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
 
     @property
-    def engineering_insights(self) -> List[str]:
+    def engineering_insights(self) -> list[str]:
         return self.diagnostics
 
 
@@ -248,7 +248,7 @@ class DesignOptimizationEngine:
 
     def _search(
         self, inp: OptimizationInput
-    ) -> Tuple[OptimizationResult, List[Tuple[int, float]]]:
+    ) -> tuple[OptimizationResult, list[tuple[int, float]]]:
         if not inp.targets_to_protect:
             raise ValueError("targets_to_protect must not be empty.")
         table2_r = float(ROLLING_SPHERE_RADIUS_M_BY_CLASS[inp.lps_class])
@@ -278,7 +278,7 @@ class DesignOptimizationEngine:
             ])
         ]
 
-        def evaluate_coverage(rods: List[CandidateRod]) -> Tuple[int, float]:
+        def evaluate_coverage(rods: list[CandidateRod]) -> tuple[int, float]:
             covered_count = 0
             for t in targets:
                 target_covered = False
@@ -300,7 +300,7 @@ class DesignOptimizationEngine:
         best_rods = list(current_rods)
         best_covered, best_pct = current_covered, current_pct
         best_score = score(best_covered, len(best_rods))
-        trajectory: List[Tuple[int, float]] = [(current_covered, len(current_rods))]
+        trajectory: list[tuple[int, float]] = [(current_covered, len(current_rods))]
         temperature = 1.0
 
         # Simulated annealing search

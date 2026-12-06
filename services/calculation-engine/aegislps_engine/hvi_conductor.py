@@ -1,5 +1,5 @@
 import math
-from typing import Any, List
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -33,11 +33,11 @@ def _check_positive_finite_float(name: str, v: Any) -> float:
 class HVIConductorSelectionInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
-    lps_class: str
+    lps_class: str  # Unused in current evaluate_hvi_selection (validated only); retained for schema compatibility
     required_equivalent_separation_s_air_m: float
     down_conductor_route_length_m: float
     hvi_conductor_model: str  # HVI_light_75 (s_equiv=0.75m), HVI_standard_90 (s_equiv=0.90m)
-    ambient_installation_type: str
+    ambient_installation_type: str  # Unused in current evaluate_hvi_selection; retained for schema compatibility
 
     @field_validator("lps_class", mode="before")
     @classmethod
@@ -85,7 +85,7 @@ class HVIConductorSelectionResult(BaseModel):
     length_limit_exceeded: bool
     requires_capacitive_sealing_ground: bool
     status: str
-    technical_specifications: List[str] = Field(default_factory=list)
+    technical_specifications: list[str] = Field(default_factory=list)
 
 
 class HVIConductorAssistant:

@@ -2,7 +2,7 @@ import base64
 import json
 import math
 import struct
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 _ALLOWED_NODE_TYPES = frozenset(
     {"air_termination", "down_conductor", "earth_point", "bonding", "conductor"}
@@ -38,8 +38,8 @@ class GLTF3DExporter:
         building_length: float,
         building_width: float,
         building_height: float,
-        nodes: List[Dict[str, Any]],
-        segments: Optional[List[Dict[str, Any]]] = None,
+        nodes: list[dict[str, Any]],
+        segments: list[dict[str, Any]] | None = None,
     ) -> str:
         bl = _require_positive_finite("building_length", building_length)
         bw = _require_positive_finite("building_width", building_width)
@@ -51,8 +51,8 @@ class GLTF3DExporter:
                 f"segments must be a list when provided, got {type(segments).__name__}."
             )
 
-        norm_nodes: List[Dict[str, Any]] = []
-        node_by_id: Dict[str, Tuple[float, float, float]] = {}
+        norm_nodes: list[dict[str, Any]] = []
+        node_by_id: dict[str, tuple[float, float, float]] = {}
 
         for idx, n in enumerate(nodes):
             if not isinstance(n, dict) or "x" not in n or "y" not in n:
@@ -88,7 +88,7 @@ class GLTF3DExporter:
             norm_nodes.append({"id": nid, "x": x, "y": y, "z": z, "node_type": node_type})
 
         # Build 3D line-segment vertex pairs (glTF primitive mode 1 = LINES)
-        line_vertices: List[Tuple[float, float, float]] = []
+        line_vertices: list[tuple[float, float, float]] = []
 
         if segments:
             for idx, seg in enumerate(segments):
@@ -110,7 +110,7 @@ class GLTF3DExporter:
                 line_vertices.append(node_by_id[eid])
 
         # Vertical down-conductor drops & air-termination finials from node data
-        ring_pts: List[Tuple[float, float, float]] = []
+        ring_pts: list[tuple[float, float, float]] = []
         for n in norm_nodes:
             vx, vy, vz = n["x"], n["z"], n["y"]
             nt = n["node_type"]
@@ -144,8 +144,8 @@ class GLTF3DExporter:
                 line_vertices.append(ring_pts[0])
                 line_vertices.append(ring_pts[1])
 
-        conductor_node: Dict[str, Any] = {"name": "Conductor_Paths"}
-        gltf: Dict[str, Any] = {
+        conductor_node: dict[str, Any] = {"name": "Conductor_Paths"}
+        gltf: dict[str, Any] = {
             "asset": {
                 "version": "2.0",
                 "generator": "AegisLPS 3D CAD Exporter v1.0.0-alpha.1",

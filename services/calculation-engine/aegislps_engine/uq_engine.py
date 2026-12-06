@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import Dict, List, Optional, Tuple
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.earthing import (
@@ -10,7 +9,7 @@ from aegislps_engine.earthing import (
 )
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
-_LPS_KI_MAP: Dict[str, float] = {
+_LPS_KI_MAP: dict[str, float] = {
     "I": 0.08,
     "II": 0.06,
     "III": 0.04,
@@ -44,10 +43,10 @@ class UQInputDistribution(BaseModel):
     distribution_type: str = "normal"  # normal, lognormal, uniform, weibull — unused model, not wired to any route
     mean: float
     std_dev: float = 0.1  # unused model, not wired to any route
-    min_val: Optional[float] = None
-    max_val: Optional[float] = None
-    shape_k: Optional[float] = 2.0  # Weibull shape parameter — unused model, not wired to any route
-    scale_lambda: Optional[float] = 100.0  # Weibull scale parameter — unused model, not wired to any route
+    min_val: float | None = None
+    max_val: float | None = None
+    shape_k: float | None = 2.0  # Weibull shape parameter — unused model, not wired to any route
+    scale_lambda: float | None = 100.0  # Weibull scale parameter — unused model, not wired to any route
 
     @field_validator("mean", "min_val", "max_val", mode="before")
     @classmethod
@@ -160,12 +159,12 @@ class UQSimulationResult(BaseModel):
     p95_s_m: float
     p99_s_m: float
     probability_of_violation_pct: float
-    histogram_bins: List[float]
-    histogram_counts: List[int]
-    sobol_first_order_indices: Dict[str, float]
+    histogram_bins: list[float]
+    histogram_counts: list[int]
+    sobol_first_order_indices: dict[str, float]
     earthing_p95_resistance_ohm: float
     status: str
-    engineering_insights: List[str] = Field(default_factory=list)
+    engineering_insights: list[str] = Field(default_factory=list)
 
 
 class UncertaintyQuantificationEngine:
@@ -251,7 +250,7 @@ class UncertaintyQuantificationEngine:
         rng: np.random.Generator,
         num_samples: int,
         mu_l: float,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         # Path length l ~ Normal(mu_l, 0.1 * mu_l), clipped to [0.5 * mu_l, 2.0 * mu_l]
         sigma_l = 0.1 * mu_l
         samples_l = rng.normal(mu_l, sigma_l, num_samples)
@@ -272,8 +271,8 @@ class UncertaintyQuantificationEngine:
         samples_l: np.ndarray,
         samples_kc: np.ndarray,
         samples_km: np.ndarray,
-        samples_s: Optional[np.ndarray] = None,
-    ) -> Dict[str, float]:
+        samples_s: np.ndarray | None = None,
+    ) -> dict[str, float]:
         """Compute Option D2 sensitivity screening indicators (raw clipped plug-in
         conditional-mean variance ratios without forced sum-to-1 normalization)."""
         if samples_s is None:

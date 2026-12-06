@@ -7,8 +7,9 @@ reports readiness only after the HTTP health endpoint responds.
 
 from __future__ import annotations
 
-import argparse
 from collections import deque
+from collections.abc import Callable, Sequence
+import argparse
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,6 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Deque, List, Optional, Sequence
 import urllib.error
 import urllib.request
 
@@ -32,7 +32,7 @@ PACKAGE_REL_PATHS: tuple[str, ...] = (
 )
 
 
-def _repo_python_paths() -> List[str]:
+def _repo_python_paths() -> list[str]:
     return [str(REPO_ROOT / rel) for rel in PACKAGE_REL_PATHS]
 
 
@@ -104,7 +104,7 @@ def _format_stderr_tail(stderr_tail: Deque[str]) -> str:
     return "\n".join(f"  {line}" for line in stderr_tail)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="AegisLPS pre-flight diagnostics and local API server launcher."
     )
@@ -117,10 +117,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 
 def run_launcher(
-    argv: Optional[Sequence[str]] = None,
+    argv: Sequence[str] | None = None,
     *,
-    readiness_fn: Optional[Callable[[str], bool]] = None,
-    popen_fn: Optional[Callable[..., subprocess.Popen]] = None,
+    readiness_fn: Callable[[str], bool] | None = None,
+    popen_fn: Callable[Ellipsis, subprocess.Popen] | None = None,
     startup_timeout_s: float = 20.0,
     poll_interval_s: float = 0.2,
     hold_until_interrupt: bool = True,
@@ -287,7 +287,7 @@ def run_launcher(
                 pass
 
 
-def main(argv: Optional[Sequence[str]] = None) -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     sys.exit(run_launcher(argv))
 
 

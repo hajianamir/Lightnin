@@ -7,7 +7,6 @@ for ``risk.py`` and ``comprehensive_risk.py``.
 
 from dataclasses import dataclass
 import math
-from typing import Dict, Optional, Tuple, Union
 
 
 @dataclass(frozen=True)
@@ -72,13 +71,13 @@ _VALID_PROTECTION_VARIANTS = (
     "framework_natural_downconductor",
     "metal_roof_full_protection",
 )
-_TABLE_B3_STANDARD_P_LPS: Dict[str, float] = {
+_TABLE_B3_STANDARD_P_LPS: dict[str, float] = {
     "IV": 0.2,    # IEC 62305-2:2024 Table B.3, row 2: Protected by LPS Class IV
     "III": 0.1,   # IEC 62305-2:2024 Table B.3, row 3: Protected by LPS Class III
     "II": 0.05,   # IEC 62305-2:2024 Table B.3, row 4: Protected by LPS Class II
     "I": 0.02,    # IEC 62305-2:2024 Table B.3, row 5: Protected by LPS Class I
 }
-_TABLE_B3_CLASS_I_VARIANTS: Dict[str, float] = {
+_TABLE_B3_CLASS_I_VARIANTS: dict[str, float] = {
     # IEC 62305-2:2024 Table B.3, row 6: LPS I + continuous metal/RC framework as natural down-conductor
     "framework_natural_downconductor": 0.01,
     # IEC 62305-2:2024 Table B.3, row 7: LPS I + metal roof + complete roof air-termination + continuous framework
@@ -86,20 +85,20 @@ _TABLE_B3_CLASS_I_VARIANTS: Dict[str, float] = {
 }
 
 # IEC 62305-2:2024 Table B.4 (p. 57) — Probability P_S
-_TABLE_B4_P_S: Dict[str, float] = {
+_TABLE_B4_P_S: dict[str, float] = {
     "wood_masonry": 1.0,                       # IEC 62305-2:2024 Table B.4, row 1: Wood and masonry
     "continuous_rc_or_metal_framework": 0.5,   # IEC 62305-2:2024 Table B.4, row 2: Continuous RC or interconnected metal framework
 }
 
 # IEC 62305-2:2024 Table B.5 (p. 58) — Reduction factor r_p
-_TABLE_B5_R_P: Dict[str, float] = {
+_TABLE_B5_R_P: dict[str, float] = {
     "none": 1.0,               # IEC 62305-2:2024 Table B.5, row 1: No provisions (or if in doubt per NOTE)
     "passive_or_manual": 0.5,  # IEC 62305-2:2024 Table B.5, row 2: Extinguishers / manual extinguishing / manual alarm / hydrants / compartments / escape routes
     "automatic": 0.2,          # IEC 62305-2:2024 Table B.5, row 3: Fixed automatic extinguishing or protected automatic alarm (< 10 min)
 }
 
 # IEC 62305-2:2024 Table B.6 (p. 58) — Reduction factor r_f
-_TABLE_B6_R_F: Dict[str, float] = {
+_TABLE_B6_R_F: dict[str, float] = {
     "explosion_zone_0_20": 1.0,    # IEC 62305-2:2024 Table B.6, row 1: Explosion — Zones 0, 20 and solid explosive
     "explosion_zone_1_21": 1e-1,   # IEC 62305-2:2024 Table B.6, row 2: Explosion — Zones 1, 21
     "explosion_zone_2_22": 1e-3,   # IEC 62305-2:2024 Table B.6, row 3: Explosion — Zones 2, 22
@@ -110,7 +109,7 @@ _TABLE_B6_R_F: Dict[str, float] = {
 }
 
 # Exact legacy float mapping for fire_risk_rf -> Table B.6 level (zones 1/21 and 2/22 require explicit level)
-_FIRE_RISK_FLOAT_MAP: Tuple[Tuple[float, str], ...] = (
+_FIRE_RISK_FLOAT_MAP: tuple[tuple[float, str], Ellipsis] = (
     (1.0, "explosion_zone_0_20"),  # IEC 62305-2:2024 Table B.6, row 1
     (1e-1, "fire_high"),           # IEC 62305-2:2024 Table B.6, row 4
     (1e-2, "fire_ordinary"),       # IEC 62305-2:2024 Table B.6, row 5
@@ -122,7 +121,7 @@ _FIRE_RISK_FLOAT_MAP: Tuple[Tuple[float, str], ...] = (
 # S1 covers both S1a (inductive, 8/20 µs) and S1b (resistive, 10/350 µs) per Clause B.5 NOTE 2.
 _VALID_SPD_SOURCES = ("S1", "S2", "S3", "S4")
 _TABLE_B7_NO_SPD: float = 1.0  # IEC 62305-2:2024 Table B.7, row 1: No SPDs (all sources S1, S2, S3, S4)
-_TABLE_B7_BY_SOURCE_AND_LPL: Dict[str, Dict[str, float]] = {
+_TABLE_B7_BY_SOURCE_AND_LPL: dict[str, dict[str, float]] = {
     "S1": {
         "IV": 0.05,   # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S1a (5 kA 8/20 µs) & S1b (12.5 kA 10/350 µs)
         "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S1a (5 kA 8/20 µs) & S1b (12.5 kA 10/350 µs)
@@ -148,14 +147,14 @@ _TABLE_B7_BY_SOURCE_AND_LPL: Dict[str, Dict[str, float]] = {
         "I": 0.01,    # IEC 62305-2:2024 Table B.7, row 4: LPL I, S4 (0.6 kA 8/20 µs)
     },
 }
-_TABLE_B7_BETTER_THAN_LPL_I_S2_S4: Tuple[Tuple[float, float], ...] = (
+_TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], Ellipsis] = (
     (2.5, 1e-4),    # IEC 62305-2:2024 Table B.7, row 5: Better than LPL I, 2.5 kA 8/20 µs (S4, S2 only)
     (3.75, 5e-5),   # IEC 62305-2:2024 Table B.7, row 6: Better than LPL I, 3.75 kA 8/20 µs (S4, S2 only)
     (5.0, 1e-5),    # IEC 62305-2:2024 Table B.7, row 7: Better than LPL I, 5 kA 8/20 µs (S4, S2 only)
 )
 
 # IEC 62305-2:2024 Table C.2 (p. 73) — Typical mean loss values (upper bound of each range per Clause C.2)
-_TABLE_C2_UPPER_BOUND: Dict[str, LossValues] = {
+_TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     # IEC 62305-2:2024 Table C.2, row 1 (footnote a): Very high loss or highly critical structures/risk zones
     "very_high": LossValues(
         l_t=1e-2,   # Table C.2 row 1, col L_T: 10^-2
@@ -195,7 +194,7 @@ _TABLE_C2_UPPER_BOUND: Dict[str, LossValues] = {
 }
 
 
-def _validate_lps_class(lps_class: Optional[str]) -> Optional[str]:
+def _validate_lps_class(lps_class: str | None) -> str | None:
     """Validate ``lps_class`` against Table B.3 / B.7 classes."""
     if lps_class is None:
         return None
@@ -208,7 +207,7 @@ def _validate_lps_class(lps_class: Optional[str]) -> Optional[str]:
     )
 
 
-def p_lps(lps_class: Optional[str], protection_variant: str = "standard") -> float:
+def p_lps(lps_class: str | None, protection_variant: str = "standard") -> float:
     """Return probability ``P_LPS`` per IEC 62305-2:2024 Table B.3 (p. 56)."""
     if not isinstance(protection_variant, str) or protection_variant not in _VALID_PROTECTION_VARIANTS:
         raise ValueError(
@@ -246,7 +245,7 @@ def r_p(provisions: str = "none") -> float:
     return _TABLE_B5_R_P[provisions]
 
 
-def map_fire_risk_rf(fire_risk_rf: Union[int, float]) -> str:
+def map_fire_risk_rf(fire_risk_rf: int | float) -> str:
     """Map numeric ``fire_risk_rf`` strictly to its IEC 62305-2:2024 Table B.6 level."""
     if isinstance(fire_risk_rf, bool) or not isinstance(fire_risk_rf, (int, float)):
         raise ValueError(f"fire_risk_rf must be a real number, got {fire_risk_rf!r}.")
@@ -262,7 +261,7 @@ def map_fire_risk_rf(fire_risk_rf: Union[int, float]) -> str:
     )
 
 
-def r_f(fire_risk_level: Union[str, int, float]) -> float:
+def r_f(fire_risk_level: str | int | float) -> float:
     """Return fire/explosion reduction factor ``r_f`` per IEC 62305-2:2024 Table B.6 (p. 58)."""
     if isinstance(fire_risk_level, str):
         if fire_risk_level not in _TABLE_B6_R_F:
@@ -275,8 +274,8 @@ def r_f(fire_risk_level: Union[str, int, float]) -> float:
 
 
 def p_b(
-    lps_class: Optional[str],
-    fire_risk_level: Union[str, int, float],
+    lps_class: str | None,
+    fire_risk_level: str | int | float,
     structure_type: str = "wood_masonry",
     protection_variant: str = "standard",
     provisions: str = "none",
@@ -290,11 +289,11 @@ def p_b(
 
 
 def p_spd(
-    lps_class: Optional[str],
+    lps_class: str | None,
     spd_present: bool,
     spd_coordinated: bool,
     source: str = "S1",
-    enhanced_spd_current_ka: Optional[float] = None,
+    enhanced_spd_current_ka: float | None = None,
 ) -> float:
     """Return internal-system failure probability ``P_SPD`` per IEC 62305-2:2024 Table B.7 (p. 60).
 

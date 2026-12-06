@@ -1,0 +1,27 @@
+[tool.mypy]
+python_version = "3.12"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+check_untyped_defs = true
+disallow_any_generics = true
+no_implicit_optional = true
+strict_equality = true
+warn_return_any = true
+# Incremental strict adoption: start on the pure-calculation core.
+files = [
+  "packages/geometry",
+  "packages/standards-data",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+  "scipy.*",
+  "ezdxf.*",
+  "networkx.*",
+  "shapely.*",
+  "pint.*",
+  "reportlab.*",
+]
+ignore_missing_imports = true

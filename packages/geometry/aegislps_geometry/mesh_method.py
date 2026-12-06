@@ -1,5 +1,5 @@
 import math
-from typing import Any, List, Tuple
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -66,7 +66,7 @@ class MeshMethodInput(BaseModel):
     mesh_grid_dx_m: float
     mesh_grid_dy_m: float
     has_perimeter_conductor: bool
-    protrusions: List[RoofProtrusion] = Field(default_factory=list)
+    protrusions: list[RoofProtrusion] = Field(default_factory=list)
 
     @field_validator("lps_class", mode="before")
     @classmethod
@@ -101,14 +101,14 @@ class MeshMethodInput(BaseModel):
 class MeshValidationResult(BaseModel):
     lps_class: str
     max_permitted_mesh_dim_m: float
-    actual_mesh_dimensions: Tuple[float, float]
+    actual_mesh_dimensions: tuple[float, float]
     mesh_size_compliant: bool
     perimeter_conductor_compliant: bool
     unprotected_protrusions_count: int
     is_fully_compliant: bool
     status: str
-    warnings: List[str] = Field(default_factory=list)
-    recommendations: List[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
 
 
 class MeshMethodEngine:

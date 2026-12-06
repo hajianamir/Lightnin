@@ -1,7 +1,6 @@
 """Multi-stage SPD coordination engine per IEC 62305-4:2024 Annex C.2.3 & C.2.5."""
 
 import math
-from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _VALID_SPD_CLASSES = ("Type 1", "Type 2", "Type 3")
@@ -33,13 +32,13 @@ class SPDEntry(BaseModel):
     id: str
     spd_class: str  # Type 1, Type 2, Type 3
     technology: str  # spark_gap, varistor_mov, hybrid (required)
-    uc_volts: Optional[float] = 275.0
-    i_imp_ka: Optional[float] = None  # 10/350 µs; required for Type 1 (Clause C.2.3.2 NOTE 2)
-    i_n_ka: Optional[float] = None  # 8/20 µs; required for Type 2 and Type 3
+    uc_volts: float | None = 275.0
+    i_imp_ka: float | None = None  # 10/350 µs; required for Type 1 (Clause C.2.3.2 NOTE 2)
+    i_n_ka: float | None = None  # 8/20 µs; required for Type 2 and Type 3
     up_kv: float  # Required voltage protection level U_p [kV] (> 0)
     installed_lpz_boundary: str = "LPZ 0B / 1"
-    cable_length_to_downstream_m: Optional[float] = None  # Required for Type 1 spark_gap [m]
-    lead_length_m: Optional[float] = None  # Connecting lead length L = L1 + L2 + L3 [m] (Figure C.3)
+    cable_length_to_downstream_m: float | None = None  # Required for Type 1 spark_gap [m]
+    lead_length_m: float | None = None  # Connecting lead length L = L1 + L2 + L3 [m] (Figure C.3)
 
     @field_validator(
         "uc_volts",
@@ -178,14 +177,14 @@ class SPDCoordinationAssessment(BaseModel):
     IEC 62305-4:2024 Equations (C.1)–(C.4), rounded to ``0.001 m``.
     """
 
-    spds: List[SPDEntry] = Field(default_factory=list)
+    spds: list[SPDEntry] = Field(default_factory=list)
     equipment: EquipmentWithstand
     energy_coordination_verified: bool
     voltage_protection_verified: bool
     max_connecting_lead_length_m: float
     status: str
-    warnings: List[str] = Field(default_factory=list)
-    coordination_details: List[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    coordination_details: list[str] = Field(default_factory=list)
 
 
 class SPDCoordinationEngine:
@@ -311,7 +310,7 @@ class SPDCoordinationEngine:
 
     def evaluate_coordination(
         self,
-        spds: List[SPDEntry],
+        spds: list[SPDEntry],
         equipment: EquipmentWithstand,
     ) -> SPDCoordinationAssessment:
         if equipment is None or not isinstance(equipment, EquipmentWithstand):
@@ -323,8 +322,8 @@ class SPDCoordinationEngine:
             spd._validate_spd()
 
         equip = equipment
-        warnings: List[str] = []
-        details: List[str] = []
+        warnings: list[str] = []
+        details: list[str] = []
 
         if "reflection_coefficient_kr" not in equip.model_fields_set:
             warnings.append(

@@ -14,7 +14,7 @@ import json
 import math
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import numpy as np
 
@@ -144,9 +144,9 @@ def _build_separation_project(num_segments: int) -> Project:
     )
 
 
-def compute_all_snapshots() -> Dict[str, Any]:
+def compute_all_snapshots() -> dict[str, Any]:
     """Run all characterization cases and return one serialized structure per engine."""
-    raw: Dict[str, Any] = {}
+    raw: dict[str, Any] = {}
 
     # 1. SeparationDistanceEngine
     sep_engine = SeparationDistanceEngine()
@@ -435,6 +435,8 @@ def compute_all_snapshots() -> Dict[str, Any]:
     )
 
     # 13. PVEngineeringModule
+    # down_conductor_count is pinned so the snapshot exercises the exact Table 13
+    # resolution (n=4 -> kc=0.44) rather than the warned kc=1.0 fallback.
     raw["pv_module"] = PVEngineeringModule().evaluate_pv_installation(
         PVArraySpecification(
             tilt_angle_deg=15.0,
@@ -446,6 +448,7 @@ def compute_all_snapshots() -> Dict[str, Any]:
             lps_class="I",
             down_conductor_length_l_m=15.0,
             insulation_medium="air",
+            down_conductor_count=4,
         )
     )
 

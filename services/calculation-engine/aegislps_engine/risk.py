@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
@@ -113,8 +112,8 @@ class RiskAssessmentInput(BaseModel):
     protection_variant: str = "standard"  # IEC 62305-2:2024 Table B.3 (p. 56)
     provisions: str = "none"  # IEC 62305-2:2024 Table B.5 NOTE (p. 58)
     loss_category: str
-    fire_risk_rf: Optional[float] = None
-    fire_risk_level: Optional[str] = None
+    fire_risk_rf: float | None = None
+    fire_risk_level: str | None = None
     has_automatic_fire_system: bool = True  # Unused legacy field; provisions enters via r_p in P_B only
     has_coordinated_spd: bool  # Required: coordinated SPD system installed
     number_of_occupants: int = 100  # Unused in current R1 component formulas; retained for schema compatibility
@@ -160,7 +159,7 @@ class RiskAssessmentResult(BaseModel):
     tolerable_risk_rt: float = 1e-5  # Tolerable threshold for loss of human life
     risk_acceptable: bool
     status: str
-    mitigation_recommendations: List[str] = Field(default_factory=list)
+    mitigation_recommendations: list[str] = Field(default_factory=list)
 
 
 class RiskManagementEngine:
@@ -195,12 +194,12 @@ class RiskManagementEngine:
         # Expected direct strikes per year N_D = N_g * A_D * C_D * 10^-6
         nd = inputs.ng_flashes_per_km2_year * ad * inputs.environmental_cd * 1e-6
 
-        # P_A kept unchanged per Step 2.5 scope
-        p_a = (
-            0.01
-            if inputs.lps_class == "I"
-            else (0.05 if inputs.lps_class in ["II", "III", "IV"] else 1.0)
-        )
+        # R_A touch-&-step probability. IEC 62305-2:2024 Annex B Eq (B.2):
+        # P_AT = P_LPS x P_am x r_t x P_TWS. This engine applies the dominant LPS interception
+        # term P_LPS (Table B.3, verified against lines 2468-2486). The previous hardcoded
+        # {I:0.01, II-IV:0.05} understated Table B.3 P_LPS for Classes I/III/IV, i.e.
+        # non-conservative in the loss-of-human-life risk R1.
+        p_a = p_lps(inputs.lps_class, inputs.protection_variant)
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
         assert inputs.fire_risk_level is not None or inputs.fire_risk_rf is not None

@@ -1,4 +1,3 @@
-from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -14,14 +13,14 @@ class StandardParameter(BaseModel):
 class StandardPart(BaseModel):
     standard_id: str
     edition: str
-    corrigenda: List[str] = Field(default_factory=list)
-    parameters: Dict[str, StandardParameter] = Field(default_factory=dict)
+    corrigenda: list[str] = Field(default_factory=list)
+    parameters: dict[str, StandardParameter] = Field(default_factory=dict)
     verification_status: str = "pending"
 
 
 class StandardsRepository:
     def __init__(self):
-        self._parts: Dict[str, StandardPart] = {}
+        self._parts: dict[str, StandardPart] = {}
         self._load_baseline()
 
     def _load_baseline(self):
@@ -115,7 +114,7 @@ class StandardsRepository:
         )
         self._parts["IEC 62305-3:2024"] = iec_3
 
-    def get_parameter(self, standard_key: str, param_id: str) -> Optional[StandardParameter]:
+    def get_parameter(self, standard_key: str, param_id: str) -> StandardParameter | None:
         part = self._parts.get(standard_key)
         if part:
             return part.parameters.get(param_id)

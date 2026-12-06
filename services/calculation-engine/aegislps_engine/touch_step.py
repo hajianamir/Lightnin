@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MITIGATION_WARNING_TEXT = (
@@ -45,7 +44,7 @@ class TouchStepAssessmentInput(BaseModel):
     # These values are not valid for all types and sizes of stone in any given region.
     # Tests should be performed to determine the resistivity of the stone typically
     # purchased by the utility."
-    surface_layer_resistivity_ohm_m: Optional[float] = None
+    surface_layer_resistivity_ohm_m: float | None = None
     # IEEE Std 80-2013 Clause 6.1 (Eq. 7 validity domain):
     # "Because Equation (7) is based on tests limited to a range of between 0.03 s and
     # 3.0 s, it obviously is not valid for very short or long durations."
@@ -175,8 +174,8 @@ class TouchStepAssessmentResult(BaseModel):
     touch_safety_margin_v: float
     step_safety_margin_v: float
     status: str
-    recommended_mitigations: List[str] = Field(default_factory=list)
-    formula_trace: List[str]
+    recommended_mitigations: list[str] = Field(default_factory=list)
+    formula_trace: list[str]
     mitigation_credit_applied: bool
     mitigation_warning: str
 
@@ -199,6 +198,18 @@ class TouchStepEngine:
         """
         IEEE 80-2013 Equation 27 closed-form expression for surface layer derating factor C_s
         on protective surface layers (h_surface_m > 0, rho_soil > 0, rho_surface > 0).
+
+        Applicability (IEEE Std 80-2013, Clause 7.4 / Fig. 11):
+        - Eq. (27) applies where rho_surface > rho_soil (negative reflection factor K),
+          giving C_s < 1. The standard states Eq. (27) "is not applicable for top layer
+          resistivity lower than the bottom layer resistivity".
+        - For rho_surface < rho_soil, C_s > 1 is indicated. This engine deliberately CAPS
+          C_s at 1.0 (below), which is CONSERVATIVE: a lower C_s yields a lower tolerable
+          touch/step voltage, i.e. a stricter (safer) criterion. This avoids the
+          non-conservative use of an elevated C_s outside the equation's validity.
+        - The 0.1 lower clamp and the |rho_s - rho| < 1 short-circuit guard are
+          engineering safeguards documented here; they do not alter the standard's C_s
+          within its valid domain (where 0 < C_s <= 1).
         """
         rho_soil_f = _check_positive_finite("rho_soil", rho_soil)
         rho_surf_f = _check_positive_finite("rho_surface", rho_surface)
@@ -344,7 +355,7 @@ class TouchStepEngine:
             f"U_step,prosp = V(1) - V(2) = {v_1m:.2f} - {v_2m:.2f} -> {prospective_step:.2f} V",
         ]
 
-        mitigations: List[str] = []
+        mitigations: list[str] = []
         if inp.has_physical_insulation_barrier:
             mitigations.append(
                 "Physical barrier flagged: credit requires engineer verification"

@@ -296,8 +296,22 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     # A_D = 11461.7251 m^2, N_D = 0.028654312809 /yr, R_B = N_D * 2e-4 * 5e-2 = 2.8654312809e-7
     assert risk_body["collection_area_ad_m2"] == pytest.approx(11461.7, abs=0.1)
     assert risk_body["risk_rb_physical_damage"] == pytest.approx(2.8654312809e-7, rel=1e-6)
-    # Sanity check only (total R1 includes open H3 component R_A):
-    assert risk_body["risk_r1_loss_of_life"] > 0.0
+    # R1 = R_A + R_B + R_C recomputed here independently from IEC 62305-2:2024 formulas:
+    #   R_A = N_D * P_AT * L_T, with P_AT = P_LPS(Class I, Table B.3) = 0.02 (verified),
+    #         L_T = 1e-2 * t_z/8760 (Annex C, Table C.2 upper bound; t_z = 8760 -> 1e-2)
+    #   R_B = N_D * P_B * L_F1, with P_B = P_S*P_LPS*r_p*r_f = 1*0.02*1*0.01 = 2e-4,
+    #         L_F1 = 5e-2 (Table C.2 normal), t_z/8760 = 1
+    #   R_C = N_D * P_SPD * L_O1, with P_SPD(S1, Class I, coordinated) = 0.01 (Table B.7),
+    #         L_O1 = 5e-4 (Table C.2 normal)
+    _nd = risk_body["annual_strikes_nd"]
+    _r_a = _nd * 0.02 * 1e-2
+    _r_b = _nd * (1.0 * 0.02 * 1.0 * 0.01) * (5e-2 * 1.0)
+    _r_c = _nd * 0.01 * (5e-4 * 1.0)
+    assert risk_body["risk_ra_touch_step"] == pytest.approx(_r_a, rel=1e-6)
+    assert risk_body["risk_rc_internal_systems"] == pytest.approx(_r_c, rel=1e-6)
+    assert risk_body["risk_r1_loss_of_life"] == pytest.approx(_r_a + _r_b + _r_c, rel=1e-6)
+    # R1 must sit below the tolerable risk R_T = 1e-5 /yr (IEC 62305-2:2024 Clause 7.3).
+    assert risk_body["risk_r1_loss_of_life"] < risk_body["tolerable_risk_rt"]
 
     resp_comp_ok = client.post(
         "/api/v1/calculations/comprehensive-risk-2024",
@@ -311,5 +325,26 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert comp_body["risk_components"]["r_b_physical_damage"] == pytest.approx(
         3.3029312809e-7, rel=1e-6
     )
-    # Sanity check only (total R1 includes open H3 components):
-    assert comp_body["risk_components"]["total_risk_r1"] > 0.0
+    # Total R1 recomputed independently as the sum of the 8 IEC 62305-2:2024 components the
+    # engine reports (Table 3 component set). This verifies the engine's summation itself rather
+    # than just that the total is positive.
+    _components = comp_body["risk_components"]
+    _sum = (
+        _components["r_a_touch_step"]
+        + _components["r_b_physical_damage"]
+        + _components["r_c_internal_surges"]
+        + _components["r_m_magnetic_pulse"]
+        + _components["r_u_touch_voltage_service"]
+        + _components["r_v_physical_damage_service"]
+        + _components["r_w_internal_surges_service"]
+        + _components["r_z_incoming_telecom"]
+    )
+    assert _components["total_risk_r1"] == pytest.approx(_sum, rel=1e-12)
+    # R_A must equal N_D * P_LPS(Class I) * L_T, where this fixture sets
+    # has_tws_early_warning = True so the engine applies C_TWS = 0.2 to the loss term
+    # (L_T = 1e-2 * C_TWS = 2e-3). P_LPS(Class I) = 0.02 per Table B.3 (verified).
+    _nd_c = comp_body["annual_strikes_nd_direct"]
+    _l_t_with_tws = 1e-2 * 0.2
+    assert _components["r_a_touch_step"] == pytest.approx(
+        _nd_c * 0.02 * _l_t_with_tws, rel=1e-6
+    )

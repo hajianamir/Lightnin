@@ -10,7 +10,7 @@ import importlib.util
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
 
@@ -28,14 +28,14 @@ _GEN_SPEC.loader.exec_module(generate_baseline)
 _COMPUTED_CACHE: Dict[str, Any] | None = None
 
 
-def _get_computed_snapshots() -> Dict[str, Any]:
+def _get_computed_snapshots() -> dict[str, Any]:
     global _COMPUTED_CACHE
     if _COMPUTED_CACHE is None:
         _COMPUTED_CACHE = generate_baseline.compute_all_snapshots()
     return _COMPUTED_CACHE
 
 
-def _baseline_engine_names() -> List[str]:
+def _baseline_engine_names() -> list[str]:
     if not BASELINE_DIR.is_dir():
         return []
     return sorted(p.stem for p in BASELINE_DIR.glob("*.json"))
@@ -46,7 +46,7 @@ def _compare_values(
     key_path: str,
     expected: Any,
     actual: Any,
-    mismatches: List[str],
+    mismatches: list[str],
 ) -> None:
     loc = key_path or "<root>"
 
@@ -148,7 +148,7 @@ def test_engine_matches_baseline_snapshot(engine_name: str) -> None:
     assert engine_name in computed, f"engine='{engine_name}': not produced by generate_baseline.py"
     actual = computed[engine_name]
 
-    mismatches: List[str] = []
+    mismatches: list[str] = []
     _compare_values(engine_name, "", expected, actual, mismatches)
     if mismatches:
         pytest.fail("Characterization snapshot mismatch:\n  " + "\n  ".join(mismatches))

@@ -1,8 +1,19 @@
-from sqlalchemy import Column, String, Float, Boolean, Text, DateTime, ForeignKey, create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-import datetime
+from datetime import UTC, datetime
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    create_engine,
+)
+from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 Base = declarative_base()
+
 
 class ProjectDB(Base):
     __tablename__ = "projects"
@@ -14,11 +25,20 @@ class ProjectDB(Base):
     building_width = Column(Float, default=10.0)
     building_height = Column(Float, default=15.0)
     roof_type = Column(String, default="flat")
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
 
-    nodes = relationship("ConductorNodeDB", back_populates="project", cascade="all, delete-orphan")
-    separation_points = relationship("SeparationPointDB", back_populates="project", cascade="all, delete-orphan")
+    nodes = relationship(
+        "ConductorNodeDB", back_populates="project", cascade="all, delete-orphan"
+    )
+    separation_points = relationship(
+        "SeparationPointDB", back_populates="project", cascade="all, delete-orphan"
+    )
+
 
 class ConductorNodeDB(Base):
     __tablename__ = "conductor_nodes"
@@ -31,6 +51,7 @@ class ConductorNodeDB(Base):
     node_type = Column(String, default="air_termination")
 
     project = relationship("ProjectDB", back_populates="nodes")
+
 
 class SeparationPointDB(Base):
     __tablename__ = "separation_points"

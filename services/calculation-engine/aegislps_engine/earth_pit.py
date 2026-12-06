@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import Dict, List
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _VALID_TRAFFIC_LOADING_AREAS = ("pedestrian", "car_park", "roadway_heavy")
@@ -97,7 +96,7 @@ class EarthPitSizingResult(BaseModel):
     conditioned_resistance_single_rod_ohm: float
     resistance_reduction_percentage: float
     status: str
-    engineering_specifications: List[str] = Field(default_factory=list)
+    engineering_specifications: list[str] = Field(default_factory=list)
 
 
 class EarthPitEngine:
@@ -111,8 +110,12 @@ class EarthPitEngine:
     - EN 124 (Gully tops and manhole tops for vehicular and pedestrian areas)
     """
 
-    # IEC 62561-7 typical resistivity of backfill materials in ohm.m
-    BACKFILL_PROPERTIES: Dict[str, Dict] = {
+    # Indicative values from manufacturer/IEC 62561-7 literature; not tabulated in the bundled docs/ texts - engineer to confirm with the supplied product datasheet.
+    # NOTE: docs/62305-3-2024.md lines 1233 and 1279 reference IEC 62561-7 for earthing enhancing compounds, but the
+    # standard's compound-resistivity table is not reproduced in the bundled docs/. The narrative values in
+    # docs/80-2013.md lines 3158 and 3162 (bentonite 2.5 ohm.m at 300% moisture; GEM < 0.12 ohm.m) are descriptive only
+    # and differ from the design values below (bentonite 3.0, GEM 0.05), so they are not cited as the source of these numbers.
+    BACKFILL_PROPERTIES: dict[str, dict] = {
         "carbon_gem": {
             "rho_c": 0.05,
             "density_kg_m3": 1200.0,

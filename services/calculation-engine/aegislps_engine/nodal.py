@@ -1,10 +1,12 @@
+from collections.abc import Sequence
+
 import math
 import networkx as nx
 import numpy as np
 from pydantic import BaseModel, ConfigDict, field_validator
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any
 
 # Validated node_type set: domain-model roles plus nodal network "conductor".
 _VALID_NODAL_NODE_TYPES = (
@@ -82,8 +84,8 @@ class SegmentIn(BaseModel):
     end_node_id: str
     cross_section_mm2: float
     resistivity_ohm_m: float
-    z_surge: Optional[float] = None
-    length: Optional[float] = None
+    z_surge: float | None = None
+    length: float | None = None
 
     @field_validator("id", "start_node_id", "end_node_id", mode="before")
     @classmethod
@@ -97,14 +99,14 @@ class SegmentIn(BaseModel):
 
     @field_validator("z_surge", mode="before")
     @classmethod
-    def _validate_z_surge(cls, v: Any) -> Optional[float]:
+    def _validate_z_surge(cls, v: Any) -> float | None:
         if v is None:
             return None
         return _check_nonnegative_finite_float("z_surge", v)
 
     @field_validator("length", mode="before")
     @classmethod
-    def _validate_length(cls, v: Any) -> Optional[float]:
+    def _validate_length(cls, v: Any) -> float | None:
         if v is None:
             return None
         return _check_positive_finite_float("length", v)
@@ -137,18 +139,18 @@ class NodalCurrentSolver:
 
     def build_network(
         self,
-        nodes: Sequence[Union[NodeIn, Dict[str, Any]]],
-        segments: Sequence[Union[SegmentIn, Dict[str, Any]]],
+        nodes: Sequence[NodeIn | dict[str, Any]],
+        segments: Sequence[SegmentIn | dict[str, Any]],
     ) -> None:
         if not isinstance(nodes, (list, tuple)):
             raise ValueError("nodes must be a list of NodeIn items.")
         if not isinstance(segments, (list, tuple)):
             raise ValueError("segments must be a list of SegmentIn items.")
 
-        parsed_nodes: List[NodeIn] = [
+        parsed_nodes: list[NodeIn] = [
             n if isinstance(n, NodeIn) else NodeIn.model_validate(n) for n in nodes
         ]
-        parsed_segments: List[SegmentIn] = [
+        parsed_segments: list[SegmentIn] = [
             s if isinstance(s, SegmentIn) else SegmentIn.model_validate(s)
             for s in segments
         ]
@@ -251,9 +253,9 @@ class NodalCurrentSolver:
     def calculate_current_sharing(
         self,
         injection_node: str,
-        earth_nodes: List[str],
+        earth_nodes: list[str],
         total_injection_current_a: float,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         i_total = _check_positive_finite_float(
             "total_injection_current_a", total_injection_current_a
         )

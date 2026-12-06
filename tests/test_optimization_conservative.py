@@ -1,7 +1,6 @@
 """Conservative verification and regression tests for DesignOptimizationEngine (Step 1.2: C1, H7-a/b)."""
 
 import math
-from typing import List
 
 import pytest
 
@@ -20,7 +19,7 @@ from aegislps_geometry.rolling_sphere import (
 def _make_five_rooftop_targets(
     building_bounds=(-15.0, -10.0, 15.0, 10.0),
     roof_height_m: float = 15.0,
-) -> List[ProtectedTarget]:
+) -> list[ProtectedTarget]:
     min_x, min_y, max_x, max_y = building_bounds
     return [
         ProtectedTarget(id="t1", x=min_x + 2, y=min_y + 2, z=roof_height_m),
@@ -47,11 +46,11 @@ def _explicit_former_default_input(**overrides) -> OptimizationInput:
     )
 
 
-def _default_targets(inp: OptimizationInput) -> List[ProtectedTarget]:
+def _default_targets(inp: OptimizationInput) -> list[ProtectedTarget]:
     return list(inp.targets_to_protect)
 
 
-def _initial_corner_rods(inp: OptimizationInput) -> List[CandidateRod]:
+def _initial_corner_rods(inp: OptimizationInput) -> list[CandidateRod]:
     min_x, min_y, max_x, max_y = inp.building_bounds
     return [
         CandidateRod(id=f"rod-{i}", x=x, y=y, z=inp.roof_height_m, height_m=3.0)
@@ -67,8 +66,8 @@ def _initial_corner_rods(inp: OptimizationInput) -> List[CandidateRod]:
 
 
 def _oracle_coverage_pct(
-    rods: List[CandidateRod],
-    targets: List[ProtectedTarget],
+    rods: list[CandidateRod],
+    targets: list[ProtectedTarget],
     sphere_radius_m: float,
 ) -> float:
     rs = RollingSphereEngine(sphere_radius_m)

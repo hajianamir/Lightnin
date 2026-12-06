@@ -1,7 +1,7 @@
 import sys
 import os
 import numpy as np
-from typing import Dict, List, Any
+from typing import Any
 
 from aegislps_standards.repository import StandardsRepository
 from aegislps_domain.models import Project, Building, ConductorNode, SeparationPoint
@@ -23,7 +23,7 @@ class SystemDiagnostics:
     Verifies calculation numerical stability, standards availability, and runtime readiness.
     """
     @classmethod
-    def run_self_test(cls) -> Dict[str, Any]:
+    def run_self_test(cls) -> dict[str, Any]:
         results = {}
         
         # 1. Standards Store Check

@@ -8,7 +8,6 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
 
 import pytest
 
@@ -57,7 +56,7 @@ def _ensure_fallback_repo_root() -> None:
 def test_import_run_aegislps_has_no_side_effects(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    popen_calls: List[tuple] = []
+    popen_calls: list[tuple] = []
     monkeypatch.setattr(
         subprocess, "Popen", lambda *a, **kw: popen_calls.append((a, kw))
     )
@@ -121,7 +120,7 @@ def test_readiness_timeout_terminates_child_and_never_prints_ready(
     _ensure_fallback_repo_root()
     import run_aegislps
 
-    created: List[_FakeDummyPopen] = []
+    created: list[_FakeDummyPopen] = []
 
     def _spawn(*args, **kwargs):
         proc = _FakeDummyPopen(*args, **kwargs)
@@ -152,9 +151,9 @@ def test_ready_line_printed_only_after_readiness_check_succeeds(
     _ensure_fallback_repo_root()
     import run_aegislps
 
-    created: List[_FakeDummyPopen] = []
-    probe_snapshots_before_true: List[str] = []
-    accumulated_stdout: List[str] = []
+    created: list[_FakeDummyPopen] = []
+    probe_snapshots_before_true: list[str] = []
+    accumulated_stdout: list[str] = []
 
     def _spawn(*args, **kwargs):
         assert kwargs.get("shell") in (None, False)

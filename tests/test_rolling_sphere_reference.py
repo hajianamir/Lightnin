@@ -81,10 +81,17 @@ def test_protected_radius_accepts_h_equal_1_5_r():
     h_m = 1.5 * r_m  # 30.0 m
     rho_ground = _protected_radius(r_m, h_m, 0.0)
     rho_mid = _protected_radius(r_m, h_m, 5.0)
-    # Sanity check only (no independent IEC 62305-3 reference for point-tip vs mast-shaft contact when R < h <= 2R):
-    assert math.isfinite(rho_ground) and rho_ground > 0.0
-    # Sanity check only (no independent IEC 62305-3 reference for point-tip vs mast-shaft contact when R < h <= 2R):
-    assert math.isfinite(rho_mid) and rho_mid >= 0.0
+
+    # Exact closed-form geometry (no external table needed): for a sphere of radius R resting on
+    # z = 0 and touching a tip at height h, the horizontal distance from the rod to the sphere
+    # centre is rho_c = sqrt(2*R*h - h^2), and the protected horizontal radius at height z is
+    #   rho(z) = sqrt(2*R*h - h^2) - sqrt(2*R*z - z^2)
+    # At z = 0 the second term vanishes, so rho(0) == rho_c EXACTLY.
+    _rho_c = math.sqrt(2.0 * r_m * h_m - h_m * h_m)
+    assert rho_ground == pytest.approx(_rho_c, rel=1e-12)
+    # And at z = 5 m the value is the closed form evaluated directly.
+    _rho_mid_oracle = _rho_c - math.sqrt(2.0 * r_m * 5.0 - 5.0 * 5.0)
+    assert rho_mid == pytest.approx(_rho_mid_oracle, rel=1e-12)
 
 
 def test_mesh_protected_and_partially_exposed_triangles():

@@ -78,8 +78,20 @@ def test_bom_takeoff_and_lifecycle_schedule():
         rod_count=4,
         down_conductor_count=4,
     )
-    # Sanity check only (no standard defines BOM catalog line-item count; see M3):
-    assert bom.total_components_count > 0
+    # M3 verified: the BOM catalogue for this fixture is fully derivable from the engine contract -
+    # 2 air-termination entries (rod + tip), 2 down-conductor entries, 1 fasteners entry,
+    # 2 earthing entries (strip + rod set) and 2 SPD entries = 9 line items.
+    _categories = [item.category for item in bom.items]
+    assert bom.total_components_count == 9
+    assert _categories.count("air_termination") == 2
+    assert _categories.count("down_conductor") == 2
+    assert _categories.count("fasteners") == 1
+    assert _categories.count("earthing") == 2
+    assert _categories.count("spd") == 2
+    # Type B earthing strip length must follow IEC 62305-3:2024 Clause 5.4.3 (ring ~1 m from wall):
+    #   perimeter = 2*(L + W + 4) = 2*(40+25+4) = 138 m, * 1.05 waste = 144.9 m
+    _strip = [i.quantity for i in bom.items if i.item_code == "EARTH-STRIP-CU"][0]
+    assert _strip == pytest.approx(2.0 * (40.0 + 25.0 + 4.0) * 1.05, rel=1e-9)
     assert any(i.category == "air_termination" for i in bom.items)
     assert any(i.category == "down_conductor" for i in bom.items)
     assert any(i.category == "earthing" for i in bom.items)

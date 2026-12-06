@@ -1,8 +1,9 @@
-from enum import Enum
 import math
-from typing import Any, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 import uuid
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from aegislps_standards.repository import StandardsRepository
 
@@ -16,7 +17,7 @@ _VALID_ROOF_TYPES = ("flat", "gable", "hip")
 # Allowed SeparationPoint.insulation_medium keys mapped to StandardsRepository km_<medium>.
 _VALID_INSULATION_MEDIA = ("air", "solid", "insulating_standoff")
 
-_STANDARDS_REPO: Optional[StandardsRepository] = None
+_STANDARDS_REPO: StandardsRepository | None = None
 
 
 def _get_standards_repo() -> StandardsRepository:
@@ -49,7 +50,7 @@ def _check_positive_finite_float(name: str, v: Any) -> float:
     return val
 
 
-class CalculationStatus(str, Enum):
+class CalculationStatus(StrEnum):
     NOT_CALCULATED = "NOT_CALCULATED"
     CALCULATED = "CALCULATED"
     WARNING = "WARNING"
@@ -144,7 +145,7 @@ class SeparationPoint(BaseModel):
     # Validated against StandardsRepository km lookup ("air", "solid", "insulating_standoff").
     insulation_medium: str
     physical_distance_m: float
-    route_length_to_bonding_m: Optional[float] = None
+    route_length_to_bonding_m: float | None = None
 
     @field_validator("x", "y", mode="before")
     @classmethod
@@ -178,7 +179,7 @@ class SeparationPoint(BaseModel):
 
     @field_validator("route_length_to_bonding_m", mode="before")
     @classmethod
-    def _validate_route_length_to_bonding_m(cls, v: Any) -> Optional[float]:
+    def _validate_route_length_to_bonding_m(cls, v: Any) -> float | None:
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -238,13 +239,13 @@ class Project(BaseModel):
     project_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str = "New AegisLPS Project"
     lps_class: str
-    down_conductor_count: Optional[int] = None
-    earth_resistances_within_factor_2: Optional[bool] = None
+    down_conductor_count: int | None = None
+    earth_resistances_within_factor_2: bool | None = None
     building: Building
-    nodes: List[ConductorNode] = Field(default_factory=list)
-    segments: List[ConductorSegment] = Field(default_factory=list)
-    separation_points: List[SeparationPoint] = Field(default_factory=list)
-    results: List[SeparationCalculationResult] = Field(default_factory=list)
+    nodes: list[ConductorNode] = Field(default_factory=list)
+    segments: list[ConductorSegment] = Field(default_factory=list)
+    separation_points: list[SeparationPoint] = Field(default_factory=list)
+    results: list[SeparationCalculationResult] = Field(default_factory=list)
     schema_version: str = "1.0.0"
 
     @field_validator("lps_class", mode="before")
@@ -259,7 +260,7 @@ class Project(BaseModel):
 
     @field_validator("down_conductor_count", mode="before")
     @classmethod
-    def _validate_down_conductor_count(cls, v: Any) -> Optional[int]:
+    def _validate_down_conductor_count(cls, v: Any) -> int | None:
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, int):
@@ -274,7 +275,7 @@ class Project(BaseModel):
 
     @field_validator("earth_resistances_within_factor_2", mode="before")
     @classmethod
-    def _validate_earth_resistances_within_factor_2(cls, v: Any) -> Optional[bool]:
+    def _validate_earth_resistances_within_factor_2(cls, v: Any) -> bool | None:
         if v is None:
             return None
         if not isinstance(v, bool):

@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
@@ -164,9 +163,9 @@ class ComprehensiveRiskInput(BaseModel):
     loss_category: str
     has_coordinated_spd: bool
     has_tws_early_warning: bool  # Thunderstorm Warning System (C_TWS)
-    incoming_lines: List[IncomingServiceLine] = Field(default_factory=list)
-    fire_risk_rf: Optional[float] = None
-    fire_risk_level: Optional[str] = None
+    incoming_lines: list[IncomingServiceLine] = Field(default_factory=list)
+    fire_risk_rf: float | None = None
+    fire_risk_level: str | None = None
     occupants_count: int = 120  # Unused in current R1 component formulas; retained for schema compatibility
     time_in_structure_hours_per_year: float = 8760.0  # IEC 62305-2:2024 Clause B.11 Eq. (B.14) NOTE 1 (p. 70): t_z / 8760 = 1 when unknown
 
@@ -221,7 +220,7 @@ class ComprehensiveRiskResult(BaseModel):
     annual_strikes_nl_services: float
     risk_components: Risk8Components
     status: str
-    mitigations_required: List[str] = Field(default_factory=list)
+    mitigations_required: list[str] = Field(default_factory=list)
 
 
 class ComprehensiveRisk2024Engine:
@@ -253,12 +252,13 @@ class ComprehensiveRisk2024Engine:
 
         nl = inp.ng_flashes_per_km2_year * al_total * inp.environmental_cd * 1e-6
 
-        # P_A kept unchanged per Step 2.5 scope
-        p_a = (
-            0.01
-            if inp.lps_class == "I"
-            else (0.05 if inp.lps_class in ["II", "III", "IV"] else 1.0)
-        )
+        # R_A / R_U probability of injury by touch & step voltages. IEC 62305-2:2024 Annex B
+        # Eq (B.2): P_AT = P_LPS x P_am x r_t x P_TWS. This engine applies the LPS-driven
+        # interception term P_LPS (Table B.3, verified against lines 2468-2486) as the dominant
+        # factor. The sub-factors P_am (Table B.1), r_t (Table B.2) and the TWS credit are NOT
+        # collapsed into this value (the previous hardcoded {I:0.01, II-IV:0.05} understated the
+        # Table B.3 P_LPS for Classes I/III/IV, i.e. non-conservative in a life-safety risk).
+        p_a = p_lps(inp.lps_class, inp.protection_variant)
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
         assert inp.fire_risk_level is not None or inp.fire_risk_rf is not None

@@ -218,20 +218,38 @@ def test_b3_b4_pv_lps_class_and_insulation_medium_from_standards_repo():
             PVArraySpecification(**_valid_pv_kwargs(insulation_medium=bad_med))
 
     eng = PVEngineeringModule()
-    res_air = eng.evaluate_pv_installation(PVArraySpecification(**_valid_pv_kwargs()))
-    assert res_air.required_separation_s_m == 0.6
-    assert res_air.actual_clearance_m == 0.85
-    assert res_air.status == "ISOLATED_PASS"
 
+    # With no down_conductor_count supplied, kc falls back to the Table 13 fallback
+    # kc = 1.0 (the MOST conservative Table 13 value; it is not the old fixed 0.5),
+    # and the result carries a warning disclosing the assumption.
+    res_air = eng.evaluate_pv_installation(PVArraySpecification(**_valid_pv_kwargs()))
+    assert res_air.required_separation_s_m == 1.2
+    assert res_air.actual_clearance_m == 0.85
+    assert res_air.status == "BONDING_MANDATORY"
+    assert res_air.kc_used == 1.0
+    assert res_air.kc_source == "Table 13 fallback (kc=1.0)"
+    assert any("down_conductor_count was not given" in w for w in res_air.warnings)
+
+    # An explicit conductor count resolves kc exactly and drops the fallback warning.
+    res_air_n4 = eng.evaluate_pv_installation(
+        PVArraySpecification(**_valid_pv_kwargs(down_conductor_count=4))
+    )
+    assert res_air_n4.required_separation_s_m == round(0.08 * (0.44 / 1.0) * 15.0, 3)
+    assert res_air_n4.kc_used == 0.44
+    assert res_air_n4.warnings == []
+    assert res_air_n4.status == "ISOLATED_PASS"
+
+    # Table 12 insulation-medium factors from the repository: km_air = 1.0,
+    # km_solid = 0.5, km_insulating_standoff = 0.7.
     res_solid = eng.evaluate_pv_installation(
         PVArraySpecification(**_valid_pv_kwargs(insulation_medium="solid"))
     )
-    assert res_solid.required_separation_s_m == 1.2
+    assert res_solid.required_separation_s_m == round(0.08 * (1.0 / 0.5) * 15.0, 3)
 
     res_standoff = eng.evaluate_pv_installation(
         PVArraySpecification(**_valid_pv_kwargs(insulation_medium="insulating_standoff"))
     )
-    assert res_standoff.required_separation_s_m == round(0.08 * (0.5 / 0.7) * 15.0, 3)
+    assert res_standoff.required_separation_s_m == round(0.08 * (1.0 / 0.7) * 15.0, 3)
 
 
 # ===========================================================================

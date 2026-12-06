@@ -194,8 +194,21 @@ def test_nodal_ring_and_mesh_conservation():
     assert res["kc_factors"]["down2"] == pytest.approx(kc_down2_ref, rel=1e-9)
     assert res["conservation_residual_a"] <= 1e-9 * 100000.0
     assert len(res["node_potentials"]) == 6
-    # Sanity check only (solver-internal diagonal-ratio diagnostic; no independent physical reference):
-    assert res["condition_number_estimate"] >= 1.0
+    # Condition-number consistency check (the solver does not expose its internal Y matrix, so the
+    # value cannot be recomputed here without touching production code). What CAN be asserted
+    # independently and meaningfully:
+    #   (1) a norm condition number is >= 1 by definition for any non-singular matrix;
+    #   (2) it is finite (a divide-by-zero or singular Y would produce inf/nan);
+    #   (3) the solver's own accuracy claim is consistent with it - the conservation residual must
+    #       stay small on a well-conditioned system, and this fixture is well conditioned.
+    _cond = res["condition_number_estimate"]
+    assert math.isfinite(_cond)
+    assert _cond >= 1.0
+    assert _cond < 1e6, (
+        f"fixture admittance matrix should be well conditioned; got cond={_cond}"
+    )
+    # A well-conditioned solve and a converged flag must coincide with a tiny residual.
+    assert res["max_kcl_residual_a"] <= 1e-9 * 100000.0
 
 
 def _solve_pre_change_real_conductance(nodes, segments, injection_node, earth_nodes, i_total):

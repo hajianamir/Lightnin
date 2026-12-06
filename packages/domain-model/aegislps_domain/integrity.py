@@ -15,7 +15,7 @@ import hashlib
 import hmac
 import json
 import os
-from typing import Any, Dict
+from typing import Any
 
 INTEGRITY_KEY_ENV_VAR = "AEGISLPS_INTEGRITY_KEY"
 MIN_INTEGRITY_KEY_BYTES = 32
@@ -51,7 +51,7 @@ class ProjectIntegrityEngine:
         return key_bytes
 
     @classmethod
-    def compute_project_checksum(cls, project_dict: Dict[str, Any]) -> str:
+    def compute_project_checksum(cls, project_dict: dict[str, Any]) -> str:
         """
         Generates deterministic HMAC-SHA256 hex digest over canonicalized JSON.
         Excludes transient/metadata keys 'checksum' and 'updated_at'.
@@ -67,7 +67,7 @@ class ProjectIntegrityEngine:
 
     @classmethod
     def verify_project_integrity(
-        cls, project_dict: Dict[str, Any], expected_checksum: str
+        cls, project_dict: dict[str, Any], expected_checksum: str
     ) -> bool:
         computed = cls.compute_project_checksum(project_dict)
         return hmac.compare_digest(computed, expected_checksum)

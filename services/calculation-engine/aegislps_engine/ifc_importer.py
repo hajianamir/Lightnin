@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 _DATA_SECTION_RE = re.compile(r"\bDATA\s*;(.*?)\bENDSEC\s*;", re.IGNORECASE | re.DOTALL)
 _CARTESIAN_KEYWORD_RE = re.compile(r"\bIFCCARTESIANPOINT\b", re.IGNORECASE)
@@ -22,7 +22,7 @@ _SI_LENGTH_UNIT_RE = re.compile(
 )
 _IFCROOF_RE = re.compile(r"\bIFCROOF\s*\((.*?)\)\s*;", re.IGNORECASE | re.DOTALL)
 
-_SI_PREFIX_SCALE: Dict[str, float] = {
+_SI_PREFIX_SCALE: dict[str, float] = {
     "$": 1.0,
     ".METRE.": 1.0,
     ".DECI.": 0.1,
@@ -30,7 +30,7 @@ _SI_PREFIX_SCALE: Dict[str, float] = {
     ".MILLI.": 0.001,
 }
 
-_ROOF_ENUM_MAP: Dict[str, str] = {
+_ROOF_ENUM_MAP: dict[str, str] = {
     ".FLAT_ROOF.": "flat",
     ".GABLE_ROOF.": "gable",
     ".HIP_ROOF.": "hip",
@@ -45,7 +45,7 @@ _BBOX_ESTIMATE_WARNING = (
 )
 
 
-def _failed_parse(error: str, points_used: int = 0) -> Dict[str, Any]:
+def _failed_parse(error: str, points_used: int = 0) -> dict[str, Any]:
     return {
         "parsed": False,
         "error": error,
@@ -55,7 +55,7 @@ def _failed_parse(error: str, points_used: int = 0) -> Dict[str, Any]:
     }
 
 
-def _detect_length_scale(data_section: str) -> Tuple[float, Optional[str]]:
+def _detect_length_scale(data_section: str) -> tuple[float, str | None]:
     matches = _SI_LENGTH_UNIT_RE.findall(data_section)
     if not matches:
         return 1.0, None
@@ -68,7 +68,7 @@ def _detect_length_scale(data_section: str) -> Tuple[float, Optional[str]]:
     )
 
 
-def _derive_roof_type(data_section: str) -> Optional[str]:
+def _derive_roof_type(data_section: str) -> str | None:
     roof_matches = _IFCROOF_RE.findall(data_section)
     if not roof_matches:
         return None
@@ -126,7 +126,7 @@ class IFCImporter:
             )
 
         scale, unit_warning = _detect_length_scale(data_section)
-        points_3d: List[Tuple[float, float, float]] = []
+        points_3d: list[tuple[float, float, float]] = []
 
         for match in point_matches:
             raw_coords = [tok.strip() for tok in match.group(1).split(",")]
@@ -134,7 +134,7 @@ class IFCImporter:
                 return _failed_parse(
                     "IFCCARTESIANPOINT must contain 2 or 3 numeric coordinates."
                 )
-            parsed_coords: List[float] = []
+            parsed_coords: list[float] = []
             for tok in raw_coords:
                 try:
                     val = float(tok)
@@ -177,7 +177,7 @@ class IFCImporter:
         width_m = min(dx, dy)
         height_m = dz
 
-        warnings: List[str] = [
+        warnings: list[str] = [
             _DESIGNER_REVIEW_WARNING,
             _BBOX_ESTIMATE_WARNING,
         ]

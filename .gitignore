@@ -6,3 +6,8 @@ dist/
 *.egg-info/
 build/
 *.whl
+
+# Local scratch dirs created by start.bat / pip / pytest
+_pip_tmp/
+_pytest_tmp/
+_pytest_tmp.bak/

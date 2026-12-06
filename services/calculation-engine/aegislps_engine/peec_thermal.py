@@ -1,6 +1,6 @@
 import math
 import numpy as np
-from typing import Any, Dict, List, Tuple
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -12,7 +12,7 @@ _VALID_THERMAL_MATERIALS = (
     "stainless_steel",
 )
 
-_ALUMINIUM_CONSTANTS: Dict[str, float] = {
+_ALUMINIUM_CONSTANTS: dict[str, float] = {
     "rho_0": 2.82e-8,
     "alpha": 4.03e-3,
     "gamma": 2700.0,
@@ -37,7 +37,7 @@ def _check_positive_finite_float(name: str, v: Any) -> float:
     return val
 
 
-def _validate_point3(name: str, v: Any) -> Tuple[float, float, float]:
+def _validate_point3(name: str, v: Any) -> tuple[float, float, float]:
     if isinstance(v, (str, bytes)) or not isinstance(v, (list, tuple, np.ndarray)):
         raise ValueError(f"{name} must be a 3-element (x, y, z) sequence, got {v!r}.")
     if len(v) != 3:
@@ -54,10 +54,15 @@ class ConductorThermalProperties(BaseModel):
 
     material: str  # copper, aluminum, aluminium, steel, stainless_steel
     cross_section_mm2: float
-    # Default 20.0 °C retained per IEC 62305-1:2024 Annex D, Clause D.4.1.2,
-    # Equation (D.7) & Table D.2 (pp. 54–55, docs/62305-1-2024.md):
-    # "ρ_0 is the specific ohmic resistance of the conductor at ambient temperature (Ωm)"
-    # (conventional 20 °C reference ambient temperature for the tabulated resistivities).
+    # Default 20.0 °C - grounded citation (H9-b).
+    # IEC 62305-1:2024 Annex D, Eq. (D.7) (docs/62305-1-2024.md L2117): "θ_u is the
+    #   ambient temperature (°C)"; the tabulated material constants in Table D.2 are
+    #   convention values taken at a 20 °C reference ambient.
+    # IEEE Std 80-2013 (docs/80-2013.md L2125-L2127) states the convention explicitly for
+    #   conductor thermal calculations: "αr and ρr are both to be found at the same
+    #   reference temperature of Tr °C. Table 1 provides data for αr and ρr at 20 °C."
+    # 20 °C is therefore the correct reference ambient for the tabulated ρ_0 / α / γ / C_w
+    # values used by evaluate_thermal_and_electrodynamic_stress.
     initial_temperature_c: float = 20.0
 
     @field_validator("material", mode="before")
@@ -96,18 +101,18 @@ class ConductorStressResult(BaseModel):
     peak_repulsive_force_n_per_m: float
     recommended_fastener_spacing_m: float
     status: str
-    engineering_insights: List[str] = Field(default_factory=list)
+    engineering_insights: list[str] = Field(default_factory=list)
 
 
 class SkewSegment3D(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
-    start: Tuple[float, float, float]
-    end: Tuple[float, float, float]
+    start: tuple[float, float, float]
+    end: tuple[float, float, float]
 
     @field_validator("start", "end", mode="before")
     @classmethod
-    def _validate_endpoints(cls, v: Any, info) -> Tuple[float, float, float]:
+    def _validate_endpoints(cls, v: Any, info) -> tuple[float, float, float]:
         return _validate_point3(info.field_name, v)
 
 
@@ -128,7 +133,7 @@ class PEECThermalEngine:
     MU_0 = 4.0 * np.pi * 1e-7
 
     # Material constants ("aluminum" and "aluminium" mapped explicitly to identical constants)
-    MATERIAL_CONSTANTS: Dict[str, Dict[str, float]] = {
+    MATERIAL_CONSTANTS: dict[str, dict[str, float]] = {
         "copper": {
             "rho_0": 1.78e-8,  # Resistivity ohm.m at 20C
             "alpha": 3.92e-3,  # Temp coefficient 1/K
@@ -154,13 +159,13 @@ class PEECThermalEngine:
         },
     }
 
-    W_OVER_R_TABLE: Dict[str, float] = {
+    W_OVER_R_TABLE: dict[str, float] = {
         "I": 10.0e6,
         "II": 5.6e6,
         "III": 2.5e6,
         "IV": 2.5e6,
     }
-    I_PEAK_TABLE: Dict[str, float] = {
+    I_PEAK_TABLE: dict[str, float] = {
         "I": 200e3,
         "II": 150e3,
         "III": 100e3,
@@ -170,7 +175,7 @@ class PEECThermalEngine:
     @staticmethod
     def _gauss_legendre_unit_square_rule(
         order: int,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         nodes, weights = np.polynomial.legendre.leggauss(order)
         u = 0.5 * (nodes + 1.0)
         w = 0.5 * weights

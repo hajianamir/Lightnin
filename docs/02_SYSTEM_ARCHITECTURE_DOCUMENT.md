@@ -9,7 +9,7 @@
 
 ## 1. Architectural Principles
 1. **Strict Separation of Concerns**:
-   - Domain & Calculation Engine (Pure Python 3.11+, typed, deterministic)
+   - Domain & Calculation Engine (Pure Python 3.12+, typed, deterministic)
    - Standards Service (Versioned, abstracted parameter store)
    - API Layer (FastAPI, OpenAPI v3 REST contract)
    - Presentation Layer (React 18, TypeScript strict, Three.js 3D viewport)

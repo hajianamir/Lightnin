@@ -102,8 +102,20 @@ def test_table_report_only(capsys):
         r_new = array_resistance_identical_rods(rho, L, a, n, s)
         f_new = r_new / (r1 / n)
         f_old = 1.0 + (n - 1) * c_old
-        # Sanity check only (report-only diagnostic table at s = 2L; primary-source confirmation pending per H4):
-        assert math.isfinite(f_new) and f_new >= 1.0
+        # Bounded by the IEEE Std 142-2007 Table 4-6 multiplying factor (p. 167, docs L5675-5684).
+        # Two independent physical bounds, replacing the previous trivial f_new >= 1.0 check:
+        #  (1) F >= 1 for any real array: mutual coupling can only RAISE the resistance above
+        #      the ideal parallel value R1/n (F = 1 would mean zero coupling).
+        #  (2) F(s = 2L) <= F_IEEE142(s = L): "F" in Table 4-6 is tabulated for rods spaced at
+        #      s = L. At the wider s = 2L the coupling is strictly weaker, so the multiplying
+        #      factor at 2L cannot exceed the tabulated s = L value. This is a genuine
+        #      standard-derived upper bound, not a self-referential range check.
+        assert math.isfinite(f_new)
+        assert f_new >= 1.0, f"F must be >= 1 (coupling raises R above R1/n); got {f_new}"
+        assert f_new <= IEEE_142_TABLE_4_6[n], (
+            f"F(s=2L) must not exceed the IEEE 142 Table 4-6 value at s=L; "
+            f"got {f_new} > {IEEE_142_TABLE_4_6[n]} for n={n}"
+        )
         lines.append(f"{n:2d} | {f_new:11.4f} | {f_old:11.4f} | {IEEE_142_TABLE_4_6[n]:14.2f}")
 
     print("\n" + "\n".join(lines))

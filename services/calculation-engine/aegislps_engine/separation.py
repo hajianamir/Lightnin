@@ -1,5 +1,4 @@
 import math
-from typing import List, Optional, Tuple
 from aegislps_domain.models import (
     CalculationStatus,
     Project,
@@ -25,7 +24,7 @@ class SeparationDistanceEngine:
         than a factor of 2, k_c = 1 shall be assumed."
     """
 
-    def __init__(self, standards_repo: Optional[StandardsRepository] = None):
+    def __init__(self, standards_repo: StandardsRepository | None = None):
         self.standards_repo = standards_repo or StandardsRepository()
 
     def _require_parameter(self, param_id: str) -> float:
@@ -66,10 +65,10 @@ class SeparationDistanceEngine:
             f"Unknown insulation medium {medium!r}. Expected 'air', 'solid', or 'insulating_standoff' (IEC 62305-3:2024 Table 12)."
         )
 
-    def _resolve_kc(self, project: Project) -> Tuple[float, str, List[str]]:
+    def _resolve_kc(self, project: Project) -> tuple[float, str, list[str]]:
         n = project.down_conductor_count
         within_factor_2 = project.earth_resistances_within_factor_2
-        warnings: List[str] = []
+        warnings: list[str] = []
 
         if n is None or within_factor_2 is None or within_factor_2 is False:
             kc = self._require_parameter("kc_earth_resistance_fallback")
@@ -107,7 +106,7 @@ class SeparationDistanceEngine:
 
     def _resolve_length_l(
         self, sp: SeparationPoint, project: Project, node_map: dict
-    ) -> Tuple[float, str, List[str]]:
+    ) -> tuple[float, str, list[str]]:
         if sp.route_length_to_bonding_m is not None:
             if (
                 isinstance(sp.route_length_to_bonding_m, bool)
@@ -150,11 +149,11 @@ class SeparationDistanceEngine:
         )
         return l_m, l_source, [reason]
 
-    def calculate_project(self, project: Project) -> List[SeparationCalculationResult]:
+    def calculate_project(self, project: Project) -> list[SeparationCalculationResult]:
         if project.building is None:
             raise ValueError("Project.building is required.")
 
-        results: List[SeparationCalculationResult] = []
+        results: list[SeparationCalculationResult] = []
         ki = self._get_ki(project.lps_class)
         kc, kc_source, kc_warnings = self._resolve_kc(project)
 

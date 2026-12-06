@@ -1,11 +1,13 @@
+from collections.abc import Callable
+
 import math
 import numpy as np
-from typing import Callable, Dict, List, Literal, Optional, Tuple
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # IEC 62305-1 Annex A, Table A.1 Heidler current parameters (n = 10),
 # per secondary literature summaries (ETEP 2002; ELEK; Heidler & Zischank, ICLP 2008).
-HEIDLER_IEC_62305_1: Dict[str, Dict[str, float]] = {
+HEIDLER_IEC_62305_1: dict[str, dict[str, float]] = {
     "first_positive_10_350": {
         "tau1": 19.0,
         "tau2": 485.0,
@@ -202,12 +204,12 @@ class ShieldingGrid(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     is_shielded: bool
-    mesh_width_w_m: Optional[float] = None
+    mesh_width_w_m: float | None = None
     relative_permeability_mur: float = 1.0  # relative permeability of air-like non-magnetic material
-    rod_radius_m: Optional[float] = None
-    material: Optional[str] = None
+    rod_radius_m: float | None = None
+    material: str | None = None
     meshed_bonding_network: bool = False
-    shielding_factor_override_db: Optional[float] = None
+    shielding_factor_override_db: float | None = None
 
     @field_validator("is_shielded", "meshed_bonding_network", mode="before")
     @classmethod
@@ -294,11 +296,11 @@ class LEMPTransientResult(BaseModel):
     equipment_withstand_uw_kv: float
     equipment_protected: bool
     status: str
-    time_series_us: List[float]
-    current_waveform_ka: List[float]
-    induced_voltage_waveform_kv: List[float]
-    warnings: List[str] = Field(default_factory=list)
-    engineering_insights: List[str] = Field(default_factory=list)
+    time_series_us: list[float]
+    current_waveform_ka: list[float]
+    induced_voltage_waveform_kv: list[float]
+    warnings: list[str] = Field(default_factory=list)
+    engineering_insights: list[str] = Field(default_factory=list)
 
 
 class LEMPEngine:
@@ -329,7 +331,7 @@ class LEMPEngine:
         t_us: np.ndarray,
         stroke_type: str,
         i_peak_ka: float,
-    ) -> Tuple[np.ndarray, np.ndarray, float]:
+    ) -> tuple[np.ndarray, np.ndarray, float]:
         """
         Evaluates current i(t) in kA and analytic derivative di/dt in kA/us
         using IEC 62305-1 Table A.1 Heidler parameters (HEIDLER_IEC_62305_1).
@@ -452,7 +454,7 @@ class LEMPEngine:
         h_unshielded_fine_a_m = (i_fine_ka * 1e3) / (2.0 * np.pi * s_a_m)
         peak_h_unshielded = float(np.max(h_unshielded_fine_a_m))
 
-        warnings: List[str] = []
+        warnings: list[str] = []
         if shield.is_shielded:
             assert (
                 shield.mesh_width_w_m is not None

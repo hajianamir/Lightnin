@@ -1,6 +1,6 @@
 import io
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import ezdxf
 
@@ -27,11 +27,11 @@ def _require_finite_coord(name: str, val: Any) -> float:
     return fval
 
 
-def _validate_and_normalize_nodes(nodes: list) -> List[Dict[str, Any]]:
+def _validate_and_normalize_nodes(nodes: list) -> list[dict[str, Any]]:
     if not isinstance(nodes, list):
         raise ValueError(f"nodes must be a list of dicts, got {type(nodes).__name__}.")
 
-    normalized: List[Dict[str, Any]] = []
+    normalized: list[dict[str, Any]] = []
     for idx, n in enumerate(nodes):
         if not isinstance(n, dict) or "x" not in n or "y" not in n:
             raise ValueError(
@@ -62,16 +62,16 @@ def _validate_and_normalize_nodes(nodes: list) -> List[Dict[str, Any]]:
 
 
 def _validate_segments(
-    segments: Optional[List[Dict[str, Any]]],
-    node_by_id: Dict[str, Tuple[float, float]],
-) -> List[Tuple[Tuple[float, float], Tuple[float, float]]]:
+    segments: list[dict[str, Any]] | None,
+    node_by_id: dict[str, tuple[float, float]],
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
     if segments is None:
         return []
     if not isinstance(segments, list):
         raise ValueError(
             f"segments must be a list of dicts when provided, got {type(segments).__name__}."
         )
-    edges: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
+    edges: list[tuple[tuple[float, float], tuple[float, float]]] = []
     for idx, seg in enumerate(segments):
         if (
             not isinstance(seg, dict)
@@ -97,12 +97,12 @@ class DXFExporter:
         building_length: float,
         building_width: float,
         nodes: list,
-        segments: Optional[List[Dict[str, Any]]] = None,
+        segments: list[dict[str, Any]] | None = None,
     ) -> bytes:
         bl = _require_positive_finite("building_length", building_length)
         bw = _require_positive_finite("building_width", building_width)
         norm_nodes = _validate_and_normalize_nodes(nodes)
-        node_by_id: Dict[str, Tuple[float, float]] = {
+        node_by_id: dict[str, tuple[float, float]] = {
             n["id"]: (n["x"], n["y"]) for n in norm_nodes if n["id"] is not None
         }
         segment_edges = _validate_segments(segments, node_by_id)

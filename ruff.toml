@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs", "tests/characterization/baseline"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "I", "UP", "B", "SIM", "C4", "PIE", "RET", "N", "ASYNC", "S"
+]
+ignore = ["E501"]  # line length handled by formatter
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert allowed in tests
+"tests/characterization/**" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"

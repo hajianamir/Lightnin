@@ -1,9 +1,9 @@
 import numpy as np
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 # IEC 62305-3:2024, Clause 5.2.2.1, Table 2 (p. 21) & Figure 1 NOTE 1 (p. 22):
 # "The protection angle method is not applicable beyond the values marked with • in this Figure 1."
-MAX_HEIGHTS: Dict[str, float] = {
+MAX_HEIGHTS: dict[str, float] = {
     "I": 20.0,
     "II": 30.0,
     "III": 45.0,
@@ -15,7 +15,7 @@ MAX_HEIGHTS: Dict[str, float] = {
 #   Class II: (15.0, 45.7), (28.0, 26.4)
 #   Class III: (15.0, 54.4)
 #   Class IV: (26.0, 48.5), (45.0, 34.0)
-TABULATED_ANGLES: Dict[str, List[Tuple[float, float]]] = {
+TABULATED_ANGLES: dict[str, list[tuple[float, float]]] = {
     "I": [
         (2.0, 70.0),
         (4.0, 63.4),
@@ -175,13 +175,13 @@ class ProtectiveAngleEngine:
         object_x: float,
         object_y: float,
         object_z: float,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if not isinstance(lps_class, str) or lps_class not in self.MAX_HEIGHTS:
             raise ValueError(
                 f"Unknown LPS class {lps_class!r}; expected one of {tuple(self.MAX_HEIGHTS)}."
             )
 
-        coords: Dict[str, float] = {}
+        coords: dict[str, float] = {}
         for name, val in (
             ("rod_tip_x", rod_tip_x),
             ("rod_tip_y", rod_tip_y),

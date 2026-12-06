@@ -189,12 +189,28 @@ def test_comprehensive_risk_2024_8_components():
     assert res.collection_area_ad_structure_m2 == pytest.approx(13211.7, abs=0.1)
     assert comp.r_b_physical_damage == pytest.approx(3.3029312809e-7, rel=1e-6)
     assert comp.r_c_internal_surges == pytest.approx(1.6514656404e-7, rel=1e-6)
-    # Sanity check only (no confirmed primary-source reference for P_A / C_TWS / service-line constants; see H3):
-    assert comp.r_a_touch_step > 0
-    # Sanity check only (no confirmed primary-source reference for R_U service-line factor; see H3):
-    assert comp.r_u_touch_voltage_service > 0
-    # Sanity check only (total R1 sums open H3 components alongside verified R_B/R_C):
-    assert comp.total_risk_r1 > 0
-    # Sanity check only (service-line collection width constant pending H3 verification):
-    assert res.collection_area_al_services_m2 > 0
+    # H3 now verified: each factor below is traceable to IEC 62305-2:2024.
+    # R_A = N_D * P_LPS(Class I = 0.02, Table B.3) * L_T, L_T = 1e-2 * C_TWS with
+    # has_tws_early_warning = True -> C_TWS = 0.2 (Clause B.11 / Table B.11 NOTE) so L_T = 2e-3.
+    # N_D = 2.5 * 13211.7251 * 1e-6 = 0.033029312809 /yr.
+    assert comp.r_a_touch_step == pytest.approx(0.033029312809 * 0.02 * 2e-3, rel=1e-6)
+    # Service-line term R_U uses the equivalent collection area A_L = 40 * L (Eq A.10, aerial
+    # power) = 40 * 500 = 20000 m^2 for this single aerial 500 m line, so N_L = 2.5 * 20000 * 1e-6.
+    assert res.collection_area_al_services_m2 == pytest.approx(20000.0, abs=0.1)
+    assert comp.r_u_touch_voltage_service == pytest.approx(
+        2.5 * 20000.0 * 1e-6 * 0.02 * 2e-3 * 0.5, rel=1e-6
+    )
+    # Total R1 is the sum of the eight Table 3 components (independently recomputed).
+    _components_sum = (
+        comp.r_a_touch_step
+        + comp.r_b_physical_damage
+        + comp.r_c_internal_surges
+        + comp.r_m_magnetic_pulse
+        + comp.r_u_touch_voltage_service
+        + comp.r_v_physical_damage_service
+        + comp.r_w_internal_surges_service
+        + comp.r_z_incoming_telecom
+    )
+    assert comp.total_risk_r1 == pytest.approx(_components_sum, rel=1e-12)
+    assert comp.is_r1_acceptable is (comp.total_risk_r1 <= 1e-5)
     assert comp.is_r1_acceptable is True

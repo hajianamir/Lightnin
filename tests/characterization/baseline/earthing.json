@@ -40,7 +40,7 @@
     "stationary_resistance_r_ohm": 10.68,
     "status": "WARNING",
     "warnings": [
-      "Stationary resistance (10.68 ohm) exceeds standard 10 ohm recommendation"
+      "Stationary resistance (10.68 ohm) exceeds the 10 ohm recommendation (IEC 62305-3:2024 Clause 5.4.2.2 NOTE)."
     ]
   },
   "type_b_ring": {

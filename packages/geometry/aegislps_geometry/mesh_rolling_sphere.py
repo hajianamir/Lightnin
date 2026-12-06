@@ -1,6 +1,6 @@
 import math
 import numpy as np
-from typing import Any, List, Optional, Tuple
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_geometry.rolling_sphere import (
@@ -23,7 +23,7 @@ def _check_finite_coord(name: str, v: Any) -> float:
 
 def _validate_point3(
     name: str, v: Any, *, require_z_nonnegative: bool = True
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     if isinstance(v, (str, bytes)) or not isinstance(v, (list, tuple, np.ndarray)):
         raise ValueError(f"{name} must be a 3-element (x, y, z) sequence, got {v!r}")
     if len(v) != 3:
@@ -36,7 +36,7 @@ def _validate_point3(
     return (x, y, z)
 
 
-def barycentric_grid(n: int = BARYCENTRIC_SUBDIVISION_N) -> List[Tuple[float, float, float]]:
+def barycentric_grid(n: int = BARYCENTRIC_SUBDIVISION_N) -> list[tuple[float, float, float]]:
     """
     Build a uniform barycentric sample grid of subdivision level n over a triangle.
 
@@ -49,7 +49,7 @@ def barycentric_grid(n: int = BARYCENTRIC_SUBDIVISION_N) -> List[Tuple[float, fl
     n_int = int(n)
     if n_int < 1:
         raise ValueError(f"Subdivision level n must be >= 1, got {n}")
-    weights: List[Tuple[float, float, float]] = []
+    weights: list[tuple[float, float, float]] = []
     for i in range(n_int + 1):
         for j in range(n_int + 1 - i):
             k = n_int - i - j
@@ -66,27 +66,27 @@ class TriangleFace(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     id: str
-    v0: Tuple[float, float, float]
-    v1: Tuple[float, float, float]
-    v2: Tuple[float, float, float]
+    v0: tuple[float, float, float]
+    v1: tuple[float, float, float]
+    v2: tuple[float, float, float]
 
     @field_validator("v0", "v1", "v2", mode="before")
     @classmethod
-    def _validate_vertex(cls, v: Any, info) -> Tuple[float, float, float]:
+    def _validate_vertex(cls, v: Any, info) -> tuple[float, float, float]:
         return _validate_point3(info.field_name, v, require_z_nonnegative=True)
 
 
 class MeshRollingSphereInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
-    lps_class: Optional[str] = None
-    sphere_radius_m: Optional[float] = None
-    triangles: List[TriangleFace] = Field(default_factory=list)
-    air_termination_tips: List[Tuple[float, float, float]] = Field(default_factory=list)
+    lps_class: str | None = None
+    sphere_radius_m: float | None = None
+    triangles: list[TriangleFace] = Field(default_factory=list)
+    air_termination_tips: list[tuple[float, float, float]] = Field(default_factory=list)
 
     @field_validator("lps_class", mode="before")
     @classmethod
-    def _validate_lps_class(cls, v: Any) -> Optional[str]:
+    def _validate_lps_class(cls, v: Any) -> str | None:
         if v is None:
             return None
         if not isinstance(v, str) or v not in ROLLING_SPHERE_RADIUS_M_BY_CLASS:
@@ -97,7 +97,7 @@ class MeshRollingSphereInput(BaseModel):
 
     @field_validator("sphere_radius_m", mode="before")
     @classmethod
-    def _validate_sphere_radius(cls, v: Any) -> Optional[float]:
+    def _validate_sphere_radius(cls, v: Any) -> float | None:
         if v is None:
             return None
         val = _check_finite_coord("sphere_radius_m", v)
@@ -107,7 +107,7 @@ class MeshRollingSphereInput(BaseModel):
 
     @field_validator("air_termination_tips", mode="before")
     @classmethod
-    def _validate_tips_structure(cls, v: Any) -> List[Tuple[float, float, float]]:
+    def _validate_tips_structure(cls, v: Any) -> list[tuple[float, float, float]]:
         if not isinstance(v, (list, tuple)):
             raise ValueError(f"air_termination_tips must be a list of (x, y, z) triples, got {v!r}")
         return [
@@ -154,7 +154,7 @@ class MeshRollingSphereResult(BaseModel):
     evaluated_faces_count: int
     unprotected_faces_count: int
     coverage_percentage: float
-    face_clearances: List[MeshClearanceResult]
+    face_clearances: list[MeshClearanceResult]
     status: str
 
 
@@ -174,8 +174,8 @@ class ArbitraryMeshRollingSphereEngine:
     def _evaluate_sample_point(
         point: np.ndarray,
         r: float,
-        tips: List[np.ndarray],
-    ) -> Tuple[bool, float]:
+        tips: list[np.ndarray],
+    ) -> tuple[bool, float]:
         px, py, pz = float(point[0]), float(point[1]), float(point[2])
         if pz < 0.0:
             raise ValueError(f"Target height z must be >= 0, got {pz}")
@@ -234,7 +234,7 @@ class ArbitraryMeshRollingSphereEngine:
                     f"Rod tip height h must satisfy 0 <= h <= 2R ({2.0 * r}), got {tz}"
                 )
 
-        results: List[MeshClearanceResult] = []
+        results: list[MeshClearanceResult] = []
         unprotected_count = 0
         total_grid_pts = len(_DEFAULT_BARYCENTRIC_WEIGHTS)
 
