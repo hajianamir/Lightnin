@@ -16,6 +16,7 @@ from aegislps_engine.risk_factors import (
     p_spd,
     r_f,
     r_p,
+    table_b9_line_factors,
 )
 
 # ---------------------------------------------------------------------------
@@ -390,7 +391,9 @@ def test_cross_engine_consistency_pb_pspd_and_loss(
     }
 
     res_r = risk_eng.evaluate_r1_risk(RiskAssessmentInput(**common))
-    res_c = comp_eng.evaluate_risk(ComprehensiveRiskInput(**common, has_tws_early_warning=True))
+    res_c = comp_eng.evaluate_risk(
+        ComprehensiveRiskInput(**common, has_tws_early_warning=True, ng_to_nsg_factor=1.0)
+    )
 
     assert res_r.annual_strikes_nd == pytest.approx(res_c.annual_strikes_nd_direct, rel=1e-15)
     assert res_r.risk_rb_physical_damage == pytest.approx(
@@ -450,6 +453,7 @@ def test_t_occupancy_consistency_at_8760_hours():
             structure_width_m=25.0,
             structure_height_m=15.0,
             ng_flashes_per_km2_year=2.5,
+            ng_to_nsg_factor=1.0,  # isolate comparison to shared factors; density conversion tested separately
             environmental_cd=1.0,
             lps_class="I",
             fire_risk_rf=0.01,
@@ -597,6 +601,66 @@ def test_engine_input_models_reject_invalid_values(field: str, bad_val):
         RiskAssessmentInput(**risk_kwargs)
     with pytest.raises(ValueError):
         ComprehensiveRiskInput(**comp_kwargs)
+
+
+@pytest.mark.parametrize(
+    "line_type,kwargs,expected",
+    [
+        ("aerial_unshielded", {}, (1.0, 1.0)),
+        ("buried_unshielded", {}, (1.0, 1.0)),
+        ("multi_grounded_neutral_power", {}, (1.0, 0.2)),
+        (
+            "shielded_buried",
+            {"shield_bonded_to_same_bar": False},
+            (1.0, 0.3),
+        ),
+        (
+            "shielded_aerial",
+            {"shield_bonded_to_same_bar": False},
+            (1.0, 0.1),
+        ),
+        (
+            "shielded_buried",
+            {"shield_bonded_to_same_bar": True},
+            (1.0, 0.0),
+        ),
+        (
+            "shielded_aerial",
+            {"shield_bonded_to_same_bar": True},
+            (1.0, 0.0),
+        ),
+        (
+            "lightning_protective_cable",
+            {"shield_bonded_to_same_bar": True},
+            (0.0, 0.0),
+        ),
+        ("no_external_or_optical", {}, (0.0, 0.0)),
+        (
+            "isolating_interface",
+            {"isolation_interface_surge_protected_or_tested": True},
+            (0.0, 0.0),
+        ),
+        (
+            "isolating_interface",
+            {"isolation_interface_surge_protected_or_tested": False},
+            (1.0, 0.0),
+        ),
+    ],
+)
+def test_table_b9_external_line_shielding_factors(line_type, kwargs, expected):
+    """Table B.9 factors are returned only for explicitly declared connection conditions."""
+    assert table_b9_line_factors(line_type, **kwargs) == expected
+
+
+def test_table_b9_requires_explicit_interface_and_shield_attestations():
+    with pytest.raises(ValueError, match="explicit same-bar bonding"):
+        table_b9_line_factors("shielded_aerial")
+    with pytest.raises(ValueError, match="explicit surge-protection/withstand"):
+        table_b9_line_factors("isolating_interface")
+    with pytest.raises(ValueError, match="requires same-bar bonding"):
+        table_b9_line_factors("lightning_protective_cable")
+    with pytest.raises(ValueError, match="Unsupported Table B.9"):
+        table_b9_line_factors("unknown")
 
 
 def test_incoming_service_line_validation():

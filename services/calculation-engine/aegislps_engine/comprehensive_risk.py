@@ -1,6 +1,5 @@
 import math
 
-import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
@@ -14,6 +13,15 @@ from aegislps_engine.risk_factors import (
     p_spd,
     r_f,
     r_p,
+)
+from aegislps_engine.risk_frequencies import (
+    annual_events_near_line,
+    annual_events_near_structure,
+    annual_events_to_structure,
+    line_installation_factor,
+    near_line_collection_area_m2,
+    near_structure_collection_area_m2,
+    structure_collection_area_m2,
 )
 
 _VALID_SERVICE_TYPES = ("aerial_power", "buried_power", "telecom")
@@ -37,6 +45,9 @@ class IncomingServiceLine(BaseModel):
     id: str = "power-line-1"
     service_type: str = "aerial_power"  # aerial_power, buried_power, telecom
     line_length_m: float = 1000.0
+    equipment_uw_kv: float | None = (
+        None  # lowest connected equipment impulse withstand for this section
+    )
     routing_type: str | None = None  # aerial, buried, buried_meshed_earth
     soil_resistivity_ohm_m: float | None = None  # for buried A_L correction, Clause A.4 NOTE 3
     line_type_factor_ct: float = (
@@ -50,6 +61,7 @@ class IncomingServiceLine(BaseModel):
 
     @field_validator(
         "line_length_m",
+        "equipment_uw_kv",
         "soil_resistivity_ohm_m",
         "line_type_factor_ct",
         "environmental_factor_ce",
@@ -85,6 +97,10 @@ class IncomingServiceLine(BaseModel):
             )
         if not math.isfinite(self.line_length_m) or self.line_length_m <= 0.0:
             raise ValueError(f"line_length_m must be finite and > 0, got {self.line_length_m!r}.")
+        if self.equipment_uw_kv is not None and (
+            not math.isfinite(self.equipment_uw_kv) or self.equipment_uw_kv <= 0.0
+        ):
+            raise ValueError("equipment_uw_kv must be finite and > 0 when provided.")
         if self.soil_resistivity_ohm_m is not None and (
             not math.isfinite(self.soil_resistivity_ohm_m) or self.soil_resistivity_ohm_m <= 0.0
         ):
@@ -164,11 +180,24 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
         "structure_width_m",
         "structure_height_m",
         "ng_flashes_per_km2_year",
+        "ng_to_nsg_factor",
         "environmental_cd",
     ):
         val = getattr(inp, name)
         if isinstance(val, bool) or not math.isfinite(val) or val <= 0.0:
             raise ValueError(f"{name} must be finite and > 0, got {val!r}.")
+
+    if inp.structure_equipment_uw_kv is not None and (
+        not math.isfinite(inp.structure_equipment_uw_kv) or inp.structure_equipment_uw_kv <= 0.0
+    ):
+        raise ValueError("structure_equipment_uw_kv must be finite and > 0 when provided.")
+    if inp.near_structure_environment_factor_ce is not None and (
+        not math.isfinite(inp.near_structure_environment_factor_ce)
+        or inp.near_structure_environment_factor_ce <= 0.0
+    ):
+        raise ValueError(
+            "near_structure_environment_factor_ce must be finite and > 0 when provided."
+        )
 
     hrs = inp.time_in_structure_hours_per_year
     if isinstance(hrs, bool) or not math.isfinite(hrs) or hrs < 0.0 or hrs > 8760.0:
@@ -190,6 +219,12 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
             or line.line_length_m <= 0.0
         ):
             raise ValueError(f"line_length_m must be finite and > 0, got {line.line_length_m!r}.")
+        if line.equipment_uw_kv is not None and (
+            isinstance(line.equipment_uw_kv, bool)
+            or not math.isfinite(line.equipment_uw_kv)
+            or line.equipment_uw_kv <= 0.0
+        ):
+            raise ValueError("equipment_uw_kv must be finite and > 0 when provided.")
 
     if not isinstance(inp.lps_class, str) or inp.lps_class not in _VALID_INPUT_LPS_CLASSES:
         raise ValueError(
@@ -253,7 +288,7 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
 
 
 class ComprehensiveRiskInput(BaseModel):
-    """Input model for full 8-component IEC 62305-2:2024 risk assessment.
+    """Input model for the provisional IEC 62305-2:2024 risk calculation path.
 
     Parameters
     ----------
@@ -281,7 +316,12 @@ class ComprehensiveRiskInput(BaseModel):
     structure_length_m: float
     structure_width_m: float
     structure_height_m: float
-    ng_flashes_per_km2_year: float  # Ground flash density Ng (> 0)
+    ng_flashes_per_km2_year: float  # Ground flash density N_G (> 0)
+    ng_to_nsg_factor: float = (
+        2.0  # IEC 62305-2:2024 Annex A.1 NOTE 1 fallback when k is unavailable
+    )
+    structure_equipment_uw_kv: float | None = None  # lowest applicable U_w for Annex A.3
+    near_structure_environment_factor_ce: float | None = None  # optional Annex A.3 NOTE 3 factor
     environmental_cd: (
         float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
     )
@@ -314,6 +354,9 @@ class ComprehensiveRiskInput(BaseModel):
         "structure_width_m",
         "structure_height_m",
         "ng_flashes_per_km2_year",
+        "ng_to_nsg_factor",
+        "structure_equipment_uw_kv",
+        "near_structure_environment_factor_ce",
         "environmental_cd",
         "fire_risk_rf",
         "occupants_count",
@@ -370,12 +413,24 @@ class Risk8Components(BaseModel):
     is_r1_acceptable: bool | None
 
 
+class LineNearEventFrequency(BaseModel):
+    """Clause A.5 near-line event frequency for one declared line section."""
+
+    section_index: int
+    line_id: str
+    collection_area_ai_m2: float
+    annual_events_ni: float
+
+
 class ComprehensiveRiskResult(BaseModel):
     collection_area_ad_structure_m2: float
     collection_area_al_services_m2: float
     p_at_touch_step: float
     annual_strikes_nd_direct: float
     annual_strikes_nl_services: float
+    nsg_strike_points_per_km2_year: float
+    annual_strikes_nm_near_structure: float | None = None
+    annual_strikes_ni_near_services: list[LineNearEventFrequency] = Field(default_factory=list)
     risk_components: Risk8Components
     status: str
     risk_assessment_complete: bool = False
@@ -393,9 +448,9 @@ class ComprehensiveRiskResult(BaseModel):
 
 class ComprehensiveRisk2024Engine:
     """
-    Full IEC 62305-2:2024 Multi-Component Risk Management Engine.
+    Provisional IEC 62305-2:2024 calculation path; not a complete risk assessment.
 
-    Implements all 8 risk components:
+    Retains the legacy eight displayed terms:
     - Direct strikes to structure: R_A, R_B, R_C
     - Strikes near structure: R_M
     - Direct strikes to incoming service lines: R_U, R_V, R_W
@@ -411,20 +466,68 @@ class ComprehensiveRisk2024Engine:
         height_m = inp.structure_height_m
 
         # Structure Collection Area Ad
-        ad = (
-            length_m * width_m + 6.0 * height_m * (length_m + width_m) + 9.0 * np.pi * (height_m**2)
-        )
-        nd = inp.ng_flashes_per_km2_year * ad * inp.environmental_cd * 1e-6
+        ad = structure_collection_area_m2(length_m, width_m, height_m)
+        # IEC 62305-2:2024 Annex A.1: convert ground-flash density N_G to
+        # ground strike-point density N_SG = k * N_G. If the LLS provider
+        # cannot supply k, Annex A.1 NOTE 1 permits assuming k = 2.
+        nsg = inp.ng_flashes_per_km2_year * inp.ng_to_nsg_factor
+        nd = annual_events_to_structure(nsg, ad, inp.environmental_cd)
 
         # Incoming-line collection area A_L and factors C_I, C_T, C_E per
         # IEC 62305-2:2024 Clause A.4, Eq. (A.9)/(A.10), Tables A.2–A.4.
         # C_D is the structure location factor used in N_D; it is not a substitute
         # for the distinct service-line environmental factor C_E.
         al_total = sum(line.collection_area_m2() for line in inp.incoming_lines)
-        nl = inp.ng_flashes_per_km2_year * al_total * 1e-6
+        nl = nsg * al_total * 1e-6
         line_calculation_notes = [
             note for line in inp.incoming_lines for note in line.calculation_notes()
         ]
+        nm = None
+        if inp.structure_equipment_uw_kv is not None:
+            am = near_structure_collection_area_m2(length_m, width_m, inp.structure_equipment_uw_kv)
+            nm = annual_events_near_structure(nsg, am, inp.ng_to_nsg_factor)
+            if inp.near_structure_environment_factor_ce is not None:
+                nm *= inp.near_structure_environment_factor_ce
+            else:
+                line_calculation_notes.append(
+                    "N_M has no additional environmental C_E factor applied; IEC 62305-2:2024 "
+                    "Annex A.3 NOTE 3 identifies this as a possible site-dependent adjustment."
+                )
+        else:
+            line_calculation_notes.append(
+                "N_M is not calculated: structure_equipment_uw_kv is required to determine "
+                "A_M from IEC 62305-2:2024 Annex A.3."
+            )
+
+        ni_rates: list[LineNearEventFrequency] = []
+        for section_index, line in enumerate(inp.incoming_lines):
+            if line.equipment_uw_kv is None:
+                line_calculation_notes.append(
+                    f"N_I is not calculated for line {line.id}: equipment_uw_kv is required "
+                    "to determine A_I under IEC 62305-2:2024 Annex A.5."
+                )
+                continue
+            ai = near_line_collection_area_m2(line.line_length_m, line.equipment_uw_kv)
+            ni = annual_events_near_line(
+                nsg,
+                ai,
+                inp.ng_to_nsg_factor,
+                line_installation_factor(line.effective_routing_type),
+                line.line_type_factor_ct,
+                line.environmental_factor_ce,
+            )
+            ni_rates.append(
+                LineNearEventFrequency(
+                    section_index=section_index,
+                    line_id=line.id,
+                    collection_area_ai_m2=ai,
+                    annual_events_ni=ni,
+                )
+            )
+
+        # These rates remain per line section. Clause 8.2's distinct-line,
+        # same-routing, and overlapping-area rules require topology/apparatus data
+        # not represented by this input model; do not silently sum them as risk.
 
         # R_A uses the complete Annex B Eq. (B.2) probability; R_U is a separate
         p_at_value = p_at_touch_step(
@@ -566,6 +669,9 @@ class ComprehensiveRisk2024Engine:
             p_at_touch_step=float(p_at_value),
             annual_strikes_nd_direct=float(nd),
             annual_strikes_nl_services=float(nl),
+            nsg_strike_points_per_km2_year=float(nsg),
+            annual_strikes_nm_near_structure=nm,
+            annual_strikes_ni_near_services=ni_rates,
             risk_components=comp,
             status="INDETERMINATE (unverified Annex A/B factors)",
             risk_assessment_complete=False,

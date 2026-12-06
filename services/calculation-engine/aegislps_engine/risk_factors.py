@@ -557,6 +557,78 @@ def p_spd(
     return _TABLE_B7_BY_SOURCE_AND_LPL[source][cls]
 
 
+def table_b9_line_factors(
+    line_type: str,
+    *,
+    shield_bonded_to_same_bar: bool | None = None,
+    isolation_interface_surge_protected_or_tested: bool | None = None,
+) -> tuple[float, float]:
+    """Return ``(C_LD, C_LI)`` from IEC 62305-2:2024 Table B.9.
+
+    ``line_type`` is one of ``aerial_unshielded``, ``buried_unshielded``,
+    ``multi_grounded_neutral_power``, ``shielded_buried``, ``shielded_aerial``,
+    ``lightning_protective_cable``, ``no_external_or_optical``, or
+    ``isolating_interface``. Shielded lines require an explicit same-bar bonding
+    boolean. For an isolating interface, the final boolean must attest that it is
+    protected by an SPD or has demonstrated appropriate surge withstand; Table
+    B.9 footnote a only permits C_LD=0 in that case. This table's C_LD values
+    apply to shielded internal systems (Table B.9 NOTE 7).
+    """
+    valid_line_types = {
+        "aerial_unshielded",
+        "buried_unshielded",
+        "multi_grounded_neutral_power",
+        "shielded_buried",
+        "shielded_aerial",
+        "lightning_protective_cable",
+        "no_external_or_optical",
+        "isolating_interface",
+    }
+    if not isinstance(line_type, str) or line_type not in valid_line_types:
+        raise ValueError(f"Unsupported Table B.9 line_type {line_type!r}.")
+    if shield_bonded_to_same_bar is not None and not isinstance(shield_bonded_to_same_bar, bool):
+        raise ValueError("shield_bonded_to_same_bar must be bool or None.")
+    if isolation_interface_surge_protected_or_tested is not None and not isinstance(
+        isolation_interface_surge_protected_or_tested, bool
+    ):
+        raise ValueError("isolation_interface_surge_protected_or_tested must be bool or None.")
+
+    if line_type in {"shielded_buried", "shielded_aerial"}:
+        if shield_bonded_to_same_bar is None:
+            raise ValueError("Shielded line types require explicit same-bar bonding status.")
+        if isolation_interface_surge_protected_or_tested is not None:
+            raise ValueError("Isolating-interface status is inapplicable to a shielded line.")
+        if shield_bonded_to_same_bar:
+            return (1.0, 0.0)
+        return (1.0, 0.3 if line_type == "shielded_buried" else 0.1)
+
+    if line_type == "lightning_protective_cable":
+        if shield_bonded_to_same_bar is not True:
+            raise ValueError("Lightning-protective cable requires same-bar bonding per Table B.9.")
+        if isolation_interface_surge_protected_or_tested is not None:
+            raise ValueError("Isolating-interface status is inapplicable to this line type.")
+        return (0.0, 0.0)
+
+    if shield_bonded_to_same_bar is not None:
+        raise ValueError("Same-bar shield bonding is inapplicable to this Table B.9 line type.")
+
+    if line_type == "isolating_interface":
+        if isolation_interface_surge_protected_or_tested is None:
+            raise ValueError(
+                "Isolating interface requires explicit surge-protection/withstand status."
+            )
+        return (0.0, 0.0) if isolation_interface_surge_protected_or_tested else (1.0, 0.0)
+
+    if isolation_interface_surge_protected_or_tested is not None:
+        raise ValueError("Isolating-interface status is inapplicable to this Table B.9 line type.")
+
+    if line_type == "multi_grounded_neutral_power":
+        return (1.0, 0.2)
+    if line_type in {"no_external_or_optical"}:
+        return (0.0, 0.0)
+    return (1.0, 1.0)
+
+
 def loss(category: str) -> LossValues:
     """Return upper-bound loss fractions from IEC 62305-2:2024 Table C.2 (p. 73)."""
     if not isinstance(category, str) or category not in _TABLE_C2_UPPER_BOUND:

@@ -377,11 +377,12 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     )
     assert resp_comp_ok.status_code == 200
     comp_body = resp_comp_ok.json()
-    # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (40x25x15, Ng=2.5, Cd=1, Class I, normal, t_z=8760):
-    # A_D = 1000 + 5850 + 2025*pi = 13211.7251 m^2, N_D = 0.033029312809 /yr, R_B = 3.3029312809e-7
+    # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (40x25x15, N_G=2.5, k=2, C_D=1, Class I, normal, t_z=8760):
+    # A_D = 1000 + 5850 + 2025*pi = 13211.7251 m^2, N_SG=5, N_D = 0.066058625618 /yr, R_B = 6.6058625618e-7
     assert comp_body["collection_area_ad_structure_m2"] == pytest.approx(13211.7, abs=0.1)
+    assert comp_body["nsg_strike_points_per_km2_year"] == pytest.approx(5.0)
     assert comp_body["risk_components"]["r_b_physical_damage"] == pytest.approx(
-        3.3029312809e-7, rel=1e-6
+        6.6058625618e-7, rel=1e-6
     )
     # Total R1 recomputed independently as the sum of the 8 IEC 62305-2:2024 components the
     # engine reports (Table 3 component set). This verifies the engine's summation itself rather
