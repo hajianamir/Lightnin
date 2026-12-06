@@ -3,9 +3,8 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-
 from aegislps_standards.repository import StandardsRepository
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
 # Allowed ConductorNode.node_type values already used across the codebase.
@@ -133,6 +132,41 @@ class ConductorSegment(BaseModel):
         return val
 
 
+class SeparationRouteSegment(BaseModel):
+    """Validated route element used by IEC 62305-3:2024 Clause 6.3.1 Eq. (5).
+
+    ``along_air_termination`` is an exclusion marker only when the parent point
+    explicitly attests that a continuous metal roof is acting as the natural
+    air-termination system. The engine cannot infer that installation fact from
+    geometry, so the marker alone never grants the Clause 6.3.1 NOTE 1 exemption.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+    length_m: float
+    kc: float | None = None
+    along_air_termination: bool = False
+
+    @field_validator("length_m", mode="before")
+    @classmethod
+    def _validate_length(cls, value: Any) -> float:
+        return _check_positive_finite_float("length_m", value)
+
+    @field_validator("kc", mode="before")
+    @classmethod
+    def _validate_kc(cls, value: Any) -> float | None:
+        if value is None:
+            return None
+        return _check_positive_finite_float("kc", value)
+
+    @field_validator("along_air_termination", mode="before")
+    @classmethod
+    def _validate_air_termination_flag(cls, value: Any) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError("along_air_termination must be a boolean.")
+        return value
+
+
 class SeparationPoint(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
@@ -146,6 +180,34 @@ class SeparationPoint(BaseModel):
     insulation_medium: str
     physical_distance_m: float
     route_length_to_bonding_m: float | None = None
+    # IEC 62305-3:2024 Clause 6.3.1 Eq. (5): optional typed route for
+    # s = (k_i/k_m) * SUM(kc_n * l_n), otherwise the single-length Eq. (6) applies.
+    # Missing segment kc falls back to project Table 13 kc with a warning.
+    segments: list[SeparationRouteSegment] | None = None
+    # This is a user-attested installation fact, not inferred from the building shape.
+    # Required before any segment's `along_air_termination` marker can invoke NOTE 1.
+    continuous_metal_roof_natural_air_termination: bool = False
+
+    @field_validator("continuous_metal_roof_natural_air_termination", mode="before")
+    @classmethod
+    def _validate_continuous_roof_attestation(cls, value: Any) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError(
+                "continuous_metal_roof_natural_air_termination must be a boolean attestation."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _validate_note1_roof_basis(self) -> "SeparationPoint":
+        if any(seg.along_air_termination for seg in self.segments or ()) and not (
+            self.continuous_metal_roof_natural_air_termination
+        ):
+            raise ValueError(
+                "Clause 6.3.1 NOTE 1 exclusion requires "
+                "continuous_metal_roof_natural_air_termination=True; this installation fact "
+                "cannot be inferred from geometry."
+            )
+        return self
 
     @field_validator("x", "y", mode="before")
     @classmethod
@@ -219,15 +281,17 @@ class Building(BaseModel):
 
 
 class SeparationCalculationResult(BaseModel):
+    """Required/actual separation result; coefficients are null when no equation applied."""
+
     separation_point_id: str
     required_distance_s_m: float
     actual_distance_m: float
     pass_compliance: bool
     safety_margin_m: float
     lps_class: str
-    ki_used: float
-    kc_used: float
-    km_used: float
+    ki_used: float | None
+    kc_used: float | None
+    km_used: float | None
     length_l_m: float
     formula_trace: str
     status: CalculationStatus = CalculationStatus.CALCULATED
@@ -241,12 +305,25 @@ class Project(BaseModel):
     lps_class: str
     down_conductor_count: int | None = None
     earth_resistances_within_factor_2: bool | None = None
+    # IEC 62305-3:2024 Clause 6.3.1 basic case 2: explicit user attestation that
+    # an IEC 62305-4:2024 Clause 5.3 bonding network is installed. This installation
+    # fact is never inferred from conductor geometry.
+    bonding_network_iec_62305_4_5_3_installed: bool = False
     building: Building
     nodes: list[ConductorNode] = Field(default_factory=list)
     segments: list[ConductorSegment] = Field(default_factory=list)
     separation_points: list[SeparationPoint] = Field(default_factory=list)
     results: list[SeparationCalculationResult] = Field(default_factory=list)
     schema_version: str = "1.0.0"
+
+    @field_validator("bonding_network_iec_62305_4_5_3_installed", mode="before")
+    @classmethod
+    def _validate_bonding_network_attestation(cls, value: Any) -> bool:
+        if not isinstance(value, bool):
+            raise ValueError(
+                "bonding_network_iec_62305_4_5_3_installed must be a boolean attestation."
+            )
+        return value
 
     @field_validator("lps_class", mode="before")
     @classmethod

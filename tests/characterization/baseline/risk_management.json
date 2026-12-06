@@ -1,12 +1,20 @@
 {
   "annual_strikes_nd": 0.0286543128,
+  "calculation_notes": [
+    "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
+    "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
+    "P_TWS=1.0: no applicable TWS performance data were supplied; this follows Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit.",
+    "R1 status is indeterminate: this engine reports only R_A, R_B, and R_C; the remaining IEC 62305-2 Table 3 risk components are not included. The reported component sum is not a complete whole-structure R1 assessment; mitigation suggestions are preliminary."
+  ],
   "collection_area_ad_m2": 11461.7,
   "mitigation_recommendations": [],
-  "risk_acceptable": true,
-  "risk_r1_loss_of_life": 1.54016931e-06,
-  "risk_ra_touch_step": 1.43271564e-06,
+  "p_at_touch_step": 0.0002,
+  "risk_acceptable": null,
+  "risk_assessment_complete": false,
+  "risk_r1_loss_of_life": 1.21780829e-07,
+  "risk_ra_touch_step": 1.43271564e-08,
   "risk_rb_physical_damage": 7.1635782e-08,
   "risk_rc_internal_systems": 3.5817891e-08,
-  "status": "ACCEPTABLE (R1 <= RT)",
+  "status": "INDETERMINATE (partial R1 components only)",
   "tolerable_risk_rt": 1e-05
 }

@@ -1,8 +1,6 @@
 """Reference, boundary, and validation tests for IEC 62305-4:2024 Annex C.2.3 SPD coordination (Step 2.6 — H15)."""
 
 import pytest
-from fastapi.testclient import TestClient
-
 from aegislps_api.main import app
 from aegislps_engine.spd_coordination import (
     EquipmentWithstand,
@@ -10,7 +8,7 @@ from aegislps_engine.spd_coordination import (
     SPDCoordinationEngine,
     SPDEntry,
 )
-
+from fastapi.testclient import TestClient
 
 # ---------------------------------------------------------------------------
 # 1. Equation Reference Tests — IEC 62305-4:2024 Annex C.2.3 (pp. 87–93)
@@ -27,13 +25,13 @@ def test_rule1_simplified_up_limit():
 def test_equation_c1_required_effective_protection_level():
     """IEC 62305-4:2024 Clause C.2.3.2 Eq. (C.1) (p. 89): U_p/f = (U_w - U_i) / k_r for k_r = 1, 2, default."""
     # k_r = 1.0 (no reflection)
-    assert SPDCoordinationEngine.calculate_required_upf_c1(4.0, 0.4, 1.0) == pytest.approx(
-        3.6, rel=1e-15
-    )
+    assert SPDCoordinationEngine.calculate_required_upf_c1(
+        4.0, 0.4, 1.0
+    ) == pytest.approx(3.6, rel=1e-15)
     # k_r = 2.0 explicit (full open-circuit doubling)
-    assert SPDCoordinationEngine.calculate_required_upf_c1(4.0, 0.4, 2.0) == pytest.approx(
-        1.8, rel=1e-15
-    )
+    assert SPDCoordinationEngine.calculate_required_upf_c1(
+        4.0, 0.4, 2.0
+    ) == pytest.approx(1.8, rel=1e-15)
     # Default k_r = 2.0 (worst case when unknown per Clause C.2.3.2)
     assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.5) == pytest.approx(
         1.0, rel=1e-15
@@ -95,9 +93,9 @@ def test_equation_c3_voltage_switching_upf():
 
 def test_equation_c4_lead_voltage_drop_10ka_1m():
     """IEC 62305-4:2024 Clause C.2.3.3 Eq. (C.4) (p. 90): 1 m lead carrying 10 kA produces ΔU = 1.0 kV."""
-    assert SPDCoordinationEngine.calculate_lead_voltage_drop_c4(10.0, 1.0) == pytest.approx(
-        1.0, rel=1e-15
-    )
+    assert SPDCoordinationEngine.calculate_lead_voltage_drop_c4(
+        10.0, 1.0
+    ) == pytest.approx(1.0, rel=1e-15)
 
     # End-to-end L_max reference: Cat III U_w = 4.0 kV, U_i = 0.0 kV, k_r = 2.0 -> U_req = 2.0 kV;
     # limiting Type 2 SPD with U_p = 1.0 kV, I_n = 10 kA, lead = 0.5 m -> L_max = (2.0 - 1.0) / 1.0 = 1.000 m.
@@ -149,12 +147,16 @@ def test_equation_c5_oscillation_bound():
 def test_legacy_heuristic_removed_and_output_field_renamed():
     """Confirm empirical calculate_effective_protective_distance and effective_protection_distance_m are removed."""
     assert not hasattr(SPDCoordinationEngine, "calculate_effective_protective_distance")
-    assert "effective_protection_distance_m" not in SPDCoordinationAssessment.model_fields
+    assert (
+        "effective_protection_distance_m" not in SPDCoordinationAssessment.model_fields
+    )
     assert "max_connecting_lead_length_m" in SPDCoordinationAssessment.model_fields
 
 
 @pytest.mark.parametrize("up_kv", [1.25, 1.50])
-def test_boundary_non_positive_numerator_gives_zero_length_and_not_coordinated(up_kv: float):
+def test_boundary_non_positive_numerator_gives_zero_length_and_not_coordinated(
+    up_kv: float,
+):
     """When U_req - U_p <= 0 (limiting) or U_p > U_req, L_max = 0.0 m and status is NOT COORDINATED."""
     engine = SPDCoordinationEngine()
     res = engine.evaluate_coordination(
@@ -269,8 +271,13 @@ def test_default_lead_length_and_default_kr_emit_warnings():
         EquipmentWithstand(category="Cat III", uw_kv=4.0, induced_voltage_kv=0.0),
     )
     assert any("k_r = 2.0" in w for w in res.warnings)
-    assert any("lead_length_m not specified" in w and "0.5 m" in w for w in res.warnings)
-    assert any("Assumed connecting lead length lead_length_m = 0.5 m" in d for d in res.coordination_details)
+    assert any(
+        "lead_length_m not specified" in w and "0.5 m" in w for w in res.warnings
+    )
+    assert any(
+        "Assumed connecting lead length lead_length_m = 0.5 m" in d
+        for d in res.coordination_details
+    )
 
 
 def test_equipment_side_stage_selects_smallest_up_type2_or_type3_and_missing_stage_fails():
@@ -339,11 +346,15 @@ def test_missing_or_invalid_induced_voltage_raises_value_error():
         engine.evaluate_coordination([], None)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("bad_kr", [0.99, 0.0, -1.0, 2.01, 3.0, float("nan"), float("inf"), True])
+@pytest.mark.parametrize(
+    "bad_kr", [0.99, 0.0, -1.0, 2.01, 3.0, float("nan"), float("inf"), True]
+)
 def test_reflection_coefficient_outside_bounds_raises_value_error(bad_kr):
     """reflection_coefficient_kr outside [1.0, 2.0] or non-finite raises ValueError."""
     with pytest.raises(ValueError):
-        EquipmentWithstand(uw_kv=2.5, induced_voltage_kv=0.0, reflection_coefficient_kr=bad_kr)
+        EquipmentWithstand(
+            uw_kv=2.5, induced_voltage_kv=0.0, reflection_coefficient_kr=bad_kr
+        )
     with pytest.raises(ValueError):
         SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.0, bad_kr)
 
@@ -352,7 +363,9 @@ def test_invalid_spd_technology_class_and_lead_length_raise_value_error():
     """Unknown technology, unknown spd_class, or negative/non-finite lead_length_m raises ValueError."""
     for bad_tech in ("gas_tube", "combination", "", "MOV"):
         with pytest.raises(ValueError):
-            SPDEntry(id="s", spd_class="Type 2", technology=bad_tech, i_n_ka=20.0, up_kv=1.5)
+            SPDEntry(
+                id="s", spd_class="Type 2", technology=bad_tech, i_n_ka=20.0, up_kv=1.5
+            )
     for bad_cls in ("Type 4", "Class I", "1", ""):
         with pytest.raises(ValueError):
             SPDEntry(
@@ -399,7 +412,9 @@ def test_api_spd_coordination_requires_equipment_and_induced_voltage():
     ]
 
     # Legacy list-only body (missing equipment) -> 422
-    resp_missing_equip = client.post("/api/v1/calculations/spd-coordination", json=spds_payload)
+    resp_missing_equip = client.post(
+        "/api/v1/calculations/spd-coordination", json=spds_payload
+    )
     assert resp_missing_equip.status_code == 422
 
     # Body with equipment missing induced_voltage_kv -> 422
@@ -426,3 +441,110 @@ def test_api_spd_coordination_requires_equipment_and_induced_voltage():
     body = resp_ok.json()
     assert body["status"] == "COORDINATED"
     assert body["max_connecting_lead_length_m"] == pytest.approx(0.25, abs=1e-9)
+
+
+def test_rule1_uses_80_percent_limit_through_10m_and_50_percent_beyond():
+    """IEC 62305-4:2024 C.2.3.1.2 and C.2.3.1.4 distance boundary."""
+    assert SPDCoordinationEngine.rule1_limit_factor(None) == pytest.approx(0.5)
+    assert SPDCoordinationEngine.rule1_limit_factor(0.0) == pytest.approx(0.8)
+    assert SPDCoordinationEngine.rule1_limit_factor(10.0) == pytest.approx(0.8)
+    assert SPDCoordinationEngine.rule1_limit_factor(10.000001) == pytest.approx(0.5)
+    assert SPDCoordinationEngine.check_rule1_up(3.2, 4.0, 10.0) is True
+    assert SPDCoordinationEngine.check_rule1_up(3.200001, 4.0, 10.0) is False
+    assert SPDCoordinationEngine.check_rule1_up(2.0, 4.0, 10.000001) is True
+    assert SPDCoordinationEngine.check_rule1_up(2.000001, 4.0, 10.000001) is False
+
+
+def test_rule1_rejects_invalid_equipment_distance():
+    """Distance is a typed engineering input, not a truthy/falsy switch."""
+    for invalid_distance in (-0.1, float("inf"), float("nan"), True):
+        with pytest.raises((ValueError, TypeError)):
+            EquipmentWithstand(
+                uw_kv=4.0,
+                induced_voltage_kv=0.0,
+                equipment_distance_from_entrance_spd_m=invalid_distance,
+            )
+
+
+def test_end_to_end_rule1_distance_threshold_changes_entrance_spd_screen():
+    """An entrance SPD at 0.75 U_w passes through 10 m, but not beyond 10 m."""
+    engine = SPDCoordinationEngine()
+    spds = [
+        SPDEntry(
+            id="entrance-t1",
+            spd_class="Type 1",
+            technology="spark_gap",
+            i_imp_ka=25.0,
+            up_kv=3.0,
+            cable_length_to_downstream_m=15.0,
+            lead_length_m=0.2,
+        ),
+        SPDEntry(
+            id="equipment-t2",
+            spd_class="Type 2",
+            technology="varistor_mov",
+            i_n_ka=10.0,
+            up_kv=1.0,
+            lead_length_m=0.2,
+        ),
+    ]
+
+    within_10m = engine.evaluate_coordination(
+        spds,
+        EquipmentWithstand(
+            uw_kv=4.0,
+            induced_voltage_kv=0.0,
+            equipment_distance_from_entrance_spd_m=10.0,
+        ),
+    )
+    beyond_10m = engine.evaluate_coordination(
+        spds,
+        EquipmentWithstand(
+            uw_kv=4.0,
+            induced_voltage_kv=0.0,
+            equipment_distance_from_entrance_spd_m=10.001,
+        ),
+    )
+    assert within_10m.voltage_protection_verified is True
+    assert within_10m.status == "COORDINATED"
+    assert beyond_10m.voltage_protection_verified is False
+    assert beyond_10m.status == "ACTION_REQUIRED"
+    assert any("0.5 * U_w (2.000 kV)" in warning for warning in beyond_10m.warnings)
+
+
+def test_api_spd_coordination_accepts_explicit_equipment_distance_for_rule1():
+    """The API must preserve distance context through Pydantic into the engine."""
+    client = TestClient(app)
+    payload = {
+        "spds": [
+            {
+                "id": "entrance-t1",
+                "spd_class": "Type 1",
+                "technology": "spark_gap",
+                "i_imp_ka": 25.0,
+                "up_kv": 3.0,
+                "cable_length_to_downstream_m": 15.0,
+                "lead_length_m": 0.2,
+            },
+            {
+                "id": "equipment-t2",
+                "spd_class": "Type 2",
+                "technology": "varistor_mov",
+                "i_n_ka": 10.0,
+                "up_kv": 1.0,
+                "lead_length_m": 0.2,
+            },
+        ],
+        "equipment": {
+            "uw_kv": 4.0,
+            "induced_voltage_kv": 0.0,
+            "equipment_distance_from_entrance_spd_m": 10.0,
+        },
+    }
+    response = client.post("/api/v1/calculations/spd-coordination", json=payload)
+    assert response.status_code == 200
+    assert response.json()["voltage_protection_verified"] is True
+
+    payload["equipment"]["equipment_distance_from_entrance_spd_m"] = -0.1
+    rejected = client.post("/api/v1/calculations/spd-coordination", json=payload)
+    assert rejected.status_code == 422

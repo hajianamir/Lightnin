@@ -5,8 +5,8 @@ Implements Annex B (Tables B.3, B.4, B.5, B.6, B.7 and Eq. B.4) and Annex C
 for ``risk.py`` and ``comprehensive_risk.py``.
 """
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -72,10 +72,10 @@ _VALID_PROTECTION_VARIANTS = (
     "metal_roof_full_protection",
 )
 _TABLE_B3_STANDARD_P_LPS: dict[str, float] = {
-    "IV": 0.2,    # IEC 62305-2:2024 Table B.3, row 2: Protected by LPS Class IV
-    "III": 0.1,   # IEC 62305-2:2024 Table B.3, row 3: Protected by LPS Class III
-    "II": 0.05,   # IEC 62305-2:2024 Table B.3, row 4: Protected by LPS Class II
-    "I": 0.02,    # IEC 62305-2:2024 Table B.3, row 5: Protected by LPS Class I
+    "IV": 0.2,  # IEC 62305-2:2024 Table B.3, row 2: Protected by LPS Class IV
+    "III": 0.1,  # IEC 62305-2:2024 Table B.3, row 3: Protected by LPS Class III
+    "II": 0.05,  # IEC 62305-2:2024 Table B.3, row 4: Protected by LPS Class II
+    "I": 0.02,  # IEC 62305-2:2024 Table B.3, row 5: Protected by LPS Class I
 }
 _TABLE_B3_CLASS_I_VARIANTS: dict[str, float] = {
     # IEC 62305-2:2024 Table B.3, row 6: LPS I + continuous metal/RC framework as natural down-conductor
@@ -85,80 +85,109 @@ _TABLE_B3_CLASS_I_VARIANTS: dict[str, float] = {
 }
 
 # IEC 62305-2:2024 Table B.4 (p. 57) — Probability P_S
+# IEC 62305-2:2024 Table B.1 — P_am for touch/step protection measures.
+_TABLE_B1_P_AM: dict[str, float] = {
+    "warning_notice": 1e-1,
+    "insulation_of_exposed_parts": 1e-2,
+    "meshed_earth_equipotentialization": 1e-2,
+    "natural_lps": 1e-3,
+    "access_restrictions": 0.0,
+}
+
+# IEC 62305-2:2024 Table B.2 — r_t by floor/soil surface.
+_TABLE_B2_R_T: dict[str, float] = {
+    "agricultural_concrete": 1e-2,
+    "marble_ceramic": 1e-3,
+    "gravel_moquette_carpet": 1e-4,
+    "asphalt_linoleum_wood": 1e-5,
+}
+
 _TABLE_B4_P_S: dict[str, float] = {
-    "wood_masonry": 1.0,                       # IEC 62305-2:2024 Table B.4, row 1: Wood and masonry
-    "continuous_rc_or_metal_framework": 0.5,   # IEC 62305-2:2024 Table B.4, row 2: Continuous RC or interconnected metal framework
+    "wood_masonry": 1.0,  # IEC 62305-2:2024 Table B.4, row 1: Wood and masonry
+    "continuous_rc_or_metal_framework": 0.5,  # IEC 62305-2:2024 Table B.4, row 2: Continuous RC or interconnected metal framework
 }
 
 # IEC 62305-2:2024 Table B.5 (p. 58) — Reduction factor r_p
 _TABLE_B5_R_P: dict[str, float] = {
-    "none": 1.0,               # IEC 62305-2:2024 Table B.5, row 1: No provisions (or if in doubt per NOTE)
+    "none": 1.0,  # IEC 62305-2:2024 Table B.5, row 1: No provisions (or if in doubt per NOTE)
     "passive_or_manual": 0.5,  # IEC 62305-2:2024 Table B.5, row 2: Extinguishers / manual extinguishing / manual alarm / hydrants / compartments / escape routes
-    "automatic": 0.2,          # IEC 62305-2:2024 Table B.5, row 3: Fixed automatic extinguishing or protected automatic alarm (< 10 min)
+    "automatic": 0.2,  # IEC 62305-2:2024 Table B.5, row 3: Fixed automatic extinguishing or protected automatic alarm (< 10 min)
 }
 
 # IEC 62305-2:2024 Table B.6 (p. 58) — Reduction factor r_f
 _TABLE_B6_R_F: dict[str, float] = {
-    "explosion_zone_0_20": 1.0,    # IEC 62305-2:2024 Table B.6, row 1: Explosion — Zones 0, 20 and solid explosive
-    "explosion_zone_1_21": 1e-1,   # IEC 62305-2:2024 Table B.6, row 2: Explosion — Zones 1, 21
-    "explosion_zone_2_22": 1e-3,   # IEC 62305-2:2024 Table B.6, row 3: Explosion — Zones 2, 22
-    "fire_high": 1e-1,             # IEC 62305-2:2024 Table B.6, row 4: Fire — High
-    "fire_ordinary": 1e-2,         # IEC 62305-2:2024 Table B.6, row 5: Fire — Ordinary
-    "fire_low": 1e-3,              # IEC 62305-2:2024 Table B.6, row 6: Fire — Low
-    "none": 0.0,                   # IEC 62305-2:2024 Table B.6, row 7: Explosion or fire — None
+    "explosion_zone_0_20": 1.0,  # IEC 62305-2:2024 Table B.6, row 1: Explosion — Zones 0, 20 and solid explosive
+    "explosion_zone_1_21": 1e-1,  # IEC 62305-2:2024 Table B.6, row 2: Explosion — Zones 1, 21
+    "explosion_zone_2_22": 1e-3,  # IEC 62305-2:2024 Table B.6, row 3: Explosion — Zones 2, 22
+    "fire_high": 1e-1,  # IEC 62305-2:2024 Table B.6, row 4: Fire — High
+    "fire_ordinary": 1e-2,  # IEC 62305-2:2024 Table B.6, row 5: Fire — Ordinary
+    "fire_low": 1e-3,  # IEC 62305-2:2024 Table B.6, row 6: Fire — Low
+    "none": 0.0,  # IEC 62305-2:2024 Table B.6, row 7: Explosion or fire — None
 }
 
 # Exact legacy float mapping for fire_risk_rf -> Table B.6 level (zones 1/21 and 2/22 require explicit level)
 _FIRE_RISK_FLOAT_MAP: tuple[tuple[float, str], Ellipsis] = (
     (1.0, "explosion_zone_0_20"),  # IEC 62305-2:2024 Table B.6, row 1
-    (1e-1, "fire_high"),           # IEC 62305-2:2024 Table B.6, row 4
-    (1e-2, "fire_ordinary"),       # IEC 62305-2:2024 Table B.6, row 5
-    (1e-3, "fire_low"),            # IEC 62305-2:2024 Table B.6, row 6
-    (0.0, "none"),                 # IEC 62305-2:2024 Table B.6, row 7
+    (1e-1, "fire_high"),  # IEC 62305-2:2024 Table B.6, row 4
+    (1e-2, "fire_ordinary"),  # IEC 62305-2:2024 Table B.6, row 5
+    (1e-3, "fire_low"),  # IEC 62305-2:2024 Table B.6, row 6
+    (0.0, "none"),  # IEC 62305-2:2024 Table B.6, row 7
 )
 
 # IEC 62305-2:2024 Table B.7 (p. 60) — Typical values of P_SPD (LV system)
-# S1 covers both S1a (inductive, 8/20 µs) and S1b (resistive, 10/350 µs) per Clause B.5 NOTE 2.
+# Keep the source categories exactly as Table B.7 presents them (S1–S4); no separate
+# S1a/S1b behavioural distinction is inferred here beyond the table's own headers.
 _VALID_SPD_SOURCES = ("S1", "S2", "S3", "S4")
-_TABLE_B7_NO_SPD: float = 1.0  # IEC 62305-2:2024 Table B.7, row 1: No SPDs (all sources S1, S2, S3, S4)
+_TABLE_B7_NO_SPD: float = (
+    1.0  # IEC 62305-2:2024 Table B.7, row 1: No SPDs (all sources S1, S2, S3, S4)
+)
 _TABLE_B7_BY_SOURCE_AND_LPL: dict[str, dict[str, float]] = {
     "S1": {
-        "IV": 0.05,   # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S1a (5 kA 8/20 µs) & S1b (12.5 kA 10/350 µs)
-        "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S1a (5 kA 8/20 µs) & S1b (12.5 kA 10/350 µs)
-        "II": 0.02,   # IEC 62305-2:2024 Table B.7, row 3: LPL II, S1a (7.5 kA 8/20 µs) & S1b (18.75 kA 10/350 µs)
-        "I": 0.01,    # IEC 62305-2:2024 Table B.7, row 4: LPL I, S1a (10 kA 8/20 µs) & S1b (25 kA 10/350 µs)
+        "IV": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV
+        "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV
+        "II": 0.02,  # IEC 62305-2:2024 Table B.7, row 3: LPL II
+        "I": 0.01,  # IEC 62305-2:2024 Table B.7, row 4: LPL I
     },
     "S2": {
-        "IV": 0.05,   # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S2 (0.1 kA 8/20 µs)
+        "IV": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S2 (0.1 kA 8/20 µs)
         "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S2 (0.1 kA 8/20 µs)
-        "II": 0.02,   # IEC 62305-2:2024 Table B.7, row 3: LPL II, S2 (0.15 kA 8/20 µs)
-        "I": 0.01,    # IEC 62305-2:2024 Table B.7, row 4: LPL I, S2 (0.2 kA 8/20 µs)
+        "II": 0.02,  # IEC 62305-2:2024 Table B.7, row 3: LPL II, S2 (0.15 kA 8/20 µs)
+        "I": 0.01,  # IEC 62305-2:2024 Table B.7, row 4: LPL I, S2 (0.2 kA 8/20 µs)
     },
     "S3": {
-        "IV": 0.05,   # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S3 (5 kA 10/350 µs)
+        "IV": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S3 (5 kA 10/350 µs)
         "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S3 (5 kA 10/350 µs)
-        "II": 0.02,   # IEC 62305-2:2024 Table B.7, row 3: LPL II, S3 (7.5 kA 10/350 µs)
-        "I": 0.01,    # IEC 62305-2:2024 Table B.7, row 4: LPL I, S3 (10 kA 10/350 µs)
+        "II": 0.02,  # IEC 62305-2:2024 Table B.7, row 3: LPL II, S3 (7.5 kA 10/350 µs)
+        "I": 0.01,  # IEC 62305-2:2024 Table B.7, row 4: LPL I, S3 (10 kA 10/350 µs)
     },
     "S4": {
-        "IV": 0.05,   # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S4 (0.3 kA 8/20 µs)
+        "IV": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S4 (0.3 kA 8/20 µs)
         "III": 0.05,  # IEC 62305-2:2024 Table B.7, row 2: LPL III–IV, S4 (0.3 kA 8/20 µs)
-        "II": 0.02,   # IEC 62305-2:2024 Table B.7, row 3: LPL II, S4 (0.45 kA 8/20 µs)
-        "I": 0.01,    # IEC 62305-2:2024 Table B.7, row 4: LPL I, S4 (0.6 kA 8/20 µs)
+        "II": 0.02,  # IEC 62305-2:2024 Table B.7, row 3: LPL II, S4 (0.45 kA 8/20 µs)
+        "I": 0.01,  # IEC 62305-2:2024 Table B.7, row 4: LPL I, S4 (0.6 kA 8/20 µs)
     },
 }
 _TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], Ellipsis] = (
-    (2.5, 1e-4),    # IEC 62305-2:2024 Table B.7, row 5: Better than LPL I, 2.5 kA 8/20 µs (S4, S2 only)
-    (3.75, 5e-5),   # IEC 62305-2:2024 Table B.7, row 6: Better than LPL I, 3.75 kA 8/20 µs (S4, S2 only)
-    (5.0, 1e-5),    # IEC 62305-2:2024 Table B.7, row 7: Better than LPL I, 5 kA 8/20 µs (S4, S2 only)
+    (
+        2.5,
+        1e-4,
+    ),  # IEC 62305-2:2024 Table B.7, row 5: Better than LPL I, 2.5 kA 8/20 µs (S4, S2 only)
+    (
+        3.75,
+        5e-5,
+    ),  # IEC 62305-2:2024 Table B.7, row 6: Better than LPL I, 3.75 kA 8/20 µs (S4, S2 only)
+    (
+        5.0,
+        1e-5,
+    ),  # IEC 62305-2:2024 Table B.7, row 7: Better than LPL I, 5 kA 8/20 µs (S4, S2 only)
 )
 
 # IEC 62305-2:2024 Table C.2 (p. 73) — Typical mean loss values (upper bound of each range per Clause C.2)
 _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     # IEC 62305-2:2024 Table C.2, row 1 (footnote a): Very high loss or highly critical structures/risk zones
     "very_high": LossValues(
-        l_t=1e-2,   # Table C.2 row 1, col L_T: 10^-2
-        l_d=1e-1,   # Table C.2 row 1, col L_D: upper bound of 10^-2 – 10^-1
+        l_t=1e-2,  # Table C.2 row 1, col L_T: 10^-2
+        l_d=1e-1,  # Table C.2 row 1, col L_D: upper bound of 10^-2 – 10^-1
         l_f1=2e-1,  # Table C.2 row 1, col L_F1: upper bound of 10^-2 – 2×10^-1
         l_f2=2e-1,  # Table C.2 row 1, col L_F2: upper bound of 10^-2 – 2×10^-1
         l_o1=1e-2,  # Table C.2 row 1, col L_O1: upper bound of 10^-3 – 10^-2
@@ -166,8 +195,8 @@ _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     ),
     # IEC 62305-2:2024 Table C.2, row 2 (footnote b): High loss or critical structures/risk zones
     "high": LossValues(
-        l_t=1e-2,   # Table C.2 row 2, col L_T: 10^-2
-        l_d=1e-1,   # Table C.2 row 2, col L_D: upper bound of 10^-2 – 10^-1
+        l_t=1e-2,  # Table C.2 row 2, col L_T: 10^-2
+        l_d=1e-1,  # Table C.2 row 2, col L_D: upper bound of 10^-2 – 10^-1
         l_f1=1e-1,  # Table C.2 row 2, col L_F1: upper bound of 10^-2 – 10^-1
         l_f2=1e-1,  # Table C.2 row 2, col L_F2: upper bound of 10^-2 – 10^-1
         l_o1=1e-3,  # Table C.2 row 2, col L_O1: upper bound of 10^-4 – 10^-3
@@ -175,8 +204,8 @@ _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     ),
     # IEC 62305-2:2024 Table C.2, row 3 (footnote c): Normal loss structures/risk zones
     "normal": LossValues(
-        l_t=1e-2,   # Table C.2 row 3, col L_T: 10^-2
-        l_d=1e-1,   # Table C.2 row 3, col L_D: upper bound of 10^-2 – 10^-1
+        l_t=1e-2,  # Table C.2 row 3, col L_T: 10^-2
+        l_d=1e-1,  # Table C.2 row 3, col L_D: upper bound of 10^-2 – 10^-1
         l_f1=5e-2,  # Table C.2 row 3, col L_F1: upper bound of 5×10^-3 – 5×10^-2
         l_f2=5e-2,  # Table C.2 row 3, col L_F2: upper bound of 5×10^-3 – 5×10^-2
         l_o1=5e-4,  # Table C.2 row 3, col L_O1: upper bound of 10^-5 – 5×10^-4 (footnote e)
@@ -184,8 +213,8 @@ _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     ),
     # IEC 62305-2:2024 Table C.2, row 4 (footnote d): Low-loss structures/risk zones
     "low": LossValues(
-        l_t=1e-2,   # Table C.2 row 4, col L_T: 10^-2
-        l_d=1e-1,   # Table C.2 row 4, col L_D: upper bound of 10^-2 – 10^-1
+        l_t=1e-2,  # Table C.2 row 4, col L_T: 10^-2
+        l_d=1e-1,  # Table C.2 row 4, col L_D: upper bound of 10^-2 – 10^-1
         l_f1=2e-2,  # Table C.2 row 4, col L_F1: upper bound of 2×10^-3 – 2×10^-2
         l_f2=2e-2,  # Table C.2 row 4, col L_F2: upper bound of 2×10^-3 – 2×10^-2
         l_o1=1e-4,  # Table C.2 row 4, col L_O1: upper bound of 10^-5 – 10^-4 (footnote e)
@@ -209,7 +238,10 @@ def _validate_lps_class(lps_class: str | None) -> str | None:
 
 def p_lps(lps_class: str | None, protection_variant: str = "standard") -> float:
     """Return probability ``P_LPS`` per IEC 62305-2:2024 Table B.3 (p. 56)."""
-    if not isinstance(protection_variant, str) or protection_variant not in _VALID_PROTECTION_VARIANTS:
+    if (
+        not isinstance(protection_variant, str)
+        or protection_variant not in _VALID_PROTECTION_VARIANTS
+    ):
         raise ValueError(
             f"Unknown protection_variant {protection_variant!r}; expected one of {_VALID_PROTECTION_VARIANTS}."
         )
@@ -225,6 +257,145 @@ def p_lps(lps_class: str | None, protection_variant: str = "standard") -> float:
     if cls is None or cls in _UNPROTECTED_CLASSES:
         return 1.0  # IEC 62305-2:2024 Table B.3, row 1: Structure or exposed areas not protected
     return _TABLE_B3_STANDARD_P_LPS[cls]
+
+
+def p_at_touch_step(
+    *,
+    lps_class: str | None,
+    protection_variant: str = "standard",
+    protection_measures: list[str] | None = None,
+    surface_type: str = "agricultural_concrete",
+    has_tws: bool = False,
+    tws_failure_to_warn_ratio: float | None = None,
+    tws_probability_of_detection: float | None = None,
+    tws_pod_lead_time_min: float | None = None,
+) -> float:
+    """Return P_AT per IEC 62305-2:2024 Annex B Eq. (B.2).
+
+    P_AT = P_LPS * P_am * r_t * P_TWS. TWS data are the manufacturer's
+    FTWR and POD at the declared lead time; without complete applicable TWS
+    data, Annex B Notes 1–2 require P_TWS = 1.
+    """
+    measures = [] if protection_measures is None else protection_measures
+    if not isinstance(measures, list) or any(
+        not isinstance(item, str) for item in measures
+    ):
+        raise ValueError("protection_measures must be a list of Table B.1 identifiers.")
+    if len(measures) != len(set(measures)):
+        raise ValueError("protection_measures must not contain duplicate identifiers.")
+    unknown_measures = sorted(set(measures) - set(_TABLE_B1_P_AM))
+    if unknown_measures:
+        raise ValueError(
+            f"Unknown Table B.1 touch/step protection measure(s): {unknown_measures}; "
+            f"expected identifiers from {tuple(_TABLE_B1_P_AM)}."
+        )
+    if not isinstance(surface_type, str) or surface_type not in _TABLE_B2_R_T:
+        raise ValueError(
+            f"Unknown Table B.2 surface_type {surface_type!r}; "
+            f"expected one of {tuple(_TABLE_B2_R_T)}."
+        )
+    if not isinstance(has_tws, bool):
+        raise ValueError("has_tws must be a boolean.")
+
+    tws_inputs = (
+        tws_failure_to_warn_ratio,
+        tws_probability_of_detection,
+        tws_pod_lead_time_min,
+    )
+    if any(value is not None for value in tws_inputs) and not all(
+        value is not None for value in tws_inputs
+    ):
+        raise ValueError(
+            "TWS FTWR, POD, and POD lead time must be provided together; otherwise P_TWS=1."
+        )
+    if all(value is not None for value in tws_inputs) and not has_tws:
+        raise ValueError(
+            "TWS performance data cannot be supplied when has_tws is false."
+        )
+
+    p_lps_value = p_lps(lps_class, protection_variant)
+    protection_is_effective = (
+        lps_class not in _UNPROTECTED_CLASSES or "natural_lps" in measures
+    )
+    if protection_is_effective:
+        p_am_value = math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
+        r_t_value = _TABLE_B2_R_T[surface_type]
+    else:
+        # IEC 62305-2:2024 Annex B.2 NOTE 2: the measures do not reduce P_AT
+        # unless an LPS or natural LPS framework is provided.
+        p_am_value = 1.0
+        r_t_value = 1.0
+
+    p_tws_value = 1.0
+    if has_tws and all(value is not None for value in tws_inputs):
+        ftwr = tws_failure_to_warn_ratio
+        pod = tws_probability_of_detection
+        lead_time = tws_pod_lead_time_min
+        if (
+            isinstance(ftwr, bool)
+            or not math.isfinite(ftwr)
+            or ftwr < 0.0
+            or ftwr > 1.0
+        ):
+            raise ValueError("tws_failure_to_warn_ratio must be finite and in [0, 1].")
+        if isinstance(pod, bool) or not math.isfinite(pod) or pod < 0.0 or pod > 1.0:
+            raise ValueError(
+                "tws_probability_of_detection must be finite and in [0, 1]."
+            )
+        if (
+            isinstance(lead_time, bool)
+            or not math.isfinite(lead_time)
+            or lead_time <= 0.0
+        ):
+            raise ValueError("tws_pod_lead_time_min must be finite and > 0.")
+        p_tws_value = max(ftwr, 1.0 - pod)
+
+    if not protection_is_effective:
+        p_tws_value = 1.0
+    return float(p_lps_value * p_am_value * r_t_value * p_tws_value)
+
+
+def p_at_touch_step_notes(
+    *,
+    lps_class: str | None,
+    protection_measures: list[str],
+    surface_type: str,
+    surface_type_was_provided: bool,
+    has_tws: bool,
+    tws_failure_to_warn_ratio: float | None,
+    tws_probability_of_detection: float | None,
+    tws_pod_lead_time_min: float | None,
+    tws_data_source: str | None,
+) -> list[str]:
+    """Build point-of-use disclosure notes for the P_AT inputs and defaults."""
+    notes: list[str] = []
+    if not protection_measures:
+        notes.append(
+            "P_am=1.0: no Table B.1 touch/step protection measures were attested."
+        )
+    if not surface_type_was_provided:
+        notes.append(
+            f"Table B.2 surface_type omitted; assumed {surface_type!r} "
+            f"(r_t={_TABLE_B2_R_T[surface_type]:g})."
+        )
+    if lps_class in _UNPROTECTED_CLASSES and "natural_lps" not in protection_measures:
+        notes.append(
+            "Annex B.2 NOTE 2: touch/step protection-measure credit is not applied "
+            "without an LPS or natural LPS framework."
+        )
+    if not has_tws or tws_failure_to_warn_ratio is None:
+        notes.append(
+            "P_TWS=1.0: no applicable TWS performance data were supplied; this follows "
+            "Annex B.1 Notes 1–2 and takes no TWS risk-reduction credit."
+        )
+    else:
+        notes.append(
+            "P_TWS=max(FTWR, 1-POD) at "
+            f"{tws_pod_lead_time_min:g} min = "
+            f"{max(tws_failure_to_warn_ratio, 1.0 - tws_probability_of_detection):g}; "
+            f"source: {tws_data_source}. TWS performance is user-supplied, not independently verified."
+        )
+    return notes
 
 
 def p_s(structure_type: str = "wood_masonry") -> float:
@@ -251,7 +422,9 @@ def map_fire_risk_rf(fire_risk_rf: int | float) -> str:
         raise ValueError(f"fire_risk_rf must be a real number, got {fire_risk_rf!r}.")
     val = float(fire_risk_rf)
     if not math.isfinite(val) or val < 0.0:
-        raise ValueError(f"fire_risk_rf must be finite and non-negative, got {fire_risk_rf!r}.")
+        raise ValueError(
+            f"fire_risk_rf must be finite and non-negative, got {fire_risk_rf!r}."
+        )
     for ref_val, level in _FIRE_RISK_FLOAT_MAP:
         if val == ref_val:
             return level
@@ -297,13 +470,14 @@ def p_spd(
 ) -> float:
     """Return internal-system failure probability ``P_SPD`` per IEC 62305-2:2024 Table B.7 (p. 60).
 
-    ``source`` must be one of ``{"S1", "S2", "S3", "S4"}``; ``"S1"`` covers both
-    inductive (``S1a``) and resistive (``S1b``) coupling per Clause B.5 NOTE 2.
+    ``source`` must be one of ``{"S1", "S2", "S3", "S4"}``, matching the source
+    categories used by Table B.7. This function does not infer a separate S1a/S1b
+    behaviour beyond the table's own column labels.
     """
     if not isinstance(source, str) or source not in _VALID_SPD_SOURCES:
         raise ValueError(
             f"Unknown SPD source {source!r}; expected one of {_VALID_SPD_SOURCES} "
-            "(S1 covers both S1a and S1b per Clause B.5 NOTE 2)."
+            "(Table B.7 source categories are S1, S2, S3, and S4)."
         )
     if not isinstance(spd_present, bool) or not isinstance(spd_coordinated, bool):
         raise ValueError("spd_present and spd_coordinated must be booleans.")
@@ -313,13 +487,21 @@ def p_spd(
     cls = _validate_lps_class(lps_class)
 
     if enhanced_spd_current_ka is not None:
-        if isinstance(enhanced_spd_current_ka, bool) or not isinstance(enhanced_spd_current_ka, (int, float)):
-            raise ValueError(f"enhanced_spd_current_ka must be numeric, got {enhanced_spd_current_ka!r}.")
+        if isinstance(enhanced_spd_current_ka, bool) or not isinstance(
+            enhanced_spd_current_ka, (int, float)
+        ):
+            raise ValueError(
+                f"enhanced_spd_current_ka must be numeric, got {enhanced_spd_current_ka!r}."
+            )
         ka_val = float(enhanced_spd_current_ka)
         if not math.isfinite(ka_val) or ka_val <= 0.0:
-            raise ValueError(f"enhanced_spd_current_ka must be finite and positive, got {enhanced_spd_current_ka!r}.")
+            raise ValueError(
+                f"enhanced_spd_current_ka must be finite and positive, got {enhanced_spd_current_ka!r}."
+            )
         if not (spd_present and spd_coordinated) or cls != "I":
-            raise ValueError("Better-than-LPL-I SPD ratings require lps_class='I' with coordinated SPDs.")
+            raise ValueError(
+                "Better-than-LPL-I SPD ratings require lps_class='I' with coordinated SPDs."
+            )
         if source not in ("S2", "S4"):
             raise ValueError(
                 f"Better-than-LPL-I Table B.7 rows are defined only for sources 'S2' and 'S4', got {source!r}."

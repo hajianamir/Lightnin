@@ -29,11 +29,17 @@ IEEE_142_TABLE_4_6 = {
 
 def test_r_m_reference_values():
     """
-    Reference check at rho=100, L=10, a=0.01 (secondary reference: erdep thread):
+    Reference check at rho=100, L=10, a=0.01 against the independent erdep
+    closed-form pair coefficient (quoted in the original test notes):
       R1      = 11.608841 (erdep: 11.573)
-      R_m(10) = 1.487017  (erdep: 1.3027, accepted +14.1% uniform-leakage model error at s=L)
-      R_m(100)= 0.159023  (erdep: 0.1586)
-      R_2(10) = 6.547929  (erdep: 6.4378, accepted +1.71% error at s=L)
+      R_m(10) = 1.313986  (erdep: 1.3027)  -> +0.87 %  (was 1.487017, +14.1 %)
+      R_m(100)= 0.158631  (erdep: 0.1586)  -> -0.02 %  (was 0.159023, +0.26 %)
+      R_2(10) = 6.461413  (erdep: 6.4378)  -> +0.37 %  (was 6.547929, +1.71 %)
+
+    The image-corrected mutual term (ground-plane image included) brings the
+    uniform-leakage model within 1 % of the independent reference at s = L, where
+    the previous image-free form was 14 % high. R_m(100) is unchanged to four
+    decimals because the image term vanishes as s >> L.
     """
     rho, L, a = 100.0, 10.0, 0.01
     r1 = single_vertical_rod_resistance(rho, L, a)
@@ -42,9 +48,13 @@ def test_r_m_reference_values():
     r2_10 = array_resistance_identical_rods(rho, L, a, 2, 10.0)
 
     assert abs(r1 - 11.608841) <= 1e-4
-    assert abs(rm_10 - 1.487017) <= 1e-4
-    assert abs(rm_100 - 0.159023) <= 1e-4
-    assert abs(r2_10 - 6.547929) <= 1e-4
+    assert abs(rm_10 - 1.313986) <= 1e-5
+    assert abs(rm_100 - 0.158631) <= 1e-5
+    assert abs(r2_10 - 6.461413) <= 1e-5
+    # Against the independent reference, the image-corrected form must be closer
+    # than the image-free value it replaces at every spacing where they differ.
+    assert abs(rm_10 - 1.3027) / 1.3027 < 0.01
+    assert abs(r2_10 - 6.4378) / 6.4378 < 0.005
 
 
 def test_r_m_far_field_asymptote():
@@ -149,7 +159,7 @@ def test_earthing_engine_vertical_multi_rod_uses_pairwise_mutual():
             peak_impulse_current_ka=100.0,
         )
     )
-    assert abs(res.stationary_resistance_r_ohm - 10.68) < 0.01
+    assert abs(res.stationary_resistance_r_ohm - 10.60) < 0.01  # s=5 m, >> a
     assert MULTI_ROD_METHOD_LABEL in res.method_details
 
 
@@ -168,7 +178,7 @@ def test_earth_rod_sizing_engine_uses_pairwise_mutual():
         )
     )
     assert res.required_number_of_rods == 5
-    assert abs(res.total_array_resistance_ohm - 9.65) < 0.01
+    assert abs(res.total_array_resistance_ohm - 9.60) < 0.01
     assert len(res.recommended_rod_coordinates) == 5
 
 
@@ -189,3 +199,202 @@ def test_earth_rod_sizing_engine_uses_pairwise_mutual():
 def test_validation_raises_on_invalid_inputs(rho, L, a, n, s):
     with pytest.raises(ValueError):
         array_resistance_identical_rods(rho, L, a, n, s)
+
+
+def test_array_resistance_never_exceeds_single_rod_and_never_rises_with_n():
+    """Audit D4 oracle: adding identical parallel rods can never increase R.
+
+    Parallel-combination monotonicity (passive network theorem): R_n must be
+    non-increasing in n and bounded above by R_1 for every spacing, including
+    spacings far below the rod radius where the uncapped line-source mutual
+    resistance diverges. Sweep n=1..20 over spacings 0.001..20 m (L=3 m,
+    rho=100 ohm.m, a=0.008 m, R_1=33.49 ohm).
+    """
+    rho, L, a = 100.0, 3.0, 0.008
+    r1 = single_vertical_rod_resistance(rho, L, a)
+    assert r1 == pytest.approx(33.49, abs=0.01)
+    for s in (0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 3.0, 6.0, 20.0):
+        prev = math.inf
+        for n in range(1, 21):
+            r_n = array_resistance_identical_rods(rho, L, a, n, s)
+            assert r_n <= r1 + 1e-9
+            assert r_n <= prev + 1e-9
+            prev = r_n
+
+
+def test_array_small_spacing_saturates_at_single_rod_not_above():
+    """Audit D4 reference values (L=3 m, rho=100, a=0.008): pre-fix the array
+    returned 31.73/47.74/64.00 ohm at s=0.1/0.01/0.001 m for n=3 (above the
+    2-rod 17.99 ohm baseline at 6 m; image-corrected). Post-fix the coincident-rod limit
+    R_n -> R_1 = 33.49 ohm applies; normal-spacing values are unchanged."""
+    rho, L, a = 100.0, 3.0, 0.008
+    assert array_resistance_identical_rods(rho, L, a, 2, 6.0) == pytest.approx(17.99, abs=0.01)
+    assert array_resistance_identical_rods(rho, L, a, 3, 6.0) == pytest.approx(12.55, abs=0.01)
+    assert array_resistance_identical_rods(rho, L, a, 3, 1.0) == pytest.approx(16.34, abs=0.01)
+    # The cap binds only when the rods effectively touch, s <~ 1 rod radius:
+    assert array_resistance_identical_rods(rho, L, a, 3, 0.004) == pytest.approx(33.49, abs=0.01)
+    assert array_resistance_identical_rods(rho, L, a, 3, 0.001) == pytest.approx(33.49, abs=0.01)
+    # At s = 0.01 m (1.25 radii) the image-corrected mutual term no longer exceeds
+    # R1, so the cap is inactive and the array sits just below R1 (31.89 ohm).
+    assert array_resistance_identical_rods(rho, L, a, 3, 0.01) == pytest.approx(31.89, abs=0.01)
+    # The uncapped pairwise helper still exposes the raw line-source divergence
+    # (documented s >> a domain); the cap lives in the array combination.
+    assert mutual_resistance_rods(rho, L, 0.001) > single_vertical_rod_resistance(rho, L, a)
+    # Crossover: the uncapped mutual term exceeds R1 only below s ~ 1 rod radius.
+    assert mutual_resistance_rods(rho, L, 0.004) > single_vertical_rod_resistance(rho, L, a)
+    assert mutual_resistance_rods(rho, L, 0.02) < single_vertical_rod_resistance(rho, L, a)
+
+
+def test_engine_warns_when_mutual_cap_active_at_close_spacing():
+    """EarthingEngine must disclose the R_m <= R_1 cap when it is active."""
+    eng = EarthingEngine()
+    close = eng.evaluate_earthing_system(
+        EarthingAssessmentInput(
+            lps_class="III",
+            soil=SoilLayerModel(rho_upper_ohm_m=100.0),
+            electrode_type="type_a_vertical",
+            conductor_diameter_m=0.016,
+            vertical_rod_length_m=3.0,
+            vertical_rod_count=3,
+            vertical_rod_spacing_m=0.004,  # half a rod radius: cap binds
+        )
+    )
+    assert any("mutual resistance is capped" in w for w in close.warnings)
+    assert close.stationary_resistance_r_ohm <= 33.49 + 1e-9
+
+    normal = eng.evaluate_earthing_system(
+        EarthingAssessmentInput(
+            lps_class="III",
+            soil=SoilLayerModel(rho_upper_ohm_m=100.0),
+            electrode_type="type_a_vertical",
+            conductor_diameter_m=0.016,
+            vertical_rod_length_m=3.0,
+            vertical_rod_count=3,
+            vertical_rod_spacing_m=6.0,
+        )
+    )
+    assert not any("mutual resistance is capped" in w for w in normal.warnings)
+    assert normal.stationary_resistance_r_ohm == pytest.approx(12.55, abs=0.01)
+
+
+def test_image_term_is_numerically_stable_across_all_spacings():
+    """The image term must not lose precision (or go negative) at large spacing.
+
+    I_img = 2L[asinh(2L/s) - asinh(L/s)] - (sqrt(s^2+4L^2) - 2 sqrt(s^2+L^2) + s).
+    The radical group is O(L^2/s) for s >> L, so a naive difference of three O(s)
+    terms cancels catastrophically (it gave -1e-7 relative errors near s = 1e6 and
+    could cross zero). The implementation groups the radicals as
+    (sqrt(s^2+4L^2)-s) - 2(sqrt(s^2+L^2)-s) with the stable identity
+    sqrt(x^2+k)-x = k/(sqrt(x^2+k)+x).
+
+    Oracle: independent adaptive quadrature of the inner integral.
+    """
+    from scipy import integrate
+
+    L, rho = 3.0, 100.0
+    for s in (0.5, 3.0, 30.0, 300.0, 3e3, 3e4, 1e5, 1e6, 1e7):
+        # Stable closed form for I_dir as well (the naive difference of O(s) terms
+        # loses digits for s >> L; sqrt(s^2+L^2)-s = L^2/(sqrt(s^2+L^2)+s)):
+        i_dir = 2.0 * (
+            L * math.asinh(L / s) - (L * L) / (math.sqrt(s * s + L * L) + s)
+        )
+        i_img_quad = integrate.quad(
+            lambda z1: math.asinh((z1 + L) / s) - math.asinh(z1 / s), 0.0, L, limit=400
+        )[0]
+        i_img_impl = mutual_resistance_rods(rho, L, s) * 4.0 * math.pi * L * L / rho - i_dir
+        assert i_img_impl > 0.0, f"image term went negative at s={s}"
+        assert i_img_impl == pytest.approx(i_img_quad, rel=1e-9), f"s={s}"
+        # The image term is always of the same order as the direct term (both tend
+        # to L^2/s as s -> inf, so they approach 1:1; each is <= the other within
+        # quadrature error). What must NEVER happen is I_img >> I_dir or I_img < 0.
+        assert 0.0 < i_img_impl <= i_dir * (1.0 + 1e-3)
+
+    # Far-field: R_m -> rho/(2 pi s) (mutual of two distant electrodes). The
+    # approach is O((L/s)^2) - e.g. 3e-8 low at s/L = 3.3e3, 3e-10 at 3.3e4 -
+    # so the tolerance must scale with (L/s)^2, not be fixed.
+    for s in (1e4, 1e5, 1e6, 1e7):
+        assert mutual_resistance_rods(rho, L, s) == pytest.approx(
+            rho / (2.0 * math.pi * s), rel=max(1e-12, 10.0 * (L / s) ** 2)
+        )
+
+# ---------------------------------------------------------------------------
+# Asymptotic shares quoted in the mutual_resistance_rods docstring.
+# These pin the DOCUMENTED numbers to the function itself so the prose cannot
+# drift from the code again (it previously had the s-direction inverted).
+# ---------------------------------------------------------------------------
+def _share_of_total(s: float, L: float = 10.0) -> float:
+    """I_img / (I_dir + I_img) for the closed forms used by the implementation."""
+    i_dir = 2.0 * (L * math.asinh(L / s) - L * L / (math.sqrt(s * s + L * L) + s))
+    i_img = 2.0 * L * (math.asinh(2.0 * L / s) - math.asinh(L / s)) - (
+        4.0 * L * L / (math.sqrt(s * s + 4.0 * L * L) + s)
+        - 2.0 * L * L / (math.sqrt(s * s + L * L) + s)
+    )
+    return i_img / (i_dir + i_img)
+
+
+def test_docstring_share_at_0_01L_is_14_percent():
+    assert _share_of_total(0.01 * 10.0) == pytest.approx(0.1377, abs=5e-4)
+
+
+def test_docstring_share_at_0_05L_is_20_percent():
+    assert _share_of_total(0.05 * 10.0) == pytest.approx(0.1963, abs=5e-4)
+
+
+def test_docstring_share_at_0_1L_is_24_percent():
+    assert _share_of_total(0.1 * 10.0) == pytest.approx(0.2356, abs=5e-4)
+
+
+def test_docstring_share_at_L_is_43_percent():
+    assert _share_of_total(10.0) == pytest.approx(0.4342, abs=5e-4)
+
+
+def test_docstring_share_tends_to_one_half_in_far_field():
+    # Docstring: "exactly 50 % as s -> inf". Verify the trend, not just one point.
+    shares = [_share_of_total(10.0 * 10.0**k) for k in range(0, 5)]
+    assert all(b > a for a, b in zip(shares, shares[1:])), "share must rise with s"
+    assert shares[-1] == pytest.approx(0.5, abs=1e-3)
+
+
+def test_docstring_share_is_monotone_increasing_with_s():
+    # The documented direction: 14 % -> 20 % -> 24 % -> 43 % -> 50 %. The
+    # previous docstring had this backwards (it claimed the share rose as s -> 0).
+    assert (
+        _share_of_total(0.1)
+        < _share_of_total(0.5)
+        < _share_of_total(1.0)
+        < _share_of_total(10.0)
+        < _share_of_total(1e4)
+    )
+
+
+def test_docstring_image_free_overshoot_figures():
+    """Docstring: the old shipped form was +14.15 % on R_m and +1.34 % on R_2 at s = L.
+
+    The old shipped expression was ``rho/(2 pi L^2) * I_dir`` — equivalent to
+    ``I_img := I_dir`` in the ``rho/(4 pi L^2)`` prefactor. Reproducing it exactly
+    (rather than assuming a rho/(pi L^2) prefactor) is what makes this a
+    regression test for the DOCUMENTED figures.
+    """
+    from aegislps_engine.earthing import (
+        array_resistance_identical_rods,
+        mutual_resistance_rods,
+        single_vertical_rod_resistance,
+    )
+
+    rho, L, a = 100.0, 10.0, 0.01
+    i_dir = 2.0 * (L * math.asinh(1.0) - L * L / (math.sqrt(2.0) * L + L))
+    rm_old = rho / (2.0 * math.pi * L * L) * i_dir
+    rm = mutual_resistance_rods(rho, L, L)
+    assert rm_old == pytest.approx(1.487017, abs=1e-6)
+    assert rm_old / 1.3027 - 1.0 == pytest.approx(0.1415, abs=5e-4)   # vs erdep reference
+    assert rm_old / rm - 1.0 == pytest.approx(0.1317, abs=5e-4)       # vs corrected value
+
+    r1 = single_vertical_rod_resistance(rho, L, a)
+    r2_old = 0.25 * (2.0 * r1 + 2.0 * rm_old)
+    r2 = array_resistance_identical_rods(rho, L, a, 2, L)
+    assert r2_old == pytest.approx(6.547929, abs=1e-6)
+    assert r2_old / 6.4378 - 1.0 == pytest.approx(0.0171, abs=5e-4)   # vs erdep reference
+    assert r2_old / r2 - 1.0 == pytest.approx(0.0134, abs=5e-4)       # vs corrected value
+
+    # And the pair coefficient the docstring quotes for the old form.
+    assert 1.0 + rm_old / r1 == pytest.approx(1.1281, abs=5e-4)

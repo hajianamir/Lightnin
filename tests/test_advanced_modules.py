@@ -1,20 +1,33 @@
 import pytest
-from aegislps_engine.nodal import NodalCurrentSolver
-from aegislps_geometry.rolling_sphere import RollingSphereEngine
-from aegislps_engine.risk import RiskManagementEngine, RiskAssessmentInput
 from aegislps_engine.dxf_exporter import DXFExporter
 from aegislps_engine.ifc_importer import IFCImporter
+from aegislps_engine.nodal import NodalCurrentSolver
+from aegislps_engine.risk import RiskAssessmentInput, RiskManagementEngine
+from aegislps_geometry.rolling_sphere import RollingSphereEngine
+
 
 def test_nodal_solver_current_sharing():
     solver = NodalCurrentSolver()
     nodes = [
         {"id": "n1", "x": 0, "y": 0, "z": 15, "node_type": "conductor"},
         {"id": "n2", "x": 10, "y": 0, "z": 0, "node_type": "conductor"},
-        {"id": "n3", "x": -10, "y": 0, "z": 0, "node_type": "conductor"}
+        {"id": "n3", "x": -10, "y": 0, "z": 0, "node_type": "conductor"},
     ]
     segments = [
-        {"id": "s1", "start_node_id": "n1", "end_node_id": "n2", "cross_section_mm2": 50, "resistivity_ohm_m": 1.72e-8},
-        {"id": "s2", "start_node_id": "n1", "end_node_id": "n3", "cross_section_mm2": 50, "resistivity_ohm_m": 1.72e-8}
+        {
+            "id": "s1",
+            "start_node_id": "n1",
+            "end_node_id": "n2",
+            "cross_section_mm2": 50,
+            "resistivity_ohm_m": 1.72e-8,
+        },
+        {
+            "id": "s2",
+            "start_node_id": "n1",
+            "end_node_id": "n3",
+            "cross_section_mm2": 50,
+            "resistivity_ohm_m": 1.72e-8,
+        },
     ]
     solver.build_network(nodes, segments)
     res = solver.calculate_current_sharing(
@@ -29,25 +42,24 @@ def test_nodal_solver_current_sharing():
     assert pytest.approx(kc_factors["s1"], 0.05) == 0.5
     assert pytest.approx(kc_factors["s2"], 0.05) == 0.5
 
+
 def test_rolling_sphere_protection():
-    rs_engine = RollingSphereEngine(sphere_radius_m=20.0) # Class I
+    rs_engine = RollingSphereEngine(sphere_radius_m=20.0)  # Class I
     res_protected = rs_engine.check_surface_exposure(
-        point_x=1.0, point_y=0.0, point_z=10.0,
-        rod_x=0.0, rod_y=0.0, rod_height_m=15.0
+        point_x=1.0, point_y=0.0, point_z=10.0, rod_x=0.0, rod_y=0.0, rod_height_m=15.0
     )
     assert res_protected["protected"] is True
 
     res_near_tip_exposed = rs_engine.check_surface_exposure(
-        point_x=1.0, point_y=0.0, point_z=14.0,
-        rod_x=0.0, rod_y=0.0, rod_height_m=15.0
+        point_x=1.0, point_y=0.0, point_z=14.0, rod_x=0.0, rod_y=0.0, rod_height_m=15.0
     )
     assert res_near_tip_exposed["protected"] is False
 
     res_exposed = rs_engine.check_surface_exposure(
-        point_x=22.0, point_y=0.0, point_z=14.0,
-        rod_x=0.0, rod_y=0.0, rod_height_m=15.0
+        point_x=22.0, point_y=0.0, point_z=14.0, rod_x=0.0, rod_y=0.0, rod_height_m=15.0
     )
     assert res_exposed["protected"] is False
+
 
 def test_risk_management_engine():
     risk_eng = RiskManagementEngine()
@@ -74,12 +86,16 @@ def test_risk_management_engine():
     assert res.annual_strikes_nd == pytest.approx(0.028654312809, rel=1e-6)
     assert res.risk_rb_physical_damage == pytest.approx(7.1635782022e-8, rel=1e-6)
     assert res.risk_rc_internal_systems == pytest.approx(3.5817891011e-8, rel=1e-6)
-    assert res.risk_acceptable is True
+    assert res.risk_acceptable is None
+    assert res.risk_assessment_complete is False
+    assert res.status == "INDETERMINATE (partial R1 components only)"
+
 
 def test_dxf_exporter():
     dxf_bytes = DXFExporter.export_2d_plan(20.0, 10.0, [{"x": 0, "y": 0}])
     assert isinstance(dxf_bytes, bytes)
     assert len(dxf_bytes) > 100
+
 
 def test_ifc_importer_interface_stub():
     res = IFCImporter.parse_ifc_building_elements(

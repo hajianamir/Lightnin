@@ -1,9 +1,15 @@
 import io
-from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+
+from aegislps_domain.models import (
+    CalculationStatus,
+    Project,
+    SeparationCalculationResult,
+)
 from reportlab.lib import colors
-from aegislps_domain.models import Project, SeparationCalculationResult
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
 
 class ReportRenderer:
     @staticmethod
@@ -46,10 +52,20 @@ class ReportRenderer:
 
         table_data = [["Point ID", "Medium", "Req. Distance (s)", "Actual Dist.", "Margin", "Status"]]
         for r in results:
-            status_str = "PASS" if r.pass_compliance else "FAIL"
+            status_str = (
+                "WARNING"
+                if r.status == CalculationStatus.WARNING
+                else "PASS"
+                if r.pass_compliance
+                else "FAIL"
+            )
             table_data.append([
                 r.separation_point_id[:8],
-                f"Medium ({r.km_used})",
+                (
+                    f"Medium ({r.km_used})"
+                    if r.km_used is not None
+                    else "N/A (bonding-network exemption)"
+                ),
                 f"{r.required_distance_s_m:.3f} m",
                 f"{r.actual_distance_m:.3f} m",
                 f"{r.safety_margin_m:+.3f} m",

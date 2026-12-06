@@ -1,20 +1,22 @@
 import math
+
 import pytest
+from aegislps_engine.comprehensive_risk import (
+    ComprehensiveRisk2024Engine,
+    ComprehensiveRiskInput,
+    IncomingServiceLine,
+)
 from aegislps_engine.peec_thermal import (
-    PEECThermalEngine,
     ConductorThermalProperties,
-    SkewSegment3D
+    PEECThermalEngine,
+    SkewSegment3D,
 )
 from aegislps_geometry.mesh_rolling_sphere import (
     ArbitraryMeshRollingSphereEngine,
     MeshRollingSphereInput,
-    TriangleFace
+    TriangleFace,
 )
-from aegislps_engine.comprehensive_risk import (
-    ComprehensiveRisk2024Engine,
-    ComprehensiveRiskInput,
-    IncomingServiceLine
-)
+
 
 def test_neumann_mutual_inductance_parallel_segments():
     # Two parallel conductors of length L = 5 m spaced d = 0.5 m apart.
@@ -127,8 +129,11 @@ def test_neumann_collinear_1mm_gap_and_noncollinear_crossing_converge():
     m_vert = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_v1, seg_v2)
     assert m_vert == pytest.approx(1.098612288668e-08, rel=1e-6)
 
+
 def test_conductor_adiabatic_heating_and_lorentz_force():
-    props = ConductorThermalProperties(material="copper", cross_section_mm2=50.0, initial_temperature_c=20.0)
+    props = ConductorThermalProperties(
+        material="copper", cross_section_mm2=50.0, initial_temperature_c=20.0
+    )
     res = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
         props, lps_class="I", parallel_conductor_spacing_m=0.1
     )
@@ -139,21 +144,22 @@ def test_conductor_adiabatic_heating_and_lorentz_force():
     assert res.thermal_stress_safe is True
     assert res.peak_repulsive_force_n_per_m == pytest.approx(20000.0, rel=1e-6)
 
+
 def test_arbitrary_mesh_rolling_sphere_protection():
     engine = ArbitraryMeshRollingSphereEngine()
-    
+
     # 2 roof triangles, one protected under rod at (0, 0, 20), one far away
     triangles = [
         TriangleFace(id="tri-near", v0=(0, 0, 15), v1=(2, 0, 15), v2=(1, 2, 15)),
-        TriangleFace(id="tri-far", v0=(40, 40, 15), v1=(42, 40, 15), v2=(41, 42, 15))
+        TriangleFace(id="tri-far", v0=(40, 40, 15), v1=(42, 40, 15), v2=(41, 42, 15)),
     ]
-    tips = [(0.0, 0.0, 20.0)] # 5m rod above roof at z=15m
+    tips = [(0.0, 0.0, 20.0)]  # 5m rod above roof at z=15m
 
-    res = engine.evaluate_mesh_protection(MeshRollingSphereInput(
-        sphere_radius_m=20.0,
-        triangles=triangles,
-        air_termination_tips=tips
-    ))
+    res = engine.evaluate_mesh_protection(
+        MeshRollingSphereInput(
+            sphere_radius_m=20.0, triangles=triangles, air_termination_tips=tips
+        )
+    )
 
     assert res.evaluated_faces_count == 2
     assert res.unprotected_faces_count == 2
@@ -162,6 +168,7 @@ def test_arbitrary_mesh_rolling_sphere_protection():
     assert res.face_clearances[0].status == "PARTIALLY_EXPOSED"
     assert res.face_clearances[1].is_protected is False
     assert res.face_clearances[1].status == "EXPOSED"
+
 
 def test_comprehensive_risk_2024_8_components():
     engine = ComprehensiveRisk2024Engine()
@@ -176,10 +183,12 @@ def test_comprehensive_risk_2024_8_components():
         has_coordinated_spd=True,
         has_tws_early_warning=True,
         loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
-        incoming_lines=[IncomingServiceLine(service_type="aerial_power", line_length_m=500.0)]
+        incoming_lines=[
+            IncomingServiceLine(service_type="aerial_power", line_length_m=500.0)
+        ],
     )
     res = engine.evaluate_risk(inp)
-    
+
     comp = res.risk_components
     # IEC 62305-2:2024 Annex A & Tables B.3-B.7, C.2 (t_z/8760 = 1.0):
     # A_D = 40*25 + 6*15*65 + 9*pi*225 = 1000 + 5850 + 2025*pi = 13211.7251 m^2
@@ -189,16 +198,18 @@ def test_comprehensive_risk_2024_8_components():
     assert res.collection_area_ad_structure_m2 == pytest.approx(13211.7, abs=0.1)
     assert comp.r_b_physical_damage == pytest.approx(3.3029312809e-7, rel=1e-6)
     assert comp.r_c_internal_surges == pytest.approx(1.6514656404e-7, rel=1e-6)
-    # H3 now verified: each factor below is traceable to IEC 62305-2:2024.
-    # R_A = N_D * P_LPS(Class I = 0.02, Table B.3) * L_T, L_T = 1e-2 * C_TWS with
-    # has_tws_early_warning = True -> C_TWS = 0.2 (Clause B.11 / Table B.11 NOTE) so L_T = 2e-3.
+    # R_A = N_D * P_AT * L_T, not P_LPS with a standalone legacy C_TWS.
+    # Eq. (B.2): Class I P_LPS=0.02, concrete r_t=0.01, and no TWS product data
+    # means P_am=1 and P_TWS=1, hence P_AT=2e-4. L_T=1e-2.
     # N_D = 2.5 * 13211.7251 * 1e-6 = 0.033029312809 /yr.
-    assert comp.r_a_touch_step == pytest.approx(0.033029312809 * 0.02 * 2e-3, rel=1e-6)
-    # Service-line term R_U uses the equivalent collection area A_L = 40 * L (Eq A.10, aerial
-    # power) = 40 * 500 = 20000 m^2 for this single aerial 500 m line, so N_L = 2.5 * 20000 * 1e-6.
+    assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
+    assert comp.r_a_touch_step == pytest.approx(0.033029312809 * 2e-4 * 1e-2, rel=1e-6)
+    # Service-line term R_U uses A_L = 40 * L (Eq. A.10, aerial power) = 20000 m²;
+    # this legacy service-line multiplier remains separately disclosed as unresolved.
+    # No TWS performance values were supplied, so the old C_TWS=0.2 credit is not applied.
     assert res.collection_area_al_services_m2 == pytest.approx(20000.0, abs=0.1)
     assert comp.r_u_touch_voltage_service == pytest.approx(
-        2.5 * 20000.0 * 1e-6 * 0.02 * 2e-3 * 0.5, rel=1e-6
+        2.5 * 20000.0 * 1e-6 * 0.02 * 1e-2 * 0.5, rel=1e-6
     )
     # Total R1 is the sum of the eight Table 3 components (independently recomputed).
     _components_sum = (
@@ -212,5 +223,7 @@ def test_comprehensive_risk_2024_8_components():
         + comp.r_z_incoming_telecom
     )
     assert comp.total_risk_r1 == pytest.approx(_components_sum, rel=1e-12)
-    assert comp.is_r1_acceptable is (comp.total_risk_r1 <= 1e-5)
-    assert comp.is_r1_acceptable is True
+    assert comp.is_r1_acceptable is None
+    assert res.risk_assessment_complete is False
+    assert res.status == "INDETERMINATE (unverified Annex A/B factors)"
+    assert any("fixed multipliers" in note for note in res.calculation_notes)

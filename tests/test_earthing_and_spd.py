@@ -1,10 +1,20 @@
 import math
+
 import pytest
-from aegislps_engine.earthing import EarthingEngine, EarthingAssessmentInput, SoilLayerModel
-from aegislps_engine.touch_step import TouchStepEngine, TouchStepAssessmentInput
-from aegislps_engine.spd_coordination import SPDCoordinationEngine, SPDEntry, EquipmentWithstand
+from aegislps_engine.earthing import (
+    EarthingAssessmentInput,
+    EarthingEngine,
+    SoilLayerModel,
+)
+from aegislps_engine.risk import RiskAssessmentInput, RiskManagementEngine
+from aegislps_engine.spd_coordination import (
+    EquipmentWithstand,
+    SPDCoordinationEngine,
+    SPDEntry,
+)
+from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
 from aegislps_geometry.protective_angle import ProtectiveAngleEngine
-from aegislps_engine.risk import RiskManagementEngine, RiskAssessmentInput
+
 
 def test_earthing_type_b_ring_dwight():
     engine = EarthingEngine()
@@ -27,14 +37,16 @@ def test_earthing_type_b_ring_dwight():
     assert res.meets_iec_l1_requirement is True
     # The reported length is the conductor circumference 2*pi*15 = 94.2478 m, which is NOT the
     # quantity used for compliance (it is ~18.8x larger than r_e and would mask a failing ring).
-    assert res.actual_effective_length_m == pytest.approx(2.0 * math.pi * 15.0, rel=1e-2)
+    assert res.actual_effective_length_m == pytest.approx(
+        2.0 * math.pi * 15.0, rel=1e-2
+    )
 
     # Sunde equivalent-radius ring resistance, recomputed here independently from the closed form:
     #   R = rho/(pi^2 * D) * ln(4D / sqrt(2*a*h)),  D = 2*r_ring, a = conductor radius, h = burial depth
     _rho, _r_ring, _dia, _h = 100.0, 15.0, 0.01, 0.5
     _a = _dia / 2.0
     _D = 2.0 * _r_ring
-    _ring_oracle = (_rho / (math.pi ** 2 * _D)) * math.log(
+    _ring_oracle = (_rho / (math.pi**2 * _D)) * math.log(
         4.0 * _D / math.sqrt(2.0 * _a * _h)
     )
     assert res.stationary_resistance_r_ohm == pytest.approx(_ring_oracle, rel=1e-2)
@@ -43,6 +55,7 @@ def test_earthing_type_b_ring_dwight():
     # resistance (the impulse-efficiency factor is <= 1 by construction).
     assert res.impulse_impedance_z_ohm <= res.stationary_resistance_r_ohm
     assert res.status == "PASS"
+
 
 def test_earthing_type_a_vertical_dwight_mutual_coupling():
     engine = EarthingEngine()
@@ -81,9 +94,10 @@ def test_earthing_type_a_vertical_dwight_mutual_coupling():
     # Soil ionisation reduces the impulse impedance: efficiency factor in (0, 1].
     assert 0.0 < res.impulse_efficiency_factor <= 1.0
 
+
 def test_touch_and_step_hazard_control_dalziel():
     engine = TouchStepEngine()
-    
+
     # Non-compliant: Bare soil and accessible down-conductor
     inp_hazard = TouchStepAssessmentInput(
         lps_class="I",
@@ -120,6 +134,7 @@ def test_touch_and_step_hazard_control_dalziel():
     assert res_safe.touch_hazard_controlled is True
     assert res_safe.prospective_touch_voltage_v == pytest.approx(10000.0 / 3.0, abs=0.1)
 
+
 def test_spd_lpz_coordination_advanced():
     """IEC 62305-4:2024 Annex C.2.3 & C.2.5 coordination check.
 
@@ -129,11 +144,26 @@ def test_spd_lpz_coordination_advanced():
     voltage_protection_verified=False, status='ACTION_REQUIRED', and L_max=0.0 m.
     """
     engine = SPDCoordinationEngine()
-    
+
     # Cascaded setup: Type 1 at boundary with 15m cable + Type 2 sub-panel (0.5m leads)
     spds = [
-        SPDEntry(id="spd-1", spd_class="Type 1", technology="spark_gap", i_imp_ka=25.0, up_kv=1.5, cable_length_to_downstream_m=15.0, lead_length_m=0.5),
-        SPDEntry(id="spd-2", spd_class="Type 2", technology="varistor_mov", i_n_ka=20.0, up_kv=1.2, lead_length_m=0.5)
+        SPDEntry(
+            id="spd-1",
+            spd_class="Type 1",
+            technology="spark_gap",
+            i_imp_ka=25.0,
+            up_kv=1.5,
+            cable_length_to_downstream_m=15.0,
+            lead_length_m=0.5,
+        ),
+        SPDEntry(
+            id="spd-2",
+            spd_class="Type 2",
+            technology="varistor_mov",
+            i_n_ka=20.0,
+            up_kv=1.2,
+            lead_length_m=0.5,
+        ),
     ]
     # Test fixture: induced voltage not evaluated (lower bound). Not a default.
     equip = EquipmentWithstand(category="Cat II", uw_kv=2.5, induced_voltage_kv=0.0)
@@ -145,10 +175,17 @@ def test_spd_lpz_coordination_advanced():
 
     # Incomplete setup: Missing Type 1
     spds_incomplete = [
-        SPDEntry(id="spd-2", spd_class="Type 2", technology="varistor_mov", i_n_ka=20.0, up_kv=1.2)
+        SPDEntry(
+            id="spd-2",
+            spd_class="Type 2",
+            technology="varistor_mov",
+            i_n_ka=20.0,
+            up_kv=1.2,
+        )
     ]
     res_inc = engine.evaluate_coordination(spds_incomplete, equip)
     assert res_inc.status == "NON_COMPLIANT"
+
 
 def test_protective_angle_non_linear_decay():
     engine = ProtectiveAngleEngine()
@@ -163,11 +200,16 @@ def test_protective_angle_non_linear_decay():
     # Exceeding 20m for Class I -> not applicable
     res_exceed = engine.check_object_in_cone(
         lps_class="I",
-        rod_tip_x=0, rod_tip_y=0, rod_tip_z=35,
-        ref_plane_z=10, # H = 25m > 20m limit
-        object_x=1, object_y=1, object_z=12
+        rod_tip_x=0,
+        rod_tip_y=0,
+        rod_tip_z=35,
+        ref_plane_z=10,  # H = 25m > 20m limit
+        object_x=1,
+        object_y=1,
+        object_z=12,
     )
     assert res_exceed["applicable"] is False
+
 
 def test_iec62305_2_risk_components():
     engine = RiskManagementEngine()
@@ -193,10 +235,18 @@ def test_iec62305_2_risk_components():
     assert res.annual_strikes_nd == pytest.approx(0.050274333882, rel=1e-6)
     assert res.risk_rb_physical_damage == pytest.approx(1.2568583471e-7, rel=1e-6)
     assert res.risk_rc_internal_systems == pytest.approx(6.2842917353e-8, rel=1e-6)
-    # H3 now verified: R_A = N_D * P_LPS(Class I, Table B.3 = 0.02) * L_T, with
-    # L_T = 1e-2 * (t_z/8760) = 1e-2 * 0.25 = 2.5e-3 for this fixture.
+    # R_A = N_D * P_AT * L_T; Eq. (B.2) gives P_AT=0.02*1*0.01*1=2e-4
+    # for Class I, no attested measures, concrete surface, and no verified TWS data.
+    # L_T = 1e-2 * (t_z/8760) = 2.5e-3 for this fixture.
+    assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
     assert res.risk_ra_touch_step == pytest.approx(
-        0.050274333882 * 0.02 * (1e-2 * 0.25), rel=1e-6
+        0.050274333882 * 2e-4 * (1e-2 * 0.25), rel=1e-6
     )
-    assert res.risk_r1_loss_of_life == pytest.approx(res.risk_ra_touch_step + res.risk_rb_physical_damage + res.risk_rc_internal_systems)
-    assert res.risk_acceptable is True
+    assert res.risk_r1_loss_of_life == pytest.approx(
+        res.risk_ra_touch_step
+        + res.risk_rb_physical_damage
+        + res.risk_rc_internal_systems
+    )
+    assert res.risk_acceptable is None
+    assert res.risk_assessment_complete is False
+    assert res.status == "INDETERMINATE (partial R1 components only)"
