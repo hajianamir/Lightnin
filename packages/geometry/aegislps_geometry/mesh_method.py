@@ -1,5 +1,6 @@
 import math
 from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -72,9 +73,7 @@ class MeshMethodInput(BaseModel):
     @classmethod
     def _validate_lps_class(cls, v: Any) -> str:
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator(
@@ -92,9 +91,7 @@ class MeshMethodInput(BaseModel):
     @classmethod
     def _validate_perimeter_flag(cls, v: Any) -> bool:
         if not isinstance(v, bool):
-            raise ValueError(
-                f"has_perimeter_conductor must be a strict boolean, got {v!r}."
-            )
+            raise ValueError(f"has_perimeter_conductor must be a strict boolean, got {v!r}.")
         return v
 
 
@@ -161,9 +158,7 @@ class MeshMethodEngine:
                 f"Mesh grid spacing ({inp.mesh_grid_dx_m}m x {inp.mesh_grid_dy_m}m) exceeds "
                 f"maximum allowable dimension ({max_dim}m x {max_dim}m) for LPS Class {inp.lps_class}."
             )
-            recommendations.append(
-                f"Reduce mesh conductor spacing to <= {max_dim}m x {max_dim}m."
-            )
+            recommendations.append(f"Reduce mesh conductor spacing to <= {max_dim}m x {max_dim}m.")
 
         if not perimeter_ok:
             warnings.append(

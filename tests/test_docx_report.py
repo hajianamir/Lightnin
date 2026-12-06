@@ -1,14 +1,15 @@
-import pytest
 import io
+
 import docx
-from aegislps_domain.models import Project, Building, ConductorNode, SeparationPoint, SeparationCalculationResult
+from aegislps_domain.models import Building, Project, SeparationCalculationResult
 from aegislps_reporting.docx_renderer import DOCXReportRenderer
+
 
 def test_generate_formal_docx_report():
     project = Project(
         name="Nuclear Facility Lightning Protection",
         lps_class="I",
-        building=Building(length_m=50, width_m=30, height_m=20, roof_type="flat")
+        building=Building(length_m=50, width_m=30, height_m=20, roof_type="flat"),
     )
     results = [
         SeparationCalculationResult(
@@ -22,19 +23,17 @@ def test_generate_formal_docx_report():
             kc_used=0.5,
             km_used=1.0,
             length_l_m=20.0,
-            formula_trace="s = 0.08 * (0.5 / 1.0) * 20.0 = 0.800m"
+            formula_trace="s = 0.08 * (0.5 / 1.0) * 20.0 = 0.800m",
         )
     ]
     earthing_info = {
         "actual_effective_length_m": 120.0,
         "stationary_resistance_r_ohm": 1.45,
-        "impulse_impedance_z_ohm": 0.98
+        "impulse_impedance_z_ohm": 0.98,
     }
 
     docx_bytes = DOCXReportRenderer.render_docx_report(
-        project=project,
-        separation_results=results,
-        earthing_result=earthing_info
+        project=project, separation_results=results, earthing_result=earthing_info
     )
 
     assert isinstance(docx_bytes, bytes)
@@ -42,12 +41,14 @@ def test_generate_formal_docx_report():
 
     # Parse generated docx with python-docx
     doc = docx.Document(io.BytesIO(docx_bytes))
-    headings = [p.text for p in doc.paragraphs if p.text]
+    [p.text for p in doc.paragraphs if p.text]
     full_text = " ".join([p.text for p in doc.paragraphs])
-    
+
     assert "LIGHTNING PROTECTION SYSTEM (LPS)" in full_text
     assert "Nuclear Facility Lightning Protection" in full_text
-    assert len(doc.tables) >= 4 # Meta table, Summary table, Separation table, BOM table, Schedule table
+    assert (
+        len(doc.tables) >= 4
+    )  # Meta table, Summary table, Separation table, BOM table, Schedule table
 
 
 def test_docx_report_discloses_bonding_network_exemption_without_fake_coefficients():
@@ -84,7 +85,9 @@ def test_docx_report_discloses_bonding_network_exemption_without_fake_coefficien
         },
     )
     doc = docx.Document(io.BytesIO(data))
-    table_text = " ".join(cell.text for table in doc.tables for row in table.rows for cell in row.cells)
+    table_text = " ".join(
+        cell.text for table in doc.tables for row in table.rows for cell in row.cells
+    )
     paragraph_text = " ".join(paragraph.text for paragraph in doc.paragraphs)
     assert "N/A (bonding-network exemption; WARNING)" in table_text
     assert "not independently verified" in paragraph_text

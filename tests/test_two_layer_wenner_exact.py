@@ -27,7 +27,6 @@ Two things are asserted, and they are different in kind:
 import math
 
 import pytest
-
 from aegislps_engine.earthing import (
     EarthingEngine,
     SoilLayerModel,
@@ -44,8 +43,8 @@ _T3 = [88, 85, 92, 160, 210, 245, 395, 450, 522, 588, 680, 730, 780, 850]
 _T4 = [145, 150, 165, 210, 255, 295, 360, 410, 478, 525, 610, 675, 710, 730]
 
 # Annex G fitted soil models (upper rho, lower rho, upper-layer thickness).
-_FIT_LONG = (101.0, 748.0, 1.57)   # fitted to T3/T4
-_FIT_SHORT = (31.2, 748.0, 2.00)   # fitted to T1/T2 with the lower layer locked
+_FIT_LONG = (101.0, 748.0, 1.57)  # fitted to T3/T4
+_FIT_SHORT = (31.2, 748.0, 2.00)  # fitted to T1/T2 with the lower layer locked
 
 
 def rho_a(spacing, model=_FIT_LONG):
@@ -84,16 +83,16 @@ def test_annex_g_long_fit_deep_limit_is_not_the_harmonic_mean():
     harmonic = 2 * rho1 * rho2 / (rho1 + rho2)
     deep = rho_a(1e9)
     assert deep == pytest.approx(rho2, rel=1e-10)
-    assert deep > 4.0 * harmonic          # 748 vs 178
+    assert deep > 4.0 * harmonic  # 748 vs 178
     assert harmonic / rho2 - 1.0 == pytest.approx(-0.762, abs=1e-3)  # 76.2 % low
 
 
 def test_monotone_in_spacing_for_both_contrast_signs():
-    for model in (_FIT_LONG, (748.0, 101.0, 1.57)):   # resistive and conductive lower layer
+    for model in (_FIT_LONG, (748.0, 101.0, 1.57)):  # resistive and conductive lower layer
         spacings = [0.05 * 1.6**i for i in range(30)]
         vals = [rho_a(a, model) for a in spacings]
         rising = model[1] > model[0]
-        for a, b in zip(vals, vals[1:]):
+        for a, b in zip(vals, vals[1:], strict=False):
             assert (b > a) if rising else (b < a)
 
 
@@ -149,7 +148,7 @@ def test_shallow_limit_resolves_the_small_high_contrast_correction():
 # ------------------------------------------------- reproduction of the field data
 def _assert_traverse(model, spacings, measured, rel_tol):
     errors = []
-    for a, m in zip(spacings, measured):
+    for a, m in zip(spacings, measured, strict=False):
         got = rho_a(a, model)
         errors.append(abs(got / m - 1.0))
         assert got == pytest.approx(m, rel=rel_tol), f"a={a} m: model {got:.1f} vs measured {m}"
@@ -184,9 +183,9 @@ def test_short_fit_reproduces_traverse_t2_except_the_documented_outlier():
 
 def test_data_scatter_floor_justifies_the_tolerances():
     """The tolerances above are bounded by the data, not chosen for convenience."""
-    spreads = [abs(t4 / t3 - 1.0) for t3, t4 in zip(_T3, _T4)]
-    assert max(spreads) == pytest.approx(0.79, abs=0.02)   # 79 % between two field traverses
-    assert sum(spreads) / len(spreads) > 0.20              # mean spread exceeds 20 %
+    spreads = [abs(t4 / t3 - 1.0) for t3, t4 in zip(_T3, _T4, strict=False)]
+    assert max(spreads) == pytest.approx(0.79, abs=0.02)  # 79 % between two field traverses
+    assert sum(spreads) / len(spreads) > 0.20  # mean spread exceeds 20 %
 
 
 def test_old_interpolation_would_fail_these_oracles():
@@ -206,8 +205,8 @@ def test_old_interpolation_would_fail_these_oracles():
     # Deep limit wrong by 76 %.
     assert old(1e9) / rho2 - 1.0 == pytest.approx(-0.762, abs=1e-3)
     # Mean relative error on the fitted traverse is several times the exact model's.
-    old_err = sum(abs(old(a) / m - 1.0) for a, m in zip(_SPACING_M, _T4)) / len(_T4)
-    new_err = sum(abs(rho_a(a) / m - 1.0) for a, m in zip(_SPACING_M, _T4)) / len(_T4)
+    old_err = sum(abs(old(a) / m - 1.0) for a, m in zip(_SPACING_M, _T4, strict=False)) / len(_T4)
+    new_err = sum(abs(rho_a(a) / m - 1.0) for a, m in zip(_SPACING_M, _T4, strict=False)) / len(_T4)
     assert old_err > 2.0 * new_err
 
 
@@ -272,8 +271,8 @@ def test_extreme_contrast_still_converges():
     Strong contrast is where a series can stall. Both asymptotes must still be hit
     and the mid-range value must stay strictly inside the two layer resistivities.
     """
-    conductive = rho_a(100.0, (10000.0, 1.0, 1.0))   # k = -0.9998
-    resistive = rho_a(100.0, (1.0, 10000.0, 1.0))    # k = +0.9998
+    conductive = rho_a(100.0, (10000.0, 1.0, 1.0))  # k = -0.9998
+    resistive = rho_a(100.0, (1.0, 10000.0, 1.0))  # k = +0.9998
     assert 1.0 < conductive < 10000.0
     assert 1.0 < resistive < 10000.0
     # Both limits are still exact under extreme contrast.
@@ -296,9 +295,7 @@ def test_invalid_series_tolerance_rejected(bad_tolerance):
 @pytest.mark.parametrize("bad_max_terms", [0, -1, 1.5, True, "10"])
 def test_invalid_max_terms_rejected(bad_max_terms):
     with pytest.raises(ValueError, match="max_terms"):
-        E.wenner_apparent_resistivity_two_layer(
-            1.0, 100.0, 300.0, 1.0, max_terms=bad_max_terms
-        )
+        E.wenner_apparent_resistivity_two_layer(1.0, 100.0, 300.0, 1.0, max_terms=bad_max_terms)
 
 
 def test_non_convergence_raises_rather_than_returning_a_silent_wrong_number():

@@ -31,7 +31,6 @@ formulae, so they do not depend on internals of the module under test.
 import math
 
 import pytest
-
 from aegislps_engine.earthing import (
     EarthingAssessmentInput,
     EarthingEngine,
@@ -60,7 +59,9 @@ PEAK_CURRENT_KA = 100.0
 # ---------------------------------------------------------------------------
 
 
-def _oracle_vertical_rod_resistance(rho: float, length_m: float, n_rods: int, spacing_m: float) -> float:
+def _oracle_vertical_rod_resistance(
+    rho: float, length_m: float, n_rods: int, spacing_m: float
+) -> float:
     a = CONDUCTOR_DIAMETER_M / 2.0
     r1 = (rho / (2.0 * math.pi * length_m)) * (math.log((4.0 * length_m) / a) - 1.0)
     if n_rods == 1:
@@ -68,21 +69,17 @@ def _oracle_vertical_rod_resistance(rho: float, length_m: float, n_rods: int, sp
     pair_sum = 0.0
     for k in range(1, n_rods):
         s = k * spacing_m
-        i_dir = 2.0 * (
-            length_m * math.asinh(length_m / s)
-            - math.sqrt(length_m ** 2 + s ** 2)
-            + s
-        )
+        i_dir = 2.0 * (length_m * math.asinh(length_m / s) - math.sqrt(length_m**2 + s**2) + s)
         i_img = (
             2.0 * length_m * math.asinh(2.0 * length_m / s)
-            - math.sqrt(s ** 2 + 4.0 * length_m ** 2)
+            - math.sqrt(s**2 + 4.0 * length_m**2)
             - 2.0 * length_m * math.asinh(length_m / s)
-            + 2.0 * math.sqrt(s ** 2 + length_m ** 2)
+            + 2.0 * math.sqrt(s**2 + length_m**2)
             - s
         )
-        rm = (rho / (4.0 * math.pi * length_m ** 2)) * (i_dir + i_img)
+        rm = (rho / (4.0 * math.pi * length_m**2)) * (i_dir + i_img)
         pair_sum += (n_rods - k) * rm
-    return (n_rods * r1 + 2.0 * pair_sum) / float(n_rods ** 2)
+    return (n_rods * r1 + 2.0 * pair_sum) / float(n_rods**2)
 
 
 def _oracle_strip_resistance(rho: float, length_m: float) -> float:
@@ -95,13 +92,11 @@ def _oracle_ring_resistance(rho: float, radius_m: float) -> float:
     a = CONDUCTOR_DIAMETER_M / 2.0
     d_ring = 2.0 * radius_m
     equiv_radius = math.sqrt(2.0 * a * BURIAL_DEPTH_M)
-    return (rho / ((math.pi ** 2) * d_ring)) * math.log((4.0 * d_ring) / equiv_radius)
+    return (rho / ((math.pi**2) * d_ring)) * math.log((4.0 * d_ring) / equiv_radius)
 
 
 def _run(**kwargs):
-    return EarthingEngine().evaluate_earthing_system(
-        EarthingAssessmentInput(**kwargs)
-    )
+    return EarthingEngine().evaluate_earthing_system(EarthingAssessmentInput(**kwargs))
 
 
 def _vertical(rod_length_m: float, n_rods: int, rho: float, spacing_m: float = 5.0):

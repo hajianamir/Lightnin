@@ -25,13 +25,13 @@ def test_rule1_simplified_up_limit():
 def test_equation_c1_required_effective_protection_level():
     """IEC 62305-4:2024 Clause C.2.3.2 Eq. (C.1) (p. 89): U_p/f = (U_w - U_i) / k_r for k_r = 1, 2, default."""
     # k_r = 1.0 (no reflection)
-    assert SPDCoordinationEngine.calculate_required_upf_c1(
-        4.0, 0.4, 1.0
-    ) == pytest.approx(3.6, rel=1e-15)
+    assert SPDCoordinationEngine.calculate_required_upf_c1(4.0, 0.4, 1.0) == pytest.approx(
+        3.6, rel=1e-15
+    )
     # k_r = 2.0 explicit (full open-circuit doubling)
-    assert SPDCoordinationEngine.calculate_required_upf_c1(
-        4.0, 0.4, 2.0
-    ) == pytest.approx(1.8, rel=1e-15)
+    assert SPDCoordinationEngine.calculate_required_upf_c1(4.0, 0.4, 2.0) == pytest.approx(
+        1.8, rel=1e-15
+    )
     # Default k_r = 2.0 (worst case when unknown per Clause C.2.3.2)
     assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.5) == pytest.approx(
         1.0, rel=1e-15
@@ -93,9 +93,9 @@ def test_equation_c3_voltage_switching_upf():
 
 def test_equation_c4_lead_voltage_drop_10ka_1m():
     """IEC 62305-4:2024 Clause C.2.3.3 Eq. (C.4) (p. 90): 1 m lead carrying 10 kA produces ΔU = 1.0 kV."""
-    assert SPDCoordinationEngine.calculate_lead_voltage_drop_c4(
-        10.0, 1.0
-    ) == pytest.approx(1.0, rel=1e-15)
+    assert SPDCoordinationEngine.calculate_lead_voltage_drop_c4(10.0, 1.0) == pytest.approx(
+        1.0, rel=1e-15
+    )
 
     # End-to-end L_max reference: Cat III U_w = 4.0 kV, U_i = 0.0 kV, k_r = 2.0 -> U_req = 2.0 kV;
     # limiting Type 2 SPD with U_p = 1.0 kV, I_n = 10 kA, lead = 0.5 m -> L_max = (2.0 - 1.0) / 1.0 = 1.000 m.
@@ -147,9 +147,7 @@ def test_equation_c5_oscillation_bound():
 def test_legacy_heuristic_removed_and_output_field_renamed():
     """Confirm empirical calculate_effective_protective_distance and effective_protection_distance_m are removed."""
     assert not hasattr(SPDCoordinationEngine, "calculate_effective_protective_distance")
-    assert (
-        "effective_protection_distance_m" not in SPDCoordinationAssessment.model_fields
-    )
+    assert "effective_protection_distance_m" not in SPDCoordinationAssessment.model_fields
     assert "max_connecting_lead_length_m" in SPDCoordinationAssessment.model_fields
 
 
@@ -271,9 +269,7 @@ def test_default_lead_length_and_default_kr_emit_warnings():
         EquipmentWithstand(category="Cat III", uw_kv=4.0, induced_voltage_kv=0.0),
     )
     assert any("k_r = 2.0" in w for w in res.warnings)
-    assert any(
-        "lead_length_m not specified" in w and "0.5 m" in w for w in res.warnings
-    )
+    assert any("lead_length_m not specified" in w and "0.5 m" in w for w in res.warnings)
     assert any(
         "Assumed connecting lead length lead_length_m = 0.5 m" in d
         for d in res.coordination_details
@@ -346,15 +342,11 @@ def test_missing_or_invalid_induced_voltage_raises_value_error():
         engine.evaluate_coordination([], None)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    "bad_kr", [0.99, 0.0, -1.0, 2.01, 3.0, float("nan"), float("inf"), True]
-)
+@pytest.mark.parametrize("bad_kr", [0.99, 0.0, -1.0, 2.01, 3.0, float("nan"), float("inf"), True])
 def test_reflection_coefficient_outside_bounds_raises_value_error(bad_kr):
     """reflection_coefficient_kr outside [1.0, 2.0] or non-finite raises ValueError."""
     with pytest.raises(ValueError):
-        EquipmentWithstand(
-            uw_kv=2.5, induced_voltage_kv=0.0, reflection_coefficient_kr=bad_kr
-        )
+        EquipmentWithstand(uw_kv=2.5, induced_voltage_kv=0.0, reflection_coefficient_kr=bad_kr)
     with pytest.raises(ValueError):
         SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.0, bad_kr)
 
@@ -363,9 +355,7 @@ def test_invalid_spd_technology_class_and_lead_length_raise_value_error():
     """Unknown technology, unknown spd_class, or negative/non-finite lead_length_m raises ValueError."""
     for bad_tech in ("gas_tube", "combination", "", "MOV"):
         with pytest.raises(ValueError):
-            SPDEntry(
-                id="s", spd_class="Type 2", technology=bad_tech, i_n_ka=20.0, up_kv=1.5
-            )
+            SPDEntry(id="s", spd_class="Type 2", technology=bad_tech, i_n_ka=20.0, up_kv=1.5)
     for bad_cls in ("Type 4", "Class I", "1", ""):
         with pytest.raises(ValueError):
             SPDEntry(
@@ -412,9 +402,7 @@ def test_api_spd_coordination_requires_equipment_and_induced_voltage():
     ]
 
     # Legacy list-only body (missing equipment) -> 422
-    resp_missing_equip = client.post(
-        "/api/v1/calculations/spd-coordination", json=spds_payload
-    )
+    resp_missing_equip = client.post("/api/v1/calculations/spd-coordination", json=spds_payload)
     assert resp_missing_equip.status_code == 422
 
     # Body with equipment missing induced_voltage_kv -> 422

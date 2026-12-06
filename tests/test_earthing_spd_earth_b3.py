@@ -1,9 +1,8 @@
 """Comprehensive validation, unclamping, invariance, and HTTP tests for Step 2.7-B3 (H9)."""
 
 import math
-import pytest
-from fastapi.testclient import TestClient
 
+import pytest
 from aegislps_api.main import app
 from aegislps_engine.diagnostics import SystemDiagnostics
 from aegislps_engine.earth_pit import EarthPitEngine, EarthPitSizingInput
@@ -19,6 +18,7 @@ from aegislps_engine.spd_coordination import (
     SPDCoordinationEngine,
     SPDEntry,
 )
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -310,9 +310,7 @@ def test_a12_peak_impulse_current_derived_from_table_3_and_unclamped():
 
     for bad_i in (0.0, -10.0, float("nan"), float("inf"), True, False):
         with pytest.raises(ValueError):
-            EarthingAssessmentInput(
-                **{**_valid_ring_kwargs(), "peak_impulse_current_ka": bad_i}
-            )
+            EarthingAssessmentInput(**{**_valid_ring_kwargs(), "peak_impulse_current_ka": bad_i})
 
 
 # ---------------------------------------------------------------------------
@@ -342,9 +340,7 @@ def test_b1_to_b5_and_b8_spd_entry_required_fields_and_metadata():
     )
     assert t1_mov.cable_length_to_downstream_m is None
 
-    t2 = SPDEntry(
-        id="t2", spd_class="Type 2", technology="varistor_mov", i_n_ka=20.0, up_kv=1.0
-    )
+    t2 = SPDEntry(id="t2", spd_class="Type 2", technology="varistor_mov", i_n_ka=20.0, up_kv=1.0)
     t3 = SPDEntry(
         id="t3", spd_class="Type 3", technology="hybrid", i_n_ka=5.0, up_kv=0.8, uc_volts=None
     )
@@ -371,9 +367,7 @@ def test_b1_to_b5_and_b8_spd_entry_required_fields_and_metadata():
             SPDEntry(id="s", spd_class=cls, technology="varistor_mov", up_kv=1.2)
         for bad_in in (0.0, -5.0, float("nan"), float("inf"), True):
             with pytest.raises(ValueError):
-                SPDEntry(
-                    id="s", spd_class=cls, technology="varistor_mov", i_n_ka=bad_in, up_kv=1.2
-                )
+                SPDEntry(id="s", spd_class=cls, technology="varistor_mov", i_n_ka=bad_in, up_kv=1.2)
 
     # B.4: i_imp_ka required for Type 1, > 0
     with pytest.raises(ValueError, match="i_imp_ka"):
@@ -396,9 +390,7 @@ def test_b1_to_b5_and_b8_spd_entry_required_fields_and_metadata():
 
     # B.5: cable_length_to_downstream_m required for Type 1 spark_gap, >= 0
     with pytest.raises(ValueError, match="cable_length_to_downstream_m"):
-        SPDEntry(
-            id="s", spd_class="Type 1", technology="spark_gap", i_imp_ka=25.0, up_kv=1.2
-        )
+        SPDEntry(id="s", spd_class="Type 1", technology="spark_gap", i_imp_ka=25.0, up_kv=1.2)
     assert (
         SPDEntry(
             id="s0",

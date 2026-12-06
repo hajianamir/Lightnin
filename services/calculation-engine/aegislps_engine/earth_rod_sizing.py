@@ -1,4 +1,5 @@
 import math
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.earthing import (
@@ -183,14 +184,10 @@ class EarthRodSizingEngine:
 
         # Iterate to determine required number of rods N with pairwise uniform-leakage mutual coupling
         n_rods = 1
-        r_array = array_resistance_identical_rods(
-            rho, l_rod, radius_m, n_rods, s_spacing
-        )
+        r_array = array_resistance_identical_rods(rho, l_rod, radius_m, n_rods, s_spacing)
         while n_rods <= 20 and r_array > r_target:
             n_rods += 1
-            r_array = array_resistance_identical_rods(
-                rho, l_rod, radius_m, n_rods, s_spacing
-            )
+            r_array = array_resistance_identical_rods(rho, l_rod, radius_m, n_rods, s_spacing)
 
         # Generate recommended coordinates along perimeter with foundation setback
         setback = float(inp.min_distance_to_building_foundation_m)
@@ -250,8 +247,6 @@ class EarthRodSizingEngine:
             recommended_rod_coordinates=coords,
             material_compliance_notes=notes,
             status=(
-                "SIZED_AND_COMPLIANT"
-                if r_array <= r_target
-                else "ADDITIONAL_DEEP_WELL_REQUIRED"
+                "SIZED_AND_COMPLIANT" if r_array <= r_target else "ADDITIONAL_DEEP_WELL_REQUIRED"
             ),
         )

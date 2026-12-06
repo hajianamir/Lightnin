@@ -1,4 +1,5 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -40,13 +41,17 @@ class UQInputDistribution(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     parameter_name: str
-    distribution_type: str = "normal"  # normal, lognormal, uniform, weibull — unused model, not wired to any route
+    distribution_type: str = (
+        "normal"  # normal, lognormal, uniform, weibull — unused model, not wired to any route
+    )
     mean: float
     std_dev: float = 0.1  # unused model, not wired to any route
     min_val: float | None = None
     max_val: float | None = None
     shape_k: float | None = 2.0  # Weibull shape parameter — unused model, not wired to any route
-    scale_lambda: float | None = 100.0  # Weibull scale parameter — unused model, not wired to any route
+    scale_lambda: float | None = (
+        100.0  # Weibull scale parameter — unused model, not wired to any route
+    )
 
     @field_validator("mean", "min_val", "max_val", mode="before")
     @classmethod
@@ -74,14 +79,8 @@ class UQInputDistribution(BaseModel):
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> "UQInputDistribution":
-        if (
-            self.min_val is not None
-            and self.max_val is not None
-            and self.min_val > self.max_val
-        ):
-            raise ValueError(
-                f"min_val ({self.min_val}) must not exceed max_val ({self.max_val})."
-            )
+        if self.min_val is not None and self.max_val is not None and self.min_val > self.max_val:
+            raise ValueError(f"min_val ({self.min_val}) must not exceed max_val ({self.max_val}).")
         return self
 
 
@@ -102,27 +101,21 @@ class UQSimulationConfig(BaseModel):
     @classmethod
     def _validate_num_samples(cls, v):
         if isinstance(v, bool) or not isinstance(v, int) or v < 100:
-            raise ValueError(
-                f"num_samples must be an integer >= 100, got {v!r}."
-            )
+            raise ValueError(f"num_samples must be an integer >= 100, got {v!r}.")
         return v
 
     @field_validator("random_seed", mode="before")
     @classmethod
     def _validate_random_seed(cls, v):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0 or v >= 2**32:
-            raise ValueError(
-                f"random_seed must be an integer in [0, 2**32 - 1], got {v!r}."
-            )
+            raise ValueError(f"random_seed must be an integer in [0, 2**32 - 1], got {v!r}.")
         return v
 
     @field_validator("lps_class", mode="before")
     @classmethod
     def _validate_lps_class(cls, v):
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator("target_clearance_d_m", mode="before")
@@ -278,9 +271,7 @@ class UncertaintyQuantificationEngine:
         if samples_s is None:
             samples_s = ki * (samples_kc / samples_km) * samples_l
 
-        var_total = (
-            0.0 if np.ptp(samples_s) == 0.0 else float(np.var(samples_s))
-        )
+        var_total = 0.0 if np.ptp(samples_s) == 0.0 else float(np.var(samples_s))
         if not math.isfinite(var_total) or var_total <= 0.0:
             raise ValueError(
                 f"Degenerate zero or non-finite separation-distance variance var_total={var_total!r}; "
@@ -315,9 +306,7 @@ class UncertaintyQuantificationEngine:
             or not isinstance(cfg.num_samples, int)
             or cfg.num_samples < 100
         ):
-            raise ValueError(
-                f"num_samples must be an integer >= 100, got {cfg.num_samples!r}."
-            )
+            raise ValueError(f"num_samples must be an integer >= 100, got {cfg.num_samples!r}.")
         if (
             isinstance(cfg.random_seed, bool)
             or not isinstance(cfg.random_seed, int)
@@ -332,33 +321,23 @@ class UncertaintyQuantificationEngine:
                 f"Unknown LPS class {cfg.lps_class!r}; expected one of {_VALID_LPS_CLASSES}."
             )
 
-        d_target = _check_nonnegative_finite(
-            "target_clearance_d_m", cfg.target_clearance_d_m
-        )
-        mu_l = _check_positive_finite(
-            "nominal_path_length_m", cfg.nominal_path_length_m
-        )
-        mu_rho = _check_positive_finite(
-            "nominal_soil_rho_ohm_m", cfg.nominal_soil_rho_ohm_m
-        )
+        d_target = _check_nonnegative_finite("target_clearance_d_m", cfg.target_clearance_d_m)
+        mu_l = _check_positive_finite("nominal_path_length_m", cfg.nominal_path_length_m)
+        mu_rho = _check_positive_finite("nominal_soil_rho_ohm_m", cfg.nominal_soil_rho_ohm_m)
         r_ring = _check_positive_finite("ring_radius_m", cfg.ring_radius_m)
-        d_cond = _check_positive_finite(
-            "conductor_diameter_m", cfg.conductor_diameter_m
-        )
+        d_cond = _check_positive_finite("conductor_diameter_m", cfg.conductor_diameter_m)
         h_depth = _check_positive_finite("burial_depth_m", cfg.burial_depth_m)
 
         rng = np.random.default_rng(cfg.random_seed)
-        N = int(cfg.num_samples)
+        sample_count = int(cfg.num_samples)
         ki = _LPS_KI_MAP[cfg.lps_class]
 
         # 1. Sample input parameter distributions using local RNG
-        samples_l, samples_kc, samples_km = self._sample_separation_inputs(
-            rng, N, mu_l
-        )
+        samples_l, samples_kc, samples_km = self._sample_separation_inputs(rng, sample_count, mu_l)
 
         # Soil resistivity rho ~ Lognormal(ln(mu_rho), 0.35)
         sigma_log = 0.35  # Typical 35% geometric dispersion in geotechnical surveys
-        samples_rho = rng.lognormal(np.log(mu_rho), sigma_log, N)
+        samples_rho = rng.lognormal(np.log(mu_rho), sigma_log, sample_count)
 
         # 2. Vectorized separation distance evaluation s = ki * (kc / km) * l
         samples_s = ki * (samples_kc / samples_km) * samples_l
@@ -382,14 +361,11 @@ class UncertaintyQuantificationEngine:
 
         # Probability of compliance violation (D_actual < s_required)
         violations = np.sum(samples_s > d_target)
-        prob_violation = float((violations / N) * 100.0)
+        prob_violation = float((violations / sample_count) * 100.0)
 
         # Generate histogram bins for UI distribution chart
         counts, bin_edges = np.histogram(samples_s, bins=12)
-        bins_mid = [
-            float((bin_edges[i] + bin_edges[i + 1]) / 2.0)
-            for i in range(len(counts))
-        ]
+        bins_mid = [float((bin_edges[i] + bin_edges[i + 1]) / 2.0) for i in range(len(counts))]
         counts_list = [int(c) for c in counts]
 
         # 4. Option D2 sensitivity screening indicators (raw clipped values; unnormalized)
@@ -400,14 +376,12 @@ class UncertaintyQuantificationEngine:
             samples_km=samples_km,
             samples_s=samples_s,
         )
-        sobol_indices = {
-            key: round(val, 3) for key, val in raw_screening.items()
-        }
+        sobol_indices = {key: round(val, 3) for key, val in raw_screening.items()}
         raw_sum = sum(raw_screening.values())
         dominant_key = max(raw_screening, key=raw_screening.get)
 
         insights = [
-            f"Evaluated {N:,} stochastic Monte Carlo realizations for LPS Class {cfg.lps_class}.",
+            f"Evaluated {sample_count:,} stochastic Monte Carlo realizations for LPS Class {cfg.lps_class}.",
             f"Nominal separation distance: {mean_s:.3f}m | 95th Percentile (P95): {p95:.3f}m | 99th Percentile (P99): {p99:.3f}m.",
             f"Probability of separation-distance violation at physical clearance {d_target:.2f}m is {prob_violation:.1f}%.",
             (
@@ -430,7 +404,7 @@ class UncertaintyQuantificationEngine:
         ]
 
         return UQSimulationResult(
-            num_samples=N,
+            num_samples=sample_count,
             mean_s_req_m=round(mean_s, 3),
             std_s_req_m=round(std_s, 3),
             p50_median_s_m=round(p50, 3),

@@ -1,9 +1,9 @@
 """Physics and IEC 62305-4:2024 Annex A verification tests for LEMPEngine (Step 1.5: C3-b; updated for H9-B4)."""
 
 import math
+
 import numpy as np
 import pytest
-
 from aegislps_engine.lemp_engine import (
     InternalCableLoop,
     LEMPEngine,
@@ -13,11 +13,11 @@ from aegislps_engine.lemp_engine import (
     _shielding_factor_db,
 )
 
-_DEFAULT_LOOP_KWARGS = dict(
-    loop_area_m2=2.0,
-    center_distance_from_down_conductor_m=3.0,
-    equipment_withstand_uw_kv=1.5,
-)
+_DEFAULT_LOOP_KWARGS = {
+    "loop_area_m2": 2.0,
+    "center_distance_from_down_conductor_m": 3.0,
+    "equipment_withstand_uw_kv": 1.5,
+}
 
 
 def _assert_result_finite(res: LEMPTransientResult) -> None:
@@ -212,9 +212,7 @@ def test_06_steel_w2m_subsequent_stroke():
         (137.0, 27.0),
     ],
 )
-def test_07_table_a6_shielded_magnetic_field_cases(
-    s_a_m: float, expected_h1_a_per_m: float
-):
+def test_07_table_a6_shielded_magnetic_field_cases(s_a_m: float, expected_h1_a_per_m: float):
     """7. IEC 62305-4:2024 Table A.6 example: I_0 = 100 kA, w_m = 2 m, H_1 from H_0 and SF within 2%."""
     engine = LEMPEngine()
     res = engine.calculate_lemp_induction(
@@ -238,9 +236,7 @@ def test_07_table_a6_shielded_magnetic_field_cases(
     )
     _assert_result_finite(res)
     assert res.shielding_factor_db == pytest.approx(12.56, abs=0.01)
-    assert res.shielded_peak_h_field_a_per_m == pytest.approx(
-        expected_h1_a_per_m, rel=0.02
-    )
+    assert res.shielded_peak_h_field_a_per_m == pytest.approx(expected_h1_a_per_m, rel=0.02)
 
 
 def test_08_unshielded_gives_unit_k_and_override_source():
@@ -422,7 +418,17 @@ def test_11_peak_induced_voltage_independent_of_num_time_steps(stroke_type: str)
         ("first_positive_10_350", 0.1, 100.0, 500, True, 5.0, "copper_aluminium", False, None),
         ("first_positive_10_350", 200.0, 500.0, 2, True, 0.5, "steel", True, None),
         ("subsequent_negative_025_100", 50.0, 0.1, 2, True, 12.0, "steel", False, None),
-        ("subsequent_negative_025_100", 100.0, 20.0, 5000, False, 5.0, "copper_aluminium", False, None),
+        (
+            "subsequent_negative_025_100",
+            100.0,
+            20.0,
+            5000,
+            False,
+            5.0,
+            "copper_aluminium",
+            False,
+            None,
+        ),
         ("first_positive_10_350", 100.0, 100.0, 50, True, 2.0, "copper_aluminium", True, 15.0),
     ],
 )

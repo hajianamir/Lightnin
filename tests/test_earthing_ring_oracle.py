@@ -30,13 +30,12 @@ import math
 
 import numpy as np
 import pytest
-from scipy import integrate, special
-
 from aegislps_engine.earthing import (
     EarthingAssessmentInput,
     EarthingEngine,
     SoilLayerModel,
 )
+from scipy import special
 
 
 def test_ring_matches_exact_elliptic_integral_form():
@@ -44,12 +43,10 @@ def test_ring_matches_exact_elliptic_integral_form():
     rho = 100.0
     for R, a, h in ((10.0, 0.010, 0.5), (10.0, 0.008, 0.5), (20.0, 0.010, 0.5)):
         k = R / math.sqrt(R * R + h * h)
-        elliptic = rho / (4.0 * math.pi ** 2 * R) * math.log(8.0 * R / a) + (
-            rho * special.ellipk(k * k) / (4.0 * math.pi ** 2 * math.sqrt(R * R + h * h))
+        elliptic = rho / (4.0 * math.pi**2 * R) * math.log(8.0 * R / a) + (
+            rho * special.ellipk(k * k) / (4.0 * math.pi**2 * math.sqrt(R * R + h * h))
         )
-        code = (rho / (np.pi ** 2 * 2.0 * R)) * np.log(
-            4.0 * 2.0 * R / math.sqrt(2.0 * a * h)
-        )
+        code = (rho / (np.pi**2 * 2.0 * R)) * np.log(4.0 * 2.0 * R / math.sqrt(2.0 * a * h))
         assert elliptic == pytest.approx(code, rel=1e-3)
 
 
@@ -61,9 +58,9 @@ def test_ring_is_not_the_infinite_medium_torus():
     exhibit those properties. This pins the false-positive diagnosis.
     """
     rho, R, a = 100.0, 10.0, 0.010
-    inf_medium = rho / (2.0 * np.pi ** 2 * R) * math.log(8.0 * R / a)
-    shallow = (rho / (np.pi ** 2 * 2.0 * R)) * np.log(4.0 * 2.0 * R / math.sqrt(2.0 * a * 0.5))
-    deep = (rho / (np.pi ** 2 * 2.0 * R)) * np.log(4.0 * 2.0 * R / math.sqrt(2.0 * a * 2.0))
+    inf_medium = rho / (2.0 * np.pi**2 * R) * math.log(8.0 * R / a)
+    shallow = (rho / (np.pi**2 * 2.0 * R)) * np.log(4.0 * 2.0 * R / math.sqrt(2.0 * a * 0.5))
+    deep = (rho / (np.pi**2 * 2.0 * R)) * np.log(4.0 * 2.0 * R / math.sqrt(2.0 * a * 2.0))
     assert inf_medium > shallow > deep  # depth dependence and lower value
     assert shallow / inf_medium == pytest.approx(1.0 / 1.344, abs=0.02)
 
@@ -82,10 +79,15 @@ def test_strip_matches_exact_analytic_double_integral():
         (50.0, 0.004, 0.6),
         (20.0, 0.005, 0.5),
     ):
-        def I(c):
-            return 2.0 * L * math.asinh(L / c) - 2.0 * math.sqrt(L * L + c * c) + 2.0 * c
 
-        exact = rho / (4.0 * math.pi * L * L) * (I(a) + I(2.0 * h))
+        def integral(c: float, length_m: float = L) -> float:
+            return (
+                2.0 * length_m * math.asinh(length_m / c)
+                - 2.0 * math.sqrt(length_m * length_m + c * c)
+                + 2.0 * c
+            )
+
+        exact = rho / (4.0 * math.pi * L * L) * (integral(a) + integral(2.0 * h))
         res = EarthingEngine().evaluate_earthing_system(
             EarthingAssessmentInput(
                 lps_class="III",

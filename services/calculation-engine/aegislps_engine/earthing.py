@@ -73,26 +73,27 @@ def _wenner_kernel_difference(t: float) -> float:
     return ((3.0 / s1) / s4) / (s4 + s1)
 
 
-def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:
+def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:  # noqa: N803 - compatibility with IEC notation
     """Single vertical rod resistance R1 = (rho / (2*pi*L)) * [ln(4*L/a) - 1]."""
+    length_m = L
     if (
         isinstance(rho, bool)
-        or isinstance(L, bool)
+        or isinstance(length_m, bool)
         or isinstance(a, bool)
-        or not (np.isfinite(rho) and np.isfinite(L) and np.isfinite(a))
+        or not (np.isfinite(rho) and np.isfinite(length_m) and np.isfinite(a))
         or rho <= 0.0
-        or L <= 0.0
+        or length_m <= 0.0
         or a <= 0.0
     ):
         raise ValueError(
-            f"rho, L, and a must be finite and > 0, got rho={rho!r}, L={L!r}, a={a!r}."
+            f"rho, length_m, and a must be finite and > 0, got rho={rho!r}, length_m={length_m!r}, a={a!r}."
         )
-    return float((rho / (2.0 * np.pi * L)) * (np.log((4.0 * L) / a) - 1.0))
+    return float((rho / (2.0 * np.pi * length_m)) * (np.log((4.0 * length_m) / a) - 1.0))
 
 
-def mutual_resistance_rods(rho: float, L: float, s: float) -> float:
+def mutual_resistance_rods(rho: float, L: float, s: float) -> float:  # noqa: N803 - compatibility with IEC notation
     """
-    Pairwise mutual resistance between two identical vertical rods of length L at
+    Pairwise mutual resistance between two identical vertical rods of length length_m at
     spacing s under uniform current leakage, INCLUDING the ground-plane image.
 
     Derivation (half-space, both rods' tops flush with the ground surface, the
@@ -101,35 +102,35 @@ def mutual_resistance_rods(rho: float, L: float, s: float) -> float:
     rod A is the direct term plus the image of A mirrored in the ground plane at
     z = +z:
 
-        R_m = rho/(4*pi*L^2) * (I_dir + I_img), with
+        R_m = rho/(4*pi*length_m^2) * (I_dir + I_img), with
 
-        I_dir = int_0^L int_0^L dz1 dz2 / sqrt(s^2 + (z1-z2)^2)
-              = 2 * [L*asinh(L/s) - sqrt(L^2 + s^2) + s]        (= 2*bracket)
-        I_img = int_0^L int_0^L dz1 dz2 / sqrt(s^2 + (z1+z2)^2)
-              = 2*L*asinh(2L/s) - sqrt(s^2 + 4L^2)
-                - 2*L*asinh(L/s) + 2*sqrt(s^2 + L^2) - s
+        I_dir = int_0^length_m int_0^length_m dz1 dz2 / sqrt(s^2 + (z1-z2)^2)
+              = 2 * [length_m*asinh(length_m/s) - sqrt(length_m^2 + s^2) + s]        (= 2*bracket)
+        I_img = int_0^length_m int_0^length_m dz1 dz2 / sqrt(s^2 + (z1+z2)^2)
+              = 2*length_m*asinh(2L/s) - sqrt(s^2 + 4L^2)
+                - 2*length_m*asinh(length_m/s) + 2*sqrt(s^2 + length_m^2) - s
 
     (the inner integral of the image term is exact:
-     int_0^L dz2 / sqrt(s^2 + (z1+z2)^2) = asinh((z1+L)/s) - asinh(z1/s),
+     int_0^length_m dz2 / sqrt(s^2 + (z1+z2)^2) = asinh((z1+length_m)/s) - asinh(z1/s),
      and the outer integral then follows in closed form).
 
     History: the previous implementation used only the direct term with a
-    rho/(pi L^2) prefactor, i.e. it set I_img = I_dir. That OMITS a real, physical
+    rho/(pi length_m^2) prefactor, i.e. it set I_img = I_dir. That OMITS a real, physical
     contribution. The ratio I_img / I_dir rises MONOTONICALLY with s: 0.160 at
-    s = 0.01 L, 0.244 at s = 0.05 L, 0.308 at s = 0.1 L, 0.767 at s = L, and
-    tends to 1 in the far field s >> L. The omitted term is therefore ~14 % of
-    the total at s = 0.01 L, ~20 % at s = 0.05 L, ~24 % at s = 0.1 L, ~43 % at
-    s = L, and exactly 50 % as s -> inf.
+    s = 0.01 length_m, 0.244 at s = 0.05 length_m, 0.308 at s = 0.1 length_m, 0.767 at s = length_m, and
+    tends to 1 in the far field s >> length_m. The omitted term is therefore ~14 % of
+    the total at s = 0.01 length_m, ~20 % at s = 0.05 length_m, ~24 % at s = 0.1 length_m, ~43 % at
+    s = length_m, and exactly 50 % as s -> inf.
     (It is the direct term that dominates as s -> 0, because only the direct
     integral diverges logarithmically there; the image term stays bounded.)
     Because R_m carries a positive sign in the array combination, omitting the
     image term OVER-estimates the mutual resistance and therefore OVER-states
     array resistance (conservative for sizing, but wrong). Measured against the
-    old shipped form rho/(2 pi L^2) * I_dir at s = L: R_m was 1.487017, i.e.
+    old shipped form rho/(2 pi length_m^2) * I_dir at s = length_m: R_m was 1.487017, i.e.
     +14.15 % above the independent erdep reference 1.3027 and +13.2 % above the
     corrected 1.313986; R_2 was 6.547929, i.e. +1.71 % above erdep 6.4378 and
     +1.34 % above the corrected 6.461413. Including the image term
-    reproduces F(2) = 1.113 at s = L (IEEE 142-2007 Table 4-6 gives 1.16; the
+    reproduces F(2) = 1.113 at s = length_m (IEEE 142-2007 Table 4-6 gives 1.16; the
     erdep closed-form pair coefficient is 1.113), against 1.1281 for the old
     image-free form.
 
@@ -138,54 +139,52 @@ def mutual_resistance_rods(rho: float, L: float, s: float) -> float:
     (coincident rods). Callers combining rods into an array must cap R_m at R_1
     (see ``array_resistance_identical_rods``); this helper returns the uncapped value.
     """
+    length_m = L
     if (
         isinstance(rho, bool)
-        or isinstance(L, bool)
+        or isinstance(length_m, bool)
         or isinstance(s, bool)
-        or not (np.isfinite(rho) and np.isfinite(L) and np.isfinite(s))
+        or not (np.isfinite(rho) and np.isfinite(length_m) and np.isfinite(s))
         or rho <= 0.0
-        or L <= 0.0
+        or length_m <= 0.0
         or s <= 0.0
     ):
         raise ValueError(
-            f"rho, L, and s must be finite and > 0, got rho={rho!r}, L={L!r}, s={s!r}."
+            f"rho, length_m, and s must be finite and > 0, got rho={rho!r}, length_m={length_m!r}, s={s!r}."
         )
     rho_f = float(rho)
-    l_f = float(L)
+    l_f = float(length_m)
     s_f = float(s)
-    # Cancellation-free direct term: -sqrt(s^2+L^2) + s = -L^2/(sqrt(s^2+L^2)+s),
-    # which for s >> L loses no significant digits (the naive difference of two
-    # O(s) quantities loses ~7 digits at s/L = 3e4).
+    # Cancellation-free direct term: -sqrt(s^2+length_m^2) + s = -length_m^2/(sqrt(s^2+length_m^2)+s),
+    # which for s >> length_m loses no significant digits (the naive difference of two
+    # O(s) quantities loses ~7 digits at s/length_m = 3e4).
     i_dir = 2.0 * (
-        l_f * np.arcsinh(l_f / s_f)
-        - (l_f * l_f) / (np.sqrt(l_f * l_f + s_f * s_f) + s_f)
+        l_f * np.arcsinh(l_f / s_f) - (l_f * l_f) / (np.sqrt(l_f * l_f + s_f * s_f) + s_f)
     )
-    # Exact image term: potential of rod A's mirror image (z = 0 .. +L) evaluated on
-    # rod B (z = 0 .. -L). The inner integral is asinh((z1+L)/s) - asinh(z1/s) and the
+    # Exact image term: potential of rod A's mirror image (z = 0 .. +length_m) evaluated on
+    # rod B (z = 0 .. -length_m). The inner integral is asinh((z1+length_m)/s) - asinh(z1/s) and the
     # outer integrates to
-    #   I_img = 2L[asinh(2L/s) - asinh(L/s)] - (sqrt(s^2+4L^2) - 2 sqrt(s^2+L^2) + s)
-    # The radical group is evaluated in a cancellation-free form: for s >> L it is
-    # O(L^2/s) and the naive difference of three O(s) terms loses ~all significant
-    # digits (it can even go negative). Grouping as (sqrt(s^2+4L^2) - s) - 2(sqrt(s^2+L^2) - s)
+    #   I_img = 2L[asinh(2L/s) - asinh(length_m/s)] - (sqrt(s^2+4L^2) - 2 sqrt(s^2+length_m^2) + s)
+    # The radical group is evaluated in a cancellation-free form: for s >> length_m it is
+    # O(length_m^2/s) and the naive difference of three O(s) terms loses ~all significant
+    # digits (it can even go negative). Grouping as (sqrt(s^2+4L^2) - s) - 2(sqrt(s^2+length_m^2) - s)
     # and using the identity sqrt(x^2+k) - x = k/(sqrt(x^2+k) + x) keeps full precision.
     hypot_4l = np.sqrt(s_f * s_f + 4.0 * l_f * l_f)
     hypot_1l = np.sqrt(s_f * s_f + l_f * l_f)
-    sqrt_gap = (
-        (4.0 * l_f * l_f) / (hypot_4l + s_f)
-        - 2.0 * (l_f * l_f) / (hypot_1l + s_f)
-    )
-    i_img = (
-        2.0 * l_f * (np.arcsinh(2.0 * l_f / s_f) - np.arcsinh(l_f / s_f))
-        - sqrt_gap
-    )
+    sqrt_gap = (4.0 * l_f * l_f) / (hypot_4l + s_f) - 2.0 * (l_f * l_f) / (hypot_1l + s_f)
+    i_img = 2.0 * l_f * (np.arcsinh(2.0 * l_f / s_f) - np.arcsinh(l_f / s_f)) - sqrt_gap
     return float((rho_f / (4.0 * np.pi * l_f * l_f)) * (i_dir + i_img))
 
 
 def array_resistance_identical_rods(
-    rho: float, L: float, a: float, n: int, s: float
+    rho: float,
+    L: float,  # noqa: N803 - IEC notation and keyword-call compatibility
+    a: float,
+    n: int,
+    s: float,
 ) -> float:
     """
-    Linear array resistance of n identical vertical rods of length L and radius a at equal
+    Linear array resistance of n identical vertical rods of length length_m and radius a at equal
     spacing s under the equal-current approximation:
         R_n = (1 / n^2) * [n * R_1 + 2 * sum_{k=1}^{n-1} (n - k) * R_m(k * s)]
 
@@ -199,25 +198,23 @@ def array_resistance_identical_rods(
     R_n <= R_1 and non-increasing in n, with the correct coincident-rod limit
     R_n -> R_1 as s -> 0.
     """
+    length_m = L
     if isinstance(n, bool) or not isinstance(n, int) or n < 1:
         raise ValueError(f"n must be an integer >= 1, got {n!r}.")
-    r1 = single_vertical_rod_resistance(rho, L, a)
+    r1 = single_vertical_rod_resistance(rho, length_m, a)
     if n == 1:
         if isinstance(s, bool) or not np.isfinite(s) or s <= 0.0:
             raise ValueError(f"s must be finite and > 0, got {s!r}.")
         return r1
     pair_sum = sum(
-        (n - k) * min(mutual_resistance_rods(rho, L, k * float(s)), r1)
-        for k in range(1, n)
+        (n - k) * min(mutual_resistance_rods(rho, length_m, k * float(s)), r1) for k in range(1, n)
     )
     return float((n * r1 + 2.0 * pair_sum) / float(n * n))
 
 
 def _validate_soil_layer_model(soil: "SoilLayerModel") -> None:
     if not isinstance(soil.is_two_layer, bool):
-        raise ValueError(
-            f"is_two_layer must be a strict boolean, got {soil.is_two_layer!r}."
-        )
+        raise ValueError(f"is_two_layer must be a strict boolean, got {soil.is_two_layer!r}.")
     rho1 = _check_positive_finite_float("rho_upper_ohm_m", soil.rho_upper_ohm_m)
 
     if soil.h_upper_m is not None:
@@ -273,10 +270,7 @@ def _validate_earthing_input(inp: "EarthingAssessmentInput") -> None:
         raise ValueError("soil (SoilLayerModel) is required.")
     _validate_soil_layer_model(inp.soil)
 
-    if (
-        not isinstance(inp.electrode_type, str)
-        or inp.electrode_type not in _VALID_ELECTRODE_TYPES
-    ):
+    if not isinstance(inp.electrode_type, str) or inp.electrode_type not in _VALID_ELECTRODE_TYPES:
         raise ValueError(
             f"Unknown electrode_type {inp.electrode_type!r}; expected one of {_VALID_ELECTRODE_TYPES}."
         )
@@ -287,34 +281,25 @@ def _validate_earthing_input(inp: "EarthingAssessmentInput") -> None:
     if inp.ring_radius_m is not None:
         _check_positive_finite_float("ring_radius_m", inp.ring_radius_m)
     if inp.vertical_rod_length_m is not None:
-        _check_positive_finite_float(
-            "vertical_rod_length_m", inp.vertical_rod_length_m
-        )
+        _check_positive_finite_float("vertical_rod_length_m", inp.vertical_rod_length_m)
     if inp.vertical_rod_spacing_m is not None:
-        _check_positive_finite_float(
-            "vertical_rod_spacing_m", inp.vertical_rod_spacing_m
+        _check_positive_finite_float("vertical_rod_spacing_m", inp.vertical_rod_spacing_m)
+    if inp.vertical_rod_count is not None and (
+        isinstance(inp.vertical_rod_count, bool)
+        or not isinstance(inp.vertical_rod_count, int)
+        or inp.vertical_rod_count < 1
+    ):
+        raise ValueError(
+            f"vertical_rod_count must be an integer >= 1, got {inp.vertical_rod_count!r}."
         )
-    if inp.vertical_rod_count is not None:
-        if (
-            isinstance(inp.vertical_rod_count, bool)
-            or not isinstance(inp.vertical_rod_count, int)
-            or inp.vertical_rod_count < 1
-        ):
-            raise ValueError(
-                f"vertical_rod_count must be an integer >= 1, got {inp.vertical_rod_count!r}."
-            )
     if inp.foundation_perimeter_m is not None:
-        _check_positive_finite_float(
-            "foundation_perimeter_m", inp.foundation_perimeter_m
-        )
+        _check_positive_finite_float("foundation_perimeter_m", inp.foundation_perimeter_m)
     if inp.foundation_area_m2 is not None:
         _check_positive_finite_float("foundation_area_m2", inp.foundation_area_m2)
 
     if inp.electrode_type == "type_b_ring":
         if inp.ring_radius_m is None:
-            raise ValueError(
-                "ring_radius_m is required when electrode_type == 'type_b_ring'."
-            )
+            raise ValueError("ring_radius_m is required when electrode_type == 'type_b_ring'.")
     elif inp.electrode_type == "type_a_vertical":
         if inp.vertical_rod_length_m is None:
             raise ValueError(
@@ -341,14 +326,10 @@ def _validate_earthing_input(inp: "EarthingAssessmentInput") -> None:
                 "foundation_perimeter_m is required when electrode_type == 'foundation'."
             )
         if inp.foundation_area_m2 is None:
-            raise ValueError(
-                "foundation_area_m2 is required when electrode_type == 'foundation'."
-            )
+            raise ValueError("foundation_area_m2 is required when electrode_type == 'foundation'.")
 
     if inp.peak_impulse_current_ka is not None:
-        _check_positive_finite_float(
-            "peak_impulse_current_ka", inp.peak_impulse_current_ka
-        )
+        _check_positive_finite_float("peak_impulse_current_ka", inp.peak_impulse_current_ka)
 
 
 class EarthingAssessmentInput(BaseModel):
@@ -375,9 +356,7 @@ class EarthingAssessmentInput(BaseModel):
     @classmethod
     def _validate_lps_class_field(cls, v):
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator("electrode_type", mode="before")
@@ -420,9 +399,7 @@ class EarthingAssessmentInput(BaseModel):
     def _validate_all(self) -> "EarthingAssessmentInput":
         _validate_earthing_input(self)
         if self.peak_impulse_current_ka is None:
-            self.peak_impulse_current_ka = LPL_FIRST_POSITIVE_PEAK_CURRENT_KA[
-                self.lps_class
-            ]
+            self.peak_impulse_current_ka = LPL_FIRST_POSITIVE_PEAK_CURRENT_KA[self.lps_class]
         return self
 
 
@@ -508,9 +485,8 @@ class EarthingEngine:
         rho1 = _check_positive_finite_float("rho_upper_ohm_m", rho_upper_ohm_m)
         rho2 = _check_positive_finite_float("rho_lower_ohm_m", rho_lower_ohm_m)
         h = _check_positive_finite_float("upper_layer_depth_m", upper_layer_depth_m)
-        if (
-            isinstance(series_tolerance, bool)
-            or not isinstance(series_tolerance, (int, float, np.number))
+        if isinstance(series_tolerance, bool) or not isinstance(
+            series_tolerance, (int, float, np.number)
         ):
             raise ValueError(
                 f"series_tolerance must be a finite number in (0, 1), got {series_tolerance!r}."
@@ -573,9 +549,7 @@ class EarthingEngine:
         return float(rho1 * (1.0 + 4.0 * acc))
 
     @staticmethod
-    def calculate_apparent_resistivity(
-        soil: SoilLayerModel, electrode_depth_m: float
-    ) -> float:
+    def calculate_apparent_resistivity(soil: SoilLayerModel, electrode_depth_m: float) -> float:
         """Apparent resistivity felt by an electrode buried to ``electrode_depth_m``.
 
         Two-layer earth: exact image-series solution, NOT an interpolation.
@@ -619,7 +593,10 @@ class EarthingEngine:
         if not soil.is_two_layer:
             return float(soil.rho_upper_ohm_m)
 
-        assert soil.rho_lower_ohm_m is not None and soil.h_upper_m is not None
+        if soil.rho_lower_ohm_m is None or soil.h_upper_m is None:
+            raise ValueError(
+                "Two-layer apparent resistivity requires lower-layer resistivity and upper-layer depth."
+            )
         rho1 = float(soil.rho_upper_ohm_m)
         rho2 = float(soil.rho_lower_ohm_m)
         h = float(soil.h_upper_m)
@@ -659,7 +636,8 @@ class EarthingEngine:
         rho1 = float(soil.rho_upper_ohm_m)
         if not soil.is_two_layer:
             return rho1, rho1
-        assert soil.rho_lower_ohm_m is not None
+        if soil.rho_lower_ohm_m is None:
+            raise ValueError("Two-layer apparent resistivity requires lower-layer resistivity.")
         rho2 = float(soil.rho_lower_ohm_m)
         h = float(soil.h_upper_m) if soil.h_upper_m is not None else 1.0
         # Evaluate the model itself at a spacing far beyond the layer thickness
@@ -727,14 +705,10 @@ class EarthingEngine:
                 f"Unknown LPS class {lps_class!r}; expected one of {_VALID_LPS_CLASSES}."
             )
         if isinstance(rho, bool) or not isinstance(rho, (int, float, np.number)):
-            raise ValueError(
-                f"Soil resistivity rho must be a finite positive number, got {rho!r}."
-            )
+            raise ValueError(f"Soil resistivity rho must be a finite positive number, got {rho!r}.")
         rho_f = float(rho)
         if not np.isfinite(rho_f) or rho_f <= 0.0:
-            raise ValueError(
-                f"Soil resistivity rho must be finite and > 0 ohm.m, got {rho!r}."
-            )
+            raise ValueError(f"Soil resistivity rho must be finite and > 0 ohm.m, got {rho!r}.")
         if rho_f > 3000.0:
             raise ValueError(
                 f"Soil resistivity rho={rho_f} ohm.m exceeds IEC 62305-3:2024 Figure 5 domain "
@@ -744,8 +718,7 @@ class EarthingEngine:
             if rho_f <= EarthingEngine._L1_CLASS_I_KNEE_RHO:
                 return EarthingEngine._L1_MIN_M
             return float(
-                EarthingEngine._L1_CLASS_I_SLOPE * rho_f
-                + EarthingEngine._L1_CLASS_I_INTERCEPT
+                EarthingEngine._L1_CLASS_I_SLOPE * rho_f + EarthingEngine._L1_CLASS_I_INTERCEPT
             )
         if lps_class == "II":
             if rho_f <= EarthingEngine._L1_CLASS_II_KNEE_RHO:
@@ -757,9 +730,7 @@ class EarthingEngine:
             )
         return EarthingEngine._L1_MIN_M
 
-    def evaluate_earthing_system(
-        self, inp: EarthingAssessmentInput
-    ) -> EarthingAssessmentResult:
+    def evaluate_earthing_system(self, inp: EarthingAssessmentInput) -> EarthingAssessmentResult:
         _validate_earthing_input(inp)
         rho = self.calculate_apparent_resistivity(inp.soil, inp.burial_depth_m)
         l1 = self.get_iec_min_length_l1(inp.lps_class, rho)
@@ -777,7 +748,9 @@ class EarthingEngine:
             warnings.append(TWO_LAYER_METHOD_LABEL)
             deep_limit, rho_lower = self.apparent_resistivity_depth_limit(inp.soil)
             rho_upper = float(inp.soil.rho_upper_ohm_m)
-            if rho_lower > rho_upper and float(inp.burial_depth_m) > float(inp.soil.h_upper_m or math.inf):
+            if rho_lower > rho_upper and float(inp.burial_depth_m) > float(
+                inp.soil.h_upper_m or math.inf
+            ):
                 warnings.append(
                     "Two-layer soil with resistive lower layer (rho_lower "
                     f"{rho_lower:g} ohm.m > upper {inp.soil.rho_upper_ohm_m:g} ohm.m) and "
@@ -799,7 +772,8 @@ class EarthingEngine:
         per_electrode_length_m: float | None = None
 
         if inp.electrode_type == "type_b_ring":
-            assert inp.ring_radius_m is not None
+            if inp.ring_radius_m is None:
+                raise ValueError("ring_radius_m is required for a Type B ring electrode.")
             r_ring = float(inp.ring_radius_m)
             effective_len = float(2.0 * np.pi * r_ring)
             # IEC 62305-3:2024, Clause 5.4.2.3, Equation (1) (p. 36):
@@ -814,19 +788,19 @@ class EarthingEngine:
             # R_ring = (rho / (pi^2 * D)) * ln(4 * D / sqrt(2 * a * h))
             d_ring = 2.0 * r_ring
             equiv_radius = np.sqrt(2.0 * r_cond * h_depth)
-            r_dc = float(
-                (rho / ((np.pi ** 2) * d_ring))
-                * np.log((4.0 * d_ring) / equiv_radius)
-            )
+            r_dc = float((rho / ((np.pi**2) * d_ring)) * np.log((4.0 * d_ring) / equiv_radius))
             trace = f"Type B Ring (R_ring={r_ring}m, depth={h_depth}m, {RING_METHOD_LABEL}): R_stat={r_dc:.4f} ohm"
             warnings.append(RING_METHOD_LABEL)
 
         elif inp.electrode_type == "type_a_vertical":
-            assert (
-                inp.vertical_rod_length_m is not None
-                and inp.vertical_rod_count is not None
-                and inp.vertical_rod_spacing_m is not None
-            )
+            if (
+                inp.vertical_rod_length_m is None
+                or inp.vertical_rod_count is None
+                or inp.vertical_rod_spacing_m is None
+            ):
+                raise ValueError(
+                    "vertical rod length, count, and spacing are required for a Type A vertical electrode."
+                )
             l_rod = float(inp.vertical_rod_length_m)
             n_rods = int(inp.vertical_rod_count)
             s_spacing = float(inp.vertical_rod_spacing_m)
@@ -859,9 +833,7 @@ class EarthingEngine:
                         f"Increase spacing (rule of thumb: >= rod length) for a "
                         f"line-source-valid result."
                     )
-            method_label = (
-                MULTI_ROD_METHOD_LABEL if n_rods > 1 else "Dwight + Mutual Coupling"
-            )
+            method_label = MULTI_ROD_METHOD_LABEL if n_rods > 1 else "Dwight + Mutual Coupling"
             trace = f"Type A Vertical ({n_rods} rods x {l_rod}m, spacing={s_spacing}m, {method_label}): R_stat={r_dc:.2f} ohm"
 
         elif inp.electrode_type == "type_a_horizontal":
@@ -882,17 +854,14 @@ class EarthingEngine:
             #   R = rho/(2*pi*L) * [ln(2L^2/(d*h)) - (2 - ln 2)],  d = conductor_diameter_m.
             # Flat-strip (width-based, k = 1) model is NOT implemented.
             equiv_radius = np.sqrt(2.0 * r_cond * h_depth)
-            r_dc = float(
-                (rho / (np.pi * l_strip))
-                * (np.log(2.0 * l_strip / equiv_radius) - 1.0)
-            )
+            r_dc = float((rho / (np.pi * l_strip)) * (np.log(2.0 * l_strip / equiv_radius) - 1.0))
             trace = f"Type A Horizontal Strip (L={l_strip}m, depth={h_depth}m, Sunde formula): R_stat={r_dc:.2f} ohm"
 
         elif inp.electrode_type == "foundation":
-            assert (
-                inp.foundation_perimeter_m is not None
-                and inp.foundation_area_m2 is not None
-            )
+            if inp.foundation_perimeter_m is None or inp.foundation_area_m2 is None:
+                raise ValueError(
+                    "foundation_perimeter_m and foundation_area_m2 are required for a foundation electrode."
+                )
             perim = float(inp.foundation_perimeter_m)
             area = float(inp.foundation_area_m2)
             effective_len = float(perim)
@@ -955,9 +924,7 @@ class EarthingEngine:
             else LPL_FIRST_POSITIVE_PEAK_CURRENT_KA[inp.lps_class]
         )
         i_peak = peak_ka * 1e3
-        i_critical = max(
-            100.0, (e_critical * rho) / (2.0 * np.pi * max(0.1, r_dc ** 2))
-        )
+        i_critical = max(100.0, (e_critical * rho) / (2.0 * np.pi * max(0.1, r_dc**2)))
 
         # Impulse coefficient A_i = Z_p / R_dc
         impulse_factor = float(1.0 / np.sqrt(1.0 + (i_peak / i_critical)))
@@ -1017,9 +984,7 @@ class EarthingEngine:
             # radius of the enclosed area. The perimeter is NOT the compliance quantity.
             # The 10-ohm disregard (Clause 5.4.2.2) is stated for Type A arrangements only,
             # so it is deliberately NOT applied to a Type B foundation electrode.
-            l1_compliance_value = (
-                float(r_equiv_enclosed) if r_equiv_enclosed is not None else 0.0
-            )
+            l1_compliance_value = float(r_equiv_enclosed) if r_equiv_enclosed is not None else 0.0
             meets_l1 = l1_compliance_value >= l1
             l1_rule_text = (
                 f"foundation enclosed-area equivalent radius r_e >= l1 "
@@ -1044,11 +1009,7 @@ class EarthingEngine:
                 f"(IEC 62305-3:2024 Clause 5.4.2.2 NOTE)."
             )
 
-        status = (
-            "PASS"
-            if (meets_l1 and meets_10)
-            else ("WARNING" if meets_l1 else "NON_COMPLIANT")
-        )
+        status = "PASS" if (meets_l1 and meets_10) else ("WARNING" if meets_l1 else "NON_COMPLIANT")
         r_stat_out = (
             float(r_dc)
             if inp.electrode_type in ("type_b_ring", "type_a_horizontal")

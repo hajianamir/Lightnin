@@ -38,15 +38,11 @@ class IncomingServiceLine(BaseModel):
     service_type: str = "aerial_power"  # aerial_power, buried_power, telecom
     line_length_m: float = 1000.0
     routing_type: str | None = None  # aerial, buried, buried_meshed_earth
-    soil_resistivity_ohm_m: float | None = (
-        None  # for buried A_L correction, Clause A.4 NOTE 3
-    )
+    soil_resistivity_ohm_m: float | None = None  # for buried A_L correction, Clause A.4 NOTE 3
     line_type_factor_ct: float = (
         1.0  # Table A.3: LV/telecom/data/autotransformer=1; separated HV/LV=0.2
     )
-    environmental_factor_ce: float = (
-        1.0  # Table A.4: rural=1, suburban=.5, urban=.1, high-rise=.01
-    )
+    environmental_factor_ce: float = 1.0  # Table A.4: rural=1, suburban=.5, urban=.1, high-rise=.01
     transformer_present: bool = (
         True  # retained for schema compatibility; does not establish separated windings
     )
@@ -75,9 +71,7 @@ class IncomingServiceLine(BaseModel):
     @field_validator("routing_type", mode="before")
     @classmethod
     def _validate_routing_type(cls, value):
-        if value is not None and (
-            not isinstance(value, str) or value not in _VALID_LINE_ROUTINGS
-        ):
+        if value is not None and (not isinstance(value, str) or value not in _VALID_LINE_ROUTINGS):
             raise ValueError(
                 f"Unknown routing_type {value!r}; expected one of {_VALID_LINE_ROUTINGS} or None."
             )
@@ -85,50 +79,31 @@ class IncomingServiceLine(BaseModel):
 
     @model_validator(mode="after")
     def _validate_line(self) -> "IncomingServiceLine":
-        if (
-            not isinstance(self.service_type, str)
-            or self.service_type not in _VALID_SERVICE_TYPES
-        ):
+        if not isinstance(self.service_type, str) or self.service_type not in _VALID_SERVICE_TYPES:
             raise ValueError(
                 f"Unknown service_type {self.service_type!r}; expected one of {_VALID_SERVICE_TYPES}."
             )
         if not math.isfinite(self.line_length_m) or self.line_length_m <= 0.0:
-            raise ValueError(
-                f"line_length_m must be finite and > 0, got {self.line_length_m!r}."
-            )
+            raise ValueError(f"line_length_m must be finite and > 0, got {self.line_length_m!r}.")
         if self.soil_resistivity_ohm_m is not None and (
-            not math.isfinite(self.soil_resistivity_ohm_m)
-            or self.soil_resistivity_ohm_m <= 0.0
+            not math.isfinite(self.soil_resistivity_ohm_m) or self.soil_resistivity_ohm_m <= 0.0
         ):
-            raise ValueError(
-                "soil_resistivity_ohm_m must be finite and > 0 when provided."
-            )
+            raise ValueError("soil_resistivity_ohm_m must be finite and > 0 when provided.")
         if self.line_type_factor_ct not in (0.2, 1.0):
-            raise ValueError(
-                "line_type_factor_ct must match IEC Table A.3 value 0.2 or 1.0."
-            )
+            raise ValueError("line_type_factor_ct must match IEC Table A.3 value 0.2 or 1.0.")
         if self.environmental_factor_ce not in (0.01, 0.1, 0.5, 1.0):
             raise ValueError(
                 "environmental_factor_ce must match IEC Table A.4 value 0.01, 0.1, 0.5, or 1.0."
             )
-        if (
-            self.soil_resistivity_ohm_m is not None
-            and self.effective_routing_type != "buried"
-        ):
-            raise ValueError(
-                "soil_resistivity_ohm_m applies only to ordinary buried line routes."
-            )
+        if self.soil_resistivity_ohm_m is not None and self.effective_routing_type != "buried":
+            raise ValueError("soil_resistivity_ohm_m applies only to ordinary buried line routes.")
         if self.service_type == "aerial_power" and self.routing_type not in (
             None,
             "aerial",
         ):
-            raise ValueError(
-                "service_type='aerial_power' cannot use a buried routing_type."
-            )
+            raise ValueError("service_type='aerial_power' cannot use a buried routing_type.")
         if self.service_type == "buried_power" and self.routing_type == "aerial":
-            raise ValueError(
-                "service_type='buried_power' cannot use aerial routing_type."
-            )
+            raise ValueError("service_type='buried_power' cannot use aerial routing_type.")
         return self
 
     @property
@@ -155,9 +130,7 @@ class IncomingServiceLine(BaseModel):
                 base_area = 40.0 * 0.3 * self.line_length_m
         else:
             base_area = 40.0 * self.line_length_m
-        return float(
-            base_area * self.line_type_factor_ct * self.environmental_factor_ce
-        )
+        return float(base_area * self.line_type_factor_ct * self.environmental_factor_ce)
 
     def calculation_notes(self) -> list[str]:
         """Disclose material line-factor defaults/assumptions for the risk report."""
@@ -167,10 +140,7 @@ class IncomingServiceLine(BaseModel):
                 f"Line {self.id}: routing_type omitted; assumed aerial C_I=1.0, "
                 "the maximum Table A.2 factor. Verify actual route."
             )
-        if (
-            self.effective_routing_type == "buried"
-            and self.soil_resistivity_ohm_m is None
-        ):
+        if self.effective_routing_type == "buried" and self.soil_resistivity_ohm_m is None:
             notes.append(
                 f"Line {self.id}: buried-line soil resistivity omitted; used the Table A.2 "
                 "C_I=0.3 basis (rho=400 ohm.m); apply Clause A.4 NOTE 3 for higher rho."
@@ -210,10 +180,7 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
         raise ValueError(f"occupants_count must be >= 0, got {inp.occupants_count!r}.")
 
     for line in inp.incoming_lines:
-        if (
-            not isinstance(line.service_type, str)
-            or line.service_type not in _VALID_SERVICE_TYPES
-        ):
+        if not isinstance(line.service_type, str) or line.service_type not in _VALID_SERVICE_TYPES:
             raise ValueError(
                 f"Unknown service_type {line.service_type!r}; expected one of {_VALID_SERVICE_TYPES}."
             )
@@ -222,14 +189,9 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
             or not math.isfinite(line.line_length_m)
             or line.line_length_m <= 0.0
         ):
-            raise ValueError(
-                f"line_length_m must be finite and > 0, got {line.line_length_m!r}."
-            )
+            raise ValueError(f"line_length_m must be finite and > 0, got {line.line_length_m!r}.")
 
-    if (
-        not isinstance(inp.lps_class, str)
-        or inp.lps_class not in _VALID_INPUT_LPS_CLASSES
-    ):
+    if not isinstance(inp.lps_class, str) or inp.lps_class not in _VALID_INPUT_LPS_CLASSES:
         raise ValueError(
             f"lps_class must be one of {_VALID_INPUT_LPS_CLASSES}, got {inp.lps_class!r}."
         )
@@ -246,6 +208,9 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
         tws_failure_to_warn_ratio=inp.tws_failure_to_warn_ratio,
         tws_probability_of_detection=inp.tws_probability_of_detection,
         tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
+        tws_complies_with_iec_62793=inp.tws_complies_with_iec_62793,
+        tws_protective_actions_activated=inp.tws_protective_actions_activated,
+        tws_lead_time_sufficient=inp.tws_lead_time_sufficient,
     )
     tws_data_supplied = any(
         value is not None
@@ -258,9 +223,7 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
     if tws_data_supplied and (
         not isinstance(inp.tws_data_source, str) or not inp.tws_data_source.strip()
     ):
-        raise ValueError(
-            "tws_data_source is required when TWS performance data is supplied."
-        )
+        raise ValueError("tws_data_source is required when TWS performance data is supplied.")
     if not tws_data_supplied and inp.tws_data_source is not None:
         raise ValueError(
             "tws_data_source cannot be provided without complete TWS performance data."
@@ -280,13 +243,12 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
     elif inp.fire_risk_level is not None:
         r_f(inp.fire_risk_level)
     else:
-        assert inp.fire_risk_rf is not None
+        if inp.fire_risk_rf is None:
+            raise ValueError("fire_risk_rf is required when fire_risk_level is absent.")
         map_fire_risk_rf(inp.fire_risk_rf)
 
     for src in ("S1", "S2", "S3", "S4"):
-        p_spd(
-            inp.lps_class, inp.has_coordinated_spd, inp.has_coordinated_spd, source=src
-        )
+        p_spd(inp.lps_class, inp.has_coordinated_spd, inp.has_coordinated_spd, source=src)
     loss(inp.loss_category)
 
 
@@ -332,6 +294,9 @@ class ComprehensiveRiskInput(BaseModel):
     has_tws_early_warning: bool
     touch_step_protection_measures: list[str] = Field(default_factory=list)
     touch_step_surface_type: str = "agricultural_concrete"
+    tws_complies_with_iec_62793: bool = False
+    tws_protective_actions_activated: bool = False
+    tws_lead_time_sufficient: bool = False
     tws_failure_to_warn_ratio: float | None = None
     tws_probability_of_detection: float | None = None
     tws_pod_lead_time_min: float | None = None
@@ -339,7 +304,9 @@ class ComprehensiveRiskInput(BaseModel):
     incoming_lines: list[IncomingServiceLine] = Field(default_factory=list)
     fire_risk_rf: float | None = None
     fire_risk_level: str | None = None
-    occupants_count: int = 120  # Unused in current R1 component formulas; retained for schema compatibility
+    occupants_count: int = (
+        120  # Unused in current R1 component formulas; retained for schema compatibility
+    )
     time_in_structure_hours_per_year: float = 8760.0  # IEC 62305-2:2024 Clause B.11 Eq. (B.14) NOTE 1 (p. 70): t_z / 8760 = 1 when unknown
 
     @field_validator(
@@ -365,15 +332,18 @@ class ComprehensiveRiskInput(BaseModel):
     @field_validator("touch_step_protection_measures", mode="before")
     @classmethod
     def _validate_touch_step_measures(cls, value):
-        if not isinstance(value, list) or any(
-            not isinstance(item, str) for item in value
-        ):
-            raise ValueError(
-                "touch_step_protection_measures must be a list of strings."
-            )
+        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+            raise ValueError("touch_step_protection_measures must be a list of strings.")
         return value
 
-    @field_validator("has_coordinated_spd", "has_tws_early_warning", mode="before")
+    @field_validator(
+        "has_coordinated_spd",
+        "has_tws_early_warning",
+        "tws_complies_with_iec_62793",
+        "tws_protective_actions_activated",
+        "tws_lead_time_sufficient",
+        mode="before",
+    )
     @classmethod
     def _require_strict_bool(cls, v):
         if not isinstance(v, bool):
@@ -409,7 +379,15 @@ class ComprehensiveRiskResult(BaseModel):
     risk_components: Risk8Components
     status: str
     risk_assessment_complete: bool = False
+    risk_components_provisional: bool = True
+    risk_component_factors_validated: bool = False
+    risk_acceptance_status: str = "INDETERMINATE"
+    risk_component_scope_note: str = (
+        "Numerical component values are provisional and are not validated for compliance decisions."
+    )
+    # Retained for response compatibility; this incomplete engine must not label controls as required.
     mitigations_required: list[str] = Field(default_factory=list)
+    preliminary_mitigation_considerations: list[str] = Field(default_factory=list)
     calculation_notes: list[str] = Field(default_factory=list)
 
 
@@ -434,9 +412,7 @@ class ComprehensiveRisk2024Engine:
 
         # Structure Collection Area Ad
         ad = (
-            length_m * width_m
-            + 6.0 * height_m * (length_m + width_m)
-            + 9.0 * np.pi * (height_m**2)
+            length_m * width_m + 6.0 * height_m * (length_m + width_m) + 9.0 * np.pi * (height_m**2)
         )
         nd = inp.ng_flashes_per_km2_year * ad * inp.environmental_cd * 1e-6
 
@@ -460,6 +436,9 @@ class ComprehensiveRisk2024Engine:
             tws_failure_to_warn_ratio=inp.tws_failure_to_warn_ratio,
             tws_probability_of_detection=inp.tws_probability_of_detection,
             tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
+            tws_complies_with_iec_62793=inp.tws_complies_with_iec_62793,
+            tws_protective_actions_activated=inp.tws_protective_actions_activated,
+            tws_lead_time_sufficient=inp.tws_lead_time_sufficient,
         )
         p_at_notes = p_at_touch_step_notes(
             lps_class=inp.lps_class,
@@ -471,15 +450,21 @@ class ComprehensiveRisk2024Engine:
             tws_probability_of_detection=inp.tws_probability_of_detection,
             tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
             tws_data_source=inp.tws_data_source,
+            tws_complies_with_iec_62793=inp.tws_complies_with_iec_62793,
+            tws_protective_actions_activated=inp.tws_protective_actions_activated,
+            tws_lead_time_sufficient=inp.tws_lead_time_sufficient,
         )
         p_lps_service = p_lps(inp.lps_class, inp.protection_variant)
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
-        assert inp.fire_risk_level is not None or inp.fire_risk_rf is not None
+        if inp.fire_risk_level is None and inp.fire_risk_rf is None:
+            raise ValueError(
+                "Either fire_risk_level or fire_risk_rf is required for risk evaluation."
+            )
         fire_level = (
             inp.fire_risk_level
             if inp.fire_risk_level is not None
-            else map_fire_risk_rf(inp.fire_risk_rf)  # type: ignore[arg-type]
+            else map_fire_risk_rf(inp.fire_risk_rf)
         )
         pb_val = p_b(
             lps_class=inp.lps_class,
@@ -584,8 +569,10 @@ class ComprehensiveRisk2024Engine:
             risk_components=comp,
             status="INDETERMINATE (unverified Annex A/B factors)",
             risk_assessment_complete=False,
-            mitigations_required=mitigations,
-            calculation_notes=p_at_notes
-            + line_calculation_notes
-            + assessment_limitations,
+            risk_components_provisional=True,
+            risk_component_factors_validated=False,
+            risk_acceptance_status="INDETERMINATE",
+            mitigations_required=[],
+            preliminary_mitigation_considerations=mitigations,
+            calculation_notes=p_at_notes + line_calculation_notes + assessment_limitations,
         )

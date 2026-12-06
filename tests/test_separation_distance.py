@@ -1,7 +1,7 @@
 import json
 import math
-import pytest
 
+import pytest
 from aegislps_domain.models import (
     Building,
     CalculationStatus,
@@ -38,11 +38,7 @@ def _run_single_point(
             height_m=max(15.0, node_z),
             roof_type="flat",
         ),
-        nodes=[
-            ConductorNode(
-                id="n1", x=0.0, y=0.0, z=node_z, node_type="air_termination"
-            )
-        ],
+        nodes=[ConductorNode(id="n1", x=0.0, y=0.0, z=node_z, node_type="air_termination")],
         segments=segments or [],
         separation_points=[
             SeparationPoint(
@@ -68,7 +64,7 @@ def _run_single_point(
 # ---------------------------------------------------------------------------
 
 
-def test_simplified_separation_distance_class_I():
+def test_simplified_separation_distance_class_one():
     res = _run_single_point(
         lps_class="I",
         insulation_medium="air",
@@ -83,7 +79,7 @@ def test_simplified_separation_distance_class_I():
     assert res.status == CalculationStatus.WARNING
 
 
-def test_simplified_separation_distance_class_III_solid_medium():
+def test_simplified_separation_distance_class_three_solid_medium():
     """
     With down_conductor_count omitted, IEC 62305-3:2024 Clause 6.3.2 / Table 13
     requires conservative k_c = 1.0 (not the non-standard segment-count k_c = 0.5),
@@ -307,9 +303,7 @@ def test_invalid_down_conductor_count_rejected(bad_count):
         Project(
             name="Bad Count",
             lps_class="I",
-            building=Building(
-                length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"
-            ),
+            building=Building(length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"),
             down_conductor_count=bad_count,
         )
 
@@ -409,14 +403,8 @@ def test_standards_repository_clause_6_3_parameters_and_no_silent_fallback():
         lps_class="I",
         down_conductor_count=2,
         earth_resistances_within_factor_2=True,
-        building=Building(
-            length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"
-        ),
-        nodes=[
-            ConductorNode(
-                id="n1", x=0.0, y=0.0, z=10.0, node_type="air_termination"
-            )
-        ],
+        building=Building(length_m=20.0, width_m=10.0, height_m=15.0, roof_type="flat"),
+        nodes=[ConductorNode(id="n1", x=0.0, y=0.0, z=10.0, node_type="air_termination")],
         separation_points=[
             SeparationPoint(
                 id="sp1",

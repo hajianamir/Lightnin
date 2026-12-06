@@ -20,10 +20,8 @@ M7 - `earth_rod_sizing.py` stored one diameter per material that both drove the 
 from __future__ import annotations
 
 import pytest
-
 from aegislps_engine.earth_rod_sizing import EarthRodSizingEngine, EarthRodSizingInput
 from aegislps_engine.pv_module import PVArraySpecification, PVEngineeringModule
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -146,9 +144,7 @@ def test_m7_no_material_claims_a_verified_standard_minimum():
 
 
 def test_m7_note_reports_applied_diameter_without_conformance_claim():
-    result = EarthRodSizingEngine().size_earth_rod_system(
-        EarthRodSizingInput(**_rod_kwargs())
-    )
+    result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
 
     joined = "\n".join(result.material_compliance_notes)
     assert "Conforms to IEC 62561-2" not in joined
@@ -158,9 +154,7 @@ def test_m7_note_reports_applied_diameter_without_conformance_claim():
 
 def test_m7_applied_diameter_and_resistance_are_unchanged():
     """Splitting the fields must not move any numeric result."""
-    result = EarthRodSizingEngine().size_earth_rod_system(
-        EarthRodSizingInput(**_rod_kwargs())
-    )
+    result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
 
     assert result.nominal_diameter_mm == 16.0
     assert result.status == "SIZED_AND_COMPLIANT"
@@ -169,21 +163,26 @@ def test_m7_applied_diameter_and_resistance_are_unchanged():
 def test_m7_note_flags_applied_below_a_verified_minimum(monkeypatch):
     """If a verified Table 1 minimum is entered later, a too-small rod is flagged."""
     specs = EarthRodSizingEngine.IEC_62561_2_SPECS
-    monkeypatch.setitem(specs, "copper_bonded_steel", {**specs["copper_bonded_steel"], "standard_min_dia_mm": 25.0})
-
-    result = EarthRodSizingEngine().size_earth_rod_system(
-        EarthRodSizingInput(**_rod_kwargs())
+    monkeypatch.setitem(
+        specs, "copper_bonded_steel", {**specs["copper_bonded_steel"], "standard_min_dia_mm": 25.0}
     )
 
-    assert any("BELOW the IEC 62561-2 Table 1 minimum" in n for n in result.material_compliance_notes)
+    result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
+
+    assert any(
+        "BELOW the IEC 62561-2 Table 1 minimum" in n for n in result.material_compliance_notes
+    )
 
 
 def test_m7_note_confirms_compliance_when_applied_meets_minimum(monkeypatch):
     specs = EarthRodSizingEngine.IEC_62561_2_SPECS
-    monkeypatch.setitem(specs, "copper_bonded_steel", {**specs["copper_bonded_steel"], "standard_min_dia_mm": 14.2})
-
-    result = EarthRodSizingEngine().size_earth_rod_system(
-        EarthRodSizingInput(**_rod_kwargs())
+    monkeypatch.setitem(
+        specs, "copper_bonded_steel", {**specs["copper_bonded_steel"], "standard_min_dia_mm": 14.2}
     )
 
-    assert any("not less than the IEC 62561-2 Table 1 minimum" in n for n in result.material_compliance_notes)
+    result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
+
+    assert any(
+        "not less than the IEC 62561-2 Table 1 minimum" in n
+        for n in result.material_compliance_notes
+    )

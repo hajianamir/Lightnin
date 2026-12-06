@@ -2,7 +2,6 @@
 
 import numpy as np
 import pytest
-
 from aegislps_engine.lemp_engine import HEIDLER_IEC_62305_1, LEMPEngine
 
 
@@ -66,17 +65,13 @@ def test_analytic_derivative_matches_numerical_gradient():
         t_20, "subsequent_negative_025_100", 100.0
     )
     grad_sub_20 = np.gradient(i_sub_20, dt_20)
-    assert np.max(np.abs(didt_sub_20 - grad_sub_20)) < 1e-3 * np.max(
-        np.abs(didt_sub_20)
-    )
+    assert np.max(np.abs(didt_sub_20 - grad_sub_20)) < 1e-3 * np.max(np.abs(didt_sub_20))
 
     i_sub_100, didt_sub_100, _ = LEMPEngine.evaluate_heidler_current(
         t_100, "subsequent_negative_025_100", 100.0
     )
     grad_sub_100 = np.gradient(i_sub_100, dt_100)
-    assert np.max(np.abs(didt_sub_100 - grad_sub_100)) < 1.1e-3 * np.max(
-        np.abs(didt_sub_100)
-    )
+    assert np.max(np.abs(didt_sub_100 - grad_sub_100)) < 1.1e-3 * np.max(np.abs(didt_sub_100))
 
 
 @pytest.mark.parametrize(
@@ -100,9 +95,7 @@ def test_max_di_dt_matches_reference_values():
     """D.5: Reference max di/dt checks for 10/350 (13.66 kA/us) and 0.25/100 (558 kA/us at 100 kA)."""
     t_us = np.linspace(0.0, 100.0, 2_000)
 
-    _, _, max_first_100 = LEMPEngine.evaluate_heidler_current(
-        t_us, "first_positive_10_350", 100.0
-    )
+    _, _, max_first_100 = LEMPEngine.evaluate_heidler_current(t_us, "first_positive_10_350", 100.0)
     assert max_first_100 == pytest.approx(13.66, abs=0.05)
 
     _, _, max_sub_100 = LEMPEngine.evaluate_heidler_current(
@@ -127,9 +120,7 @@ def test_zero_and_finite_for_nonpositive_times(stroke_type: str):
         np.linspace(-10.0, 100.0, 551),
         np.array([0.0]),
     ):
-        current_ka, di_dt, max_di_dt = LEMPEngine.evaluate_heidler_current(
-            grid, stroke_type, 100.0
-        )
+        current_ka, di_dt, max_di_dt = LEMPEngine.evaluate_heidler_current(grid, stroke_type, 100.0)
         assert np.all(np.isfinite(current_ka))
         assert np.all(np.isfinite(di_dt))
         assert np.isfinite(max_di_dt)
@@ -167,9 +158,7 @@ def test_front_and_tail_time_definitions():
     """C: Verify IEC 10%-90% front time T1 = 1.25 * (t90 - t10) and T2 at 0.5 * I_peak on tail."""
     # 1. First positive 10/350 us (I = 100 kA)
     t_front_1 = np.linspace(0.0, 40.0, 200_000)
-    i_front_1, _, _ = LEMPEngine.evaluate_heidler_current(
-        t_front_1, "first_positive_10_350", 100.0
-    )
+    i_front_1, _, _ = LEMPEngine.evaluate_heidler_current(t_front_1, "first_positive_10_350", 100.0)
     peak_idx_1 = int(np.argmax(i_front_1))
     i_peak_1 = float(i_front_1[peak_idx_1])
     t_rise_1 = t_front_1[: peak_idx_1 + 1]
@@ -179,9 +168,7 @@ def test_front_and_tail_time_definitions():
     t1_first = 1.25 * (t90_1 - t10_1)
 
     t_tail_1 = np.linspace(t_front_1[peak_idx_1], 600.0, 200_000)
-    i_tail_1, _, _ = LEMPEngine.evaluate_heidler_current(
-        t_tail_1, "first_positive_10_350", 100.0
-    )
+    i_tail_1, _, _ = LEMPEngine.evaluate_heidler_current(t_tail_1, "first_positive_10_350", 100.0)
     t2_first = float(np.interp(0.5 * i_peak_1, i_tail_1[::-1], t_tail_1[::-1]))
 
     assert t1_first == pytest.approx(10.0, rel=0.01)

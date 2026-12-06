@@ -2,16 +2,17 @@ import pytest
 from aegislps_engine.earth_pit import EarthPitEngine, EarthPitSizingInput
 from aegislps_engine.earth_rod_sizing import EarthRodSizingEngine, EarthRodSizingInput
 
+
 def test_earth_pit_sizing_and_gem_backfill():
     engine = EarthPitEngine()
     inp = EarthPitSizingInput(
         is_disconnect_testing_required=True,
-        traffic_loading_area="car_park", # Class B125
+        traffic_loading_area="car_park",  # Class B125
         electrode_rod_diameter_mm=16.0,
         auger_hole_diameter_mm=100.0,
         treatment_depth_m=3.0,
         enhancement_material="carbon_gem",
-        native_soil_resistivity_ohm_m=150.0
+        native_soil_resistivity_ohm_m=150.0,
     )
     res = engine.evaluate_earth_pit_and_backfill(inp)
     assert res.is_pit_required is True
@@ -29,9 +30,10 @@ def test_earth_pit_sizing_and_gem_backfill():
     assert res.resistance_reduction_percentage > 20.0
     assert res.status == "SIZED_AND_VERIFIED"
 
+
 def test_earth_rod_sizing_multi_material():
     engine = EarthRodSizingEngine()
-    
+
     # 1. Copper bonded steel (5/8" / 16mm)
     inp_cu_bond = EarthRodSizingInput(
         soil_resistivity_ohm_m=120.0,
@@ -45,7 +47,7 @@ def test_earth_rod_sizing_multi_material():
     assert res_cu.nominal_diameter_mm == 16.0
     # IEC 62561-2 Table 1 minimum copper coating thickness for copper-bonded steel is 250 um:
     assert res_cu.coating_thickness_um == 250.0
-    assert res_cu.inter_rod_spacing_rule_m == 6.0 # 2 * 3m = 6m rule
+    assert res_cu.inter_rod_spacing_rule_m == 6.0  # 2 * 3m = 6m rule
     # Dwight single rod: R_1 = (120 / (6*pi)) * (ln(12/0.008) - 1) = 40.1912 ohm;
     # even with zero mutual resistance, R_1 / 4 = 10.0478 > 10.0 ohm requires N >= 5 rods:
     assert res_cu.single_rod_resistance_ohm == pytest.approx(40.19, abs=0.01)

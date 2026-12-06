@@ -18,7 +18,6 @@ k_s = 1 (none) / 0,12 w (mesh) / 1e-4 (solid >= 1 mm), multiplied per shield.
 import math
 
 import pytest
-
 from aegislps_engine.induced_voltage import (
     TABLE_H1_Q_KV_PER_M2,
     InducedVoltageEngine,
@@ -30,14 +29,14 @@ from aegislps_engine.spd_coordination import EquipmentWithstand
 
 # Reference geometry used throughout: 10 m vertical, 20 m horizontal, 5 m mesh,
 # 1 m to the down conductor, 50 kA subsequent stroke.
-BASE = dict(
-    lps_class="I",
-    circuit_vertical_length_m=10.0,
-    circuit_horizontal_length_m=20.0,
-    mesh_width_m=5.0,
-    distance_to_down_conductor_m=1.0,
-    inducing_current_ka=50.0,
-)
+BASE = {
+    "lps_class": "I",
+    "circuit_vertical_length_m": 10.0,
+    "circuit_horizontal_length_m": 20.0,
+    "mesh_width_m": 5.0,
+    "distance_to_down_conductor_m": 1.0,
+    "inducing_current_ka": 50.0,
+}
 
 
 def _h(d: float, w: float, i_ka: float) -> float:
@@ -52,6 +51,7 @@ def _l_prime(d: float, w: float, l_o: float) -> float:
 # ----------------------------------------------------------------------------------
 # Table lookups
 # ----------------------------------------------------------------------------------
+
 
 def test_table_h1_q_values():
     """Table H.1 (p. 127): q = 10 / 7,5 / 5 kV/m^2, III and IV sharing 5."""
@@ -75,8 +75,8 @@ def test_table_h2_kc_rejects_invalid():
     [
         ("none", None, 1.0),
         ("solid", None, 1e-4),
-        ("mesh", 5.0, 0.6),      # 0,12 * 5
-        ("mesh", 0.1, 0.012),    # 0,12 * 0,1
+        ("mesh", 5.0, 0.6),  # 0,12 * 5
+        ("mesh", 0.1, 0.012),  # 0,12 * 0,1
     ],
 )
 def test_table_h3_ks_single(shield, mesh, expected):
@@ -102,6 +102,7 @@ def test_table_h3_invalid():
 # ----------------------------------------------------------------------------------
 # The three equations, against hand calculations
 # ----------------------------------------------------------------------------------
+
 
 def test_eq_h1_direct_flash_hand_calculation():
     """Eq. (H.1), k_c = 0,44 for 4 down conductors, no shield (k_s2 = 1)."""
@@ -181,10 +182,11 @@ def test_environment_factor_applies_to_h2_only():
 # Annex H zeroing conditions (quoted in the source)
 # ----------------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"zone_mesh_width_m": 0.1},          # mesh <= 0,1 m
+        {"zone_mesh_width_m": 0.1},  # mesh <= 0,1 m
         {"zone_mesh_width_m": 0.05},
         {"circuit_shielded_bonded_both_ends": True},
         {"fibre_without_metal": True},
@@ -216,7 +218,9 @@ def test_active_conductors_same_cable_zeroes_only_q():
 
     That condition is NOT in the h = 0 list, so U_i1/U_i3 must remain non-zero.
     """
-    res = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE, active_conductors_same_cable=True))
+    res = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(**BASE, active_conductors_same_cable=True)
+    )
     assert res.q_zeroed is True
     assert res.h_zeroed is False
     assert res.u_i2_kv == 0.0
@@ -227,6 +231,7 @@ def test_active_conductors_same_cable_zeroes_only_q():
 # ----------------------------------------------------------------------------------
 # Integration with Clause C.2.3.5 / C.1
 # ----------------------------------------------------------------------------------
+
 
 def test_equipment_withstand_from_annex_h_selects_max_by_default():
     box = []
@@ -279,6 +284,7 @@ def test_shielded_installation_yields_zero_and_restores_full_withstand():
 # Domain validation
 # ----------------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "bad",
     [
@@ -289,7 +295,7 @@ def test_shielded_installation_yields_zero_and_restores_full_withstand():
         {"inducing_current_ka": 0.0},
         {"environment_factor_ce": 0.0},
         {"lps_class": "V"},
-        {"shield_type": "mesh"},              # width missing
+        {"shield_type": "mesh"},  # width missing
         {"shield_type": "bogus"},
         {"zone_mesh_width_m": 0.0},
         {"circuit_vertical_length_m": float("nan")},

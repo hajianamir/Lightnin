@@ -134,9 +134,7 @@ class GLTF3DExporter:
             if len(ring_pts) >= 3:
                 cx = sum(p[0] for p in ring_pts) / len(ring_pts)
                 cz = sum(p[2] for p in ring_pts) / len(ring_pts)
-                ordered = sorted(
-                    ring_pts, key=lambda p: math.atan2(p[2] - cz, p[0] - cx)
-                )
+                ordered = sorted(ring_pts, key=lambda p: math.atan2(p[2] - cz, p[0] - cx))
                 for idx in range(len(ordered)):
                     line_vertices.append(ordered[idx])
                     line_vertices.append(ordered[(idx + 1) % len(ordered)])
@@ -173,13 +171,11 @@ class GLTF3DExporter:
 
         if line_vertices:
             packed = b"".join(
-                struct.pack("<3f", float(p[0]), float(p[1]), float(p[2]))
-                for p in line_vertices
+                struct.pack("<3f", float(p[0]), float(p[1]), float(p[2])) for p in line_vertices
             )
             # Re-unpack exact float32 values so accessor min/max match IEEE-754 float32 bytes
             unpacked = [
-                struct.unpack_from("<3f", packed, i * 12)
-                for i in range(len(line_vertices))
+                struct.unpack_from("<3f", packed, i * 12) for i in range(len(line_vertices))
             ]
             min_bounds = [
                 min(v[0] for v in unpacked),

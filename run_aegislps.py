@@ -7,12 +7,10 @@ reports readiness only after the HTTP health endpoint responds.
 
 from __future__ import annotations
 
-from collections import deque
-from collections.abc import Callable, Sequence
 import argparse
+import contextlib
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
@@ -20,6 +18,10 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import deque
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent
 PACKAGE_REL_PATHS: tuple[str, ...] = (
@@ -52,10 +54,14 @@ def _build_child_env() -> dict[str, str]:
 
 
 def check_server_readiness(health_url: str, request_timeout_s: float = 1.0) -> bool:
-    """Return True iff GET `health_url` returns HTTP 200 with JSON status 'ok'."""
-    req = urllib.request.Request(health_url, method="GET")
+    """Return True iff an HTTP(S) health URL returns HTTP 200 and JSON status 'ok'."""
     try:
-        with urllib.request.urlopen(req, timeout=request_timeout_s) as resp:
+        parsed_url = urlsplit(health_url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            return False
+        req = urllib.request.Request(health_url, method="GET")  # noqa: S310 - scheme validated above
+        # The URL scheme is explicitly restricted to HTTP(S) immediately above.
+        with urllib.request.urlopen(req, timeout=request_timeout_s) as resp:  # noqa: S310
             if resp.status != 200:
                 return False
             payload = json.loads(resp.read().decode("utf-8"))
@@ -70,7 +76,7 @@ def check_server_readiness(health_url: str, request_timeout_s: float = 1.0) -> b
         return False
 
 
-def _start_stream_drain(stream, tail_buffer: Deque[str]) -> threading.Thread:
+def _start_stream_drain(stream, tail_buffer: deque[str]) -> threading.Thread:
     def _reader() -> None:
         if stream is None:
             return
@@ -98,7 +104,7 @@ def _terminate_process(proc: subprocess.Popen) -> None:
         proc.wait(timeout=2.0)
 
 
-def _format_stderr_tail(stderr_tail: Deque[str]) -> str:
+def _format_stderr_tail(stderr_tail: deque[str]) -> str:
     if not stderr_tail:
         return "  (no stderr output captured)"
     return "\n".join(f"  {line}" for line in stderr_tail)
@@ -187,8 +193,8 @@ def run_launcher(
         flush=True,
     )
 
-    stderr_tail: Deque[str] = deque(maxlen=40)
-    stdout_tail: Deque[str] = deque(maxlen=40)
+    stderr_tail: deque[str] = deque(maxlen=40)
+    stdout_tail: deque[str] = deque(maxlen=40)
     proc = spawn(
         cmd,
         stdout=subprocess.PIPE,
@@ -276,15 +282,11 @@ def run_launcher(
         if proc.stdout is not None:
             proc.stdout.close()
         if previous_sigterm is not None:
-            try:
+            with contextlib.suppress(ValueError):
                 signal.signal(signal.SIGTERM, previous_sigterm)
-            except ValueError:
-                pass
         if previous_sigint is not None:
-            try:
+            with contextlib.suppress(ValueError):
                 signal.signal(signal.SIGINT, previous_sigint)
-            except ValueError:
-                pass
 
 
 def main(argv: Sequence[str] | None = None) -> None:

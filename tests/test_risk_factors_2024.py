@@ -1,8 +1,6 @@
 """Reference, consistency, and validation tests for IEC 62305-2:2024 risk factors (Step 2.5 — H3)."""
 
-import math
 import pytest
-
 from aegislps_engine.comprehensive_risk import (
     ComprehensiveRisk2024Engine,
     ComprehensiveRiskInput,
@@ -19,7 +17,6 @@ from aegislps_engine.risk_factors import (
     r_f,
     r_p,
 )
-
 
 # ---------------------------------------------------------------------------
 # 1. Table B.3 Reference Tests — IEC 62305-2:2024 Annex B, Table B.3 (p. 56)
@@ -306,18 +303,18 @@ def test_equation_b4_pb_product_all_combinations(
 def test_rp_applied_once_in_pb_and_legacy_half_factor_removed():
     """Confirm automatic provisions enter solely via r_p in P_B (no 0.5 double-counting in L_F)."""
     eng = RiskManagementEngine()
-    base_kwargs = dict(
-        structure_length_m=30.0,
-        structure_width_m=20.0,
-        structure_height_m=15.0,
-        ng_flashes_per_km2_year=2.5,
-        environmental_cd=1.0,
-        lps_class="I",
-        fire_risk_rf=0.01,
-        has_coordinated_spd=True,
-        time_in_structure_hours_per_year=2190.0,
-        loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
-    )
+    base_kwargs = {
+        "structure_length_m": 30.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 2.5,
+        "environmental_cd": 1.0,
+        "lps_class": "I",
+        "fire_risk_rf": 0.01,
+        "has_coordinated_spd": True,
+        "time_in_structure_hours_per_year": 2190.0,
+        "loss_category": "normal",  # Test fixture assumption: normal-loss structure. Not a default.
+    }
     base = eng.evaluate_r1_risk(
         RiskAssessmentInput(
             **base_kwargs,
@@ -376,21 +373,21 @@ def test_cross_engine_consistency_pb_pspd_and_loss(
     risk_eng = RiskManagementEngine()
     comp_eng = ComprehensiveRisk2024Engine()
 
-    common = dict(
-        structure_length_m=35.0,
-        structure_width_m=22.0,
-        structure_height_m=14.0,
-        ng_flashes_per_km2_year=3.0,
-        environmental_cd=0.5,
-        lps_class=lps_class,
-        structure_type="continuous_rc_or_metal_framework",
-        protection_variant=variant,
-        provisions="passive_or_manual",
-        fire_risk_rf=0.01,
-        has_coordinated_spd=has_spd,
-        loss_category=loss_category,
-        time_in_structure_hours_per_year=4380.0,
-    )
+    common = {
+        "structure_length_m": 35.0,
+        "structure_width_m": 22.0,
+        "structure_height_m": 14.0,
+        "ng_flashes_per_km2_year": 3.0,
+        "environmental_cd": 0.5,
+        "lps_class": lps_class,
+        "structure_type": "continuous_rc_or_metal_framework",
+        "protection_variant": variant,
+        "provisions": "passive_or_manual",
+        "fire_risk_rf": 0.01,
+        "has_coordinated_spd": has_spd,
+        "loss_category": loss_category,
+        "time_in_structure_hours_per_year": 4380.0,
+    }
 
     res_r = risk_eng.evaluate_r1_risk(RiskAssessmentInput(**common))
     res_c = comp_eng.evaluate_risk(ComprehensiveRiskInput(**common, has_tws_early_warning=True))
@@ -503,16 +500,16 @@ def test_unknown_lps_class_raises_value_error(bad_class):
         p_lps(bad_class)
     with pytest.raises(ValueError):
         p_spd(bad_class, True, True, "S1")
-    base_risk = dict(
-        structure_length_m=30.0,
-        structure_width_m=20.0,
-        structure_height_m=15.0,
-        ng_flashes_per_km2_year=2.5,
-        environmental_cd=1.0,
-        fire_risk_rf=0.01,
-        has_coordinated_spd=True,
-        loss_category="normal",
-    )
+    base_risk = {
+        "structure_length_m": 30.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 2.5,
+        "environmental_cd": 1.0,
+        "fire_risk_rf": 0.01,
+        "has_coordinated_spd": True,
+        "loss_category": "normal",
+    }
     with pytest.raises(ValueError):
         RiskAssessmentInput(**base_risk, lps_class=bad_class)
     with pytest.raises(ValueError):

@@ -1,5 +1,6 @@
-import numpy as np
 from typing import Any
+
+import numpy as np
 
 # IEC 62305-3:2024, Clause 5.2.2.1, Table 2 (p. 21) & Figure 1 NOTE 1 (p. 22):
 # "The protection angle method is not applicable beyond the values marked with • in this Figure 1."
@@ -192,9 +193,7 @@ class ProtectiveAngleEngine:
             ("object_z", object_z),
         ):
             if isinstance(val, bool) or not isinstance(val, (int, float, np.number)):
-                raise ValueError(
-                    f"{name} must be a finite number, not bool; got {val!r}."
-                )
+                raise ValueError(f"{name} must be a finite number, not bool; got {val!r}.")
             fval = float(val)
             if not np.isfinite(fval):
                 raise ValueError(f"{name} must be finite, got {val!r}.")

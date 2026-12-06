@@ -232,9 +232,7 @@ def test_multiservice_spd_exception_must_cover_the_required_s1_and_s3_stresses()
     )
     assert insufficient.status == "NON_COMPLIANT"
     assert insufficient.different_points_exception_applied is None
-    assert any(
-        "do not cover required sources" in item for item in insufficient.findings
-    )
+    assert any("do not cover required sources" in item for item in insufficient.findings)
 
 
 def test_explicitly_required_s1_only_multiservice_spd_can_use_s1_rated_device():
@@ -287,12 +285,8 @@ def test_metallic_port_requires_earthing_point_and_nonmetallic_port_rejects_one(
 def test_invalid_bonding_and_multiservice_spd_evidence_is_rejected():
     ports = [_port("p1", "power"), _port("p2", "signal")]
     with pytest.raises(ValidationError, match="cannot be declared inadequate"):
-        _input(
-            ports, single_conductor_bonding_inadequate_for_transient_equalization=True
-        )
-    with pytest.raises(
-        ValidationError, match="must have its S1/S3 withstand capability"
-    ):
+        _input(ports, single_conductor_bonding_inadequate_for_transient_equalization=True)
+    with pytest.raises(ValidationError, match="must have its S1/S3 withstand capability"):
         _input(ports, multiservice_spd_installed_between_ports=True)
     with pytest.raises(ValidationError, match="requires a multiservice SPD"):
         _input(ports, multiservice_spd_withstands_sources=["S1"])

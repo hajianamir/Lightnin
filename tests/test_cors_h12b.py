@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+from aegislps_api.main import app
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
-
-from aegislps_api.main import app
 
 client = TestClient(app)
 
@@ -65,9 +64,7 @@ def test_cors_responses_never_contain_wildcard_allow_origin() -> None:
 
 
 def test_cors_middleware_config_has_no_wildcard_or_credentials() -> None:
-    cors_middlewares = [
-        m for m in app.user_middleware if m.cls is CORSMiddleware
-    ]
+    cors_middlewares = [m for m in app.user_middleware if m.cls is CORSMiddleware]
     assert len(cors_middlewares) == 1
     kwargs = cors_middlewares[0].kwargs
 

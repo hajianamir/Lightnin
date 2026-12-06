@@ -34,9 +34,7 @@ def _validate_and_normalize_nodes(nodes: list) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for idx, n in enumerate(nodes):
         if not isinstance(n, dict) or "x" not in n or "y" not in n:
-            raise ValueError(
-                f"nodes[{idx}] must be a dict containing required keys 'x' and 'y'."
-            )
+            raise ValueError(f"nodes[{idx}] must be a dict containing required keys 'x' and 'y'.")
         x = _require_finite_coord(f"nodes[{idx}]['x']", n["x"])
         y = _require_finite_coord(f"nodes[{idx}]['y']", n["y"])
         if "z" in n and n["z"] is not None:
@@ -73,11 +71,7 @@ def _validate_segments(
         )
     edges: list[tuple[tuple[float, float], tuple[float, float]]] = []
     for idx, seg in enumerate(segments):
-        if (
-            not isinstance(seg, dict)
-            or "start_node_id" not in seg
-            or "end_node_id" not in seg
-        ):
+        if not isinstance(seg, dict) or "start_node_id" not in seg or "end_node_id" not in seg:
             raise ValueError(
                 f"segments[{idx}] must be a dict with 'start_node_id' and 'end_node_id'."
             )
@@ -137,13 +131,9 @@ class DXFExporter:
 
         air_nodes = [n for n in norm_nodes if n["node_type"] == "air_termination"]
         ring_nodes = [
-            n
-            for n in norm_nodes
-            if n["node_type"] in ("down_conductor", "bonding", "conductor")
+            n for n in norm_nodes if n["node_type"] in ("down_conductor", "bonding", "conductor")
         ]
-        down_nodes = [
-            n for n in norm_nodes if n["node_type"] in ("down_conductor", "earth_point")
-        ]
+        down_nodes = [n for n in norm_nodes if n["node_type"] in ("down_conductor", "earth_point")]
 
         # 2. Conductor rings and interconnecting lines on CONDUCTORS
         for p_start, p_end in segment_edges:

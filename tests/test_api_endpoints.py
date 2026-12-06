@@ -3,11 +3,13 @@ from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
+
 def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
+
 
 def test_separation_distance_endpoint():
     payload = {
@@ -16,14 +18,18 @@ def test_separation_distance_endpoint():
         "building": {"length_m": 20, "width_m": 10, "height_m": 15, "roof_type": "flat"},
         "nodes": [{"id": "n1", "x": 0, "y": 0, "z": 15, "node_type": "air_termination"}],
         "segments": [],
-        "separation_points": [{
-            "id": "sp1",
-            "name": "Test Point",
-            "x": 1, "y": 1, "z": 15,
-            "associated_node_id": "n1",
-            "insulation_medium": "air",
-            "physical_distance_m": 2.0
-        }]
+        "separation_points": [
+            {
+                "id": "sp1",
+                "name": "Test Point",
+                "x": 1,
+                "y": 1,
+                "z": 15,
+                "associated_node_id": "n1",
+                "insulation_medium": "air",
+                "physical_distance_m": 2.0,
+            }
+        ],
     }
     response = client.post("/api/v1/calculations/separation-distance", json=payload)
     assert response.status_code == 200
@@ -32,6 +38,7 @@ def test_separation_distance_endpoint():
     assert data[0]["required_distance_s_m"] == 1.2
     assert data[0]["pass_compliance"] is True
 
+
 def test_separation_note1_requires_explicit_roof_attestation_at_api_boundary():
     payload = {
         "name": "NOTE 1 API Test",
@@ -39,18 +46,22 @@ def test_separation_note1_requires_explicit_roof_attestation_at_api_boundary():
         "building": {"length_m": 20, "width_m": 10, "height_m": 15, "roof_type": "flat"},
         "down_conductor_count": 4,
         "earth_resistances_within_factor_2": True,
-        "separation_points": [{
-            "id": "sp-note1",
-            "name": "Roof route",
-            "x": 1, "y": 1, "z": 15,
-            "associated_node_id": "n1",
-            "insulation_medium": "air",
-            "physical_distance_m": 0.5,
-            "segments": [
-                {"length_m": 5.0, "kc": 0.44, "along_air_termination": True},
-                {"length_m": 6.0, "kc": 0.66},
-            ],
-        }],
+        "separation_points": [
+            {
+                "id": "sp-note1",
+                "name": "Roof route",
+                "x": 1,
+                "y": 1,
+                "z": 15,
+                "associated_node_id": "n1",
+                "insulation_medium": "air",
+                "physical_distance_m": 0.5,
+                "segments": [
+                    {"length_m": 5.0, "kc": 0.44, "along_air_termination": True},
+                    {"length_m": 6.0, "kc": 0.66},
+                ],
+            }
+        ],
     }
     rejected = client.post("/api/v1/calculations/separation-distance", json=payload)
     assert rejected.status_code == 422
@@ -71,14 +82,18 @@ def test_separation_bonded_network_exemption_is_explicit_and_disclosed_at_api():
         "lps_class": "I",
         "bonding_network_iec_62305_4_5_3_installed": True,
         "building": {"length_m": 20, "width_m": 10, "height_m": 15, "roof_type": "flat"},
-        "separation_points": [{
-            "id": "sp-bonded",
-            "name": "Bonded location",
-            "x": 1, "y": 1, "z": 15,
-            "associated_node_id": "n1",
-            "insulation_medium": "air",
-            "physical_distance_m": 0.25,
-        }],
+        "separation_points": [
+            {
+                "id": "sp-bonded",
+                "name": "Bonded location",
+                "x": 1,
+                "y": 1,
+                "z": 15,
+                "associated_node_id": "n1",
+                "insulation_medium": "air",
+                "physical_distance_m": 0.25,
+            }
+        ],
     }
     response = client.post("/api/v1/calculations/separation-distance", json=payload)
     assert response.status_code == 200
@@ -140,14 +155,18 @@ def test_pdf_report_endpoint():
         "building": {"length_m": 20, "width_m": 10, "height_m": 15, "roof_type": "flat"},
         "nodes": [{"id": "n1", "x": 0, "y": 0, "z": 15, "node_type": "air_termination"}],
         "segments": [],
-        "separation_points": [{
-            "id": "sp1",
-            "name": "Test Point",
-            "x": 1, "y": 1, "z": 15,
-            "associated_node_id": "n1",
-            "insulation_medium": "air",
-            "physical_distance_m": 2.0
-        }]
+        "separation_points": [
+            {
+                "id": "sp1",
+                "name": "Test Point",
+                "x": 1,
+                "y": 1,
+                "z": 15,
+                "associated_node_id": "n1",
+                "insulation_medium": "air",
+                "physical_distance_m": 2.0,
+            }
+        ],
     }
     response = client.post("/api/v1/reports/pdf", json=payload)
     assert response.status_code == 200

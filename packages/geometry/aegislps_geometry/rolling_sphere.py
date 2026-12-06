@@ -1,7 +1,7 @@
 import math
 from typing import Any
-import numpy as np
 
+import numpy as np
 
 # Source: IEC 62305-3:2024, Clause 5.2.2.1, Table 2 (p. 21),
 # "Values of rolling sphere radius, mesh size and protection angle
@@ -49,37 +49,37 @@ def rolling_sphere_radius_m(lps_class: str) -> float:
     return float(ROLLING_SPHERE_RADIUS_M_BY_CLASS[cls])
 
 
-def protected_radius_at_height(R: float, h: float, z: float) -> float:
+def protected_radius_at_height(
+    R: float,  # noqa: N803 - IEC notation and keyword-call compatibility
+    h: float,
+    z: float,
+) -> float:
     """
-    Calculate the horizontal protected radius rho(z) at height z around a vertical
-    air-termination rod of tip height h under a rolling sphere of radius R touching
-    both the ground plane (z = 0) and the rod tip.
+    Calculate horizontal protected radius at a target height around a vertical rod.
 
-    Formula:
-        rho_c  = sqrt(2 * R * h - h^2)
-        rho(z) = sqrt(2 * R * h - h^2) - sqrt(2 * R * z - z^2)   for 0 <= z <= h
-        rho(z) = 0.0                                              for z >= h
+    The rolling sphere of radius ``sphere_radius_m`` touches both the ground plane
+    (z = 0) and the rod tip at ``tip_height_m``. For ``0 <= target_height_m <= tip_height_m``:
 
-    Domain:
-        R > 0, 0 <= h <= 2 * R, z >= 0 (all finite, not bool).
-        Raises ValueError if R <= 0, h < 0, h > 2 * R, z < 0, non-finite, or bool.
+        rho_c = sqrt(2 * R * h - h^2)
+        rho(z) = rho_c - sqrt(2 * R * z - z^2)
 
-    Reference values (R = 20 m, h = 10 m):
-        rho(0) = 17.3205 m
-        rho(2) =  8.6027 m
-        rho(5) =  4.0917 m
-        rho(8) =  1.3205 m
+    The protected radius is zero at or above the tip. All inputs must be finite
+    non-boolean numbers; ``R > 0``, ``0 <= h <= 2R``, and ``z >= 0``.
+
+    Reference values for R = 20 m and h = 10 m:
+        rho(0) = 17.3205 m; rho(2) = 8.6027 m;
+        rho(5) = 4.0917 m; rho(8) = 1.3205 m.
     """
     r_val = _require_finite_float("R", R)
     h_val = _require_finite_float("h", h)
     z_val = _require_finite_float("z", z)
 
     if r_val <= 0.0:
-        raise ValueError(f"Sphere radius R must be > 0, got {R}")
+        raise ValueError(f"R must be > 0, got {R}")
     if h_val < 0.0 or h_val > 2.0 * r_val:
-        raise ValueError(f"Rod tip height h must satisfy 0 <= h <= 2R ({2.0 * r_val}), got {h}")
+        raise ValueError(f"h must satisfy 0 <= h <= 2R ({2.0 * r_val}), got {h}")
     if z_val < 0.0:
-        raise ValueError(f"Target height z must be >= 0, got {z}")
+        raise ValueError(f"z must be >= 0, got {z}")
 
     if z_val >= h_val or h_val == 0.0:
         return 0.0
@@ -112,7 +112,7 @@ class RollingSphereEngine:
         rod_x: float,
         rod_y: float,
         rod_height_m: float,
-    ) -> dict:
+    ) -> dict[str, bool | float]:
         """
         Calculates if a target rooftop point is protected under a rolling sphere of radius R
         resting on the reference ground plane (z = 0) and touching an air-termination rod tip

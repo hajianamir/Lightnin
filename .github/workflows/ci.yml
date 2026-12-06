@@ -18,13 +18,19 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
           pip install -e packages/standards-data
           pip install -e packages/domain-model
           pip install -e packages/geometry
           pip install -e packages/reporting
           pip install -e services/calculation-engine
           pip install -e services/api
+      - name: Run Ruff lint and formatting gates
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Run configured mypy gate
+        run: mypy --config-file mypy.toml
       - name: Run Pytest
         run: |
           pytest tests/ --junitxml=junit.xml
@@ -38,8 +44,10 @@ jobs:
         with:
           node-version: '24'
       - name: Install Node dependencies
-        run: |
-          npm install
+        run: npm ci
+      - name: Run frontend tests
+        run: npm test
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=moderate
       - name: Build Web Frontend
-        run: |
-          npm run build --workspace=apps/web
+        run: npm run build --workspace=apps/web

@@ -72,9 +72,7 @@ class TouchStepAssessmentInput(BaseModel):
     @classmethod
     def _validate_lps_class(cls, v):
         if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
+            raise ValueError(f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}.")
         return v
 
     @field_validator("surface_layer_material", mode="before")
@@ -142,7 +140,10 @@ class TouchStepAssessmentInput(BaseModel):
 
     @model_validator(mode="after")
     def _validate_surface_layer_combination(self) -> "TouchStepAssessmentInput":
-        if not math.isfinite(self.surface_layer_thickness_m) or self.surface_layer_thickness_m < 0.0:
+        if (
+            not math.isfinite(self.surface_layer_thickness_m)
+            or self.surface_layer_thickness_m < 0.0
+        ):
             raise ValueError(
                 f"surface_layer_thickness_m must be finite and >= 0, got {self.surface_layer_thickness_m!r}."
             )
@@ -227,14 +228,14 @@ class TouchStepEngine:
         if abs(rho_surf_f - rho_soil_f) < 1.0:
             return 1.0
 
-        c_s = 1.0 - (
-            0.09 * (1.0 - rho_soil_f / rho_surf_f) / (2.0 * h_s_f + 0.09)
-        )
+        c_s = 1.0 - (0.09 * (1.0 - rho_soil_f / rho_surf_f) / (2.0 * h_s_f + 0.09))
         clamped, _note = TouchStepEngine._clamp_cs(c_s, rho_soil_f, rho_surf_f, h_s_f)
         return clamped
 
     @staticmethod
-    def _clamp_cs(c_s: float, rho_soil: float, rho_surface: float, h_surface: float) -> tuple[float, str | None]:
+    def _clamp_cs(
+        c_s: float, rho_soil: float, rho_surface: float, h_surface: float
+    ) -> tuple[float, str | None]:
         """Apply the C_s engineering guards and RETURN a disclosure note.
 
         Both guards move the result in the SAFE direction, but silently
@@ -277,10 +278,7 @@ class TouchStepEngine:
         return float(clamped), note
 
     def evaluate(self, inp: TouchStepAssessmentInput) -> TouchStepAssessmentResult:
-        if (
-            inp.earth_potential_rise_v is None
-            or inp.electrode_equivalent_radius_m is None
-        ):
+        if inp.earth_potential_rise_v is None or inp.electrode_equivalent_radius_m is None:
             raise ValueError(
                 "GPR required: earth_potential_rise_v and electrode_equivalent_radius_m must be provided"
             )
@@ -289,20 +287,11 @@ class TouchStepEngine:
         r_e = _check_positive_finite(
             "electrode_equivalent_radius_m", inp.electrode_equivalent_radius_m
         )
-        rho_soil = _check_positive_finite(
-            "soil_resistivity_ohm_m", inp.soil_resistivity_ohm_m
-        )
-        _check_positive_finite(
-            "peak_impulse_current_ka", inp.peak_impulse_current_ka
-        )
-        _check_positive_finite(
-            "down_conductor_radius_m", inp.down_conductor_radius_m
-        )
+        rho_soil = _check_positive_finite("soil_resistivity_ohm_m", inp.soil_resistivity_ohm_m)
+        _check_positive_finite("peak_impulse_current_ka", inp.peak_impulse_current_ka)
+        _check_positive_finite("down_conductor_radius_m", inp.down_conductor_radius_m)
 
-        if (
-            not isinstance(inp.lps_class, str)
-            or inp.lps_class not in _VALID_LPS_CLASSES
-        ):
+        if not isinstance(inp.lps_class, str) or inp.lps_class not in _VALID_LPS_CLASSES:
             raise ValueError(
                 f"Unknown LPS class {inp.lps_class!r}; expected one of {_VALID_LPS_CLASSES}."
             )
@@ -343,9 +332,7 @@ class TouchStepEngine:
                 inp.surface_layer_resistivity_ohm_m,
             )
             cs = self.calculate_surface_derating_cs(rho_soil, rho_surface, h_s)
-            _raw_cs = 1.0 - (
-                0.09 * (1.0 - rho_soil / rho_surface) / (2.0 * h_s + 0.09)
-            )
+            _raw_cs = 1.0 - (0.09 * (1.0 - rho_soil / rho_surface) / (2.0 * h_s + 0.09))
             _, cs_clamp_note = self._clamp_cs(_raw_cs, rho_soil, rho_surface, h_s)
         else:
             raise ValueError(
@@ -427,9 +414,7 @@ class TouchStepEngine:
 
         mitigations: list[str] = []
         if inp.has_physical_insulation_barrier:
-            mitigations.append(
-                "Physical barrier flagged: credit requires engineer verification"
-            )
+            mitigations.append("Physical barrier flagged: credit requires engineer verification")
         if inp.has_restricted_access_perimeter:
             mitigations.append(
                 "Restricted access perimeter flagged: credit requires engineer verification"
@@ -441,9 +426,7 @@ class TouchStepEngine:
             mitigations.append(
                 "Apply a 5cm layer of asphalt (resistivity >= 10 kOhm.m) within 3m radius"
             )
-            mitigations.append(
-                "Erect physical barrier/fence restricting public access within 3m"
-            )
+            mitigations.append("Erect physical barrier/fence restricting public access within 3m")
         if not step_controlled:
             mitigations.append(
                 "Lay 10cm crushed rock/gravel layer (resistivity >= 3 kOhm.m) over earth electrode zone"
@@ -452,11 +435,7 @@ class TouchStepEngine:
                 "Install equipotential earth mesh ring buried at 0.5m depth around perimeter"
             )
 
-        status = (
-            "COMPLIANT"
-            if (touch_controlled and step_controlled)
-            else "HAZARD_DETECTED"
-        )
+        status = "COMPLIANT" if (touch_controlled and step_controlled) else "HAZARD_DETECTED"
 
         return TouchStepAssessmentResult(
             tolerable_touch_voltage_v=round(u_touch_tol, 1),

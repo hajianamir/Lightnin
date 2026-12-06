@@ -3,11 +3,9 @@ for BOM, PV, HVI, optimization, PEEC, nodal, IFC, and protective_angle Figure 1 
 """
 
 from pathlib import Path
-import math
-import pytest
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
 
+import aegislps_geometry.protective_angle as protective_angle_mod
+import pytest
 from aegislps_api.main import app
 from aegislps_engine.bom_engine import BOMAndLifecycleEngine
 from aegislps_engine.hvi_conductor import (
@@ -28,7 +26,8 @@ from aegislps_engine.peec_thermal import (
     SkewSegment3D,
 )
 from aegislps_engine.pv_module import PVArraySpecification, PVEngineeringModule
-import aegislps_geometry.protective_angle as protective_angle_mod
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 client = TestClient(app)
 
@@ -54,11 +53,23 @@ def test_a1_bom_requires_rod_and_down_conductor_counts_and_rejects_invalid():
     for bad_count in (0, -2, True, False, 4.0, "4"):
         with pytest.raises(ValueError):
             eng.generate_project_bom(
-                "Proj", "I", 30.0, 20.0, 15.0, bad_count, 4  # type: ignore[arg-type]
+                "Proj",
+                "I",
+                30.0,
+                20.0,
+                15.0,
+                bad_count,
+                4,  # type: ignore[arg-type]
             )
         with pytest.raises(ValueError):
             eng.generate_project_bom(
-                "Proj", "I", 30.0, 20.0, 15.0, 4, bad_count  # type: ignore[arg-type]
+                "Proj",
+                "I",
+                30.0,
+                20.0,
+                15.0,
+                4,
+                bad_count,  # type: ignore[arg-type]
             )
 
     res = eng.generate_project_bom(
@@ -203,8 +214,7 @@ def test_b2_pv_numeric_domain_validation():
         with pytest.raises(ValidationError):
             PVArraySpecification(**_valid_pv_kwargs(separation_to_lps_m=bad_sep))
     assert (
-        PVArraySpecification(**_valid_pv_kwargs(separation_to_lps_m=0.0)).separation_to_lps_m
-        == 0.0
+        PVArraySpecification(**_valid_pv_kwargs(separation_to_lps_m=0.0)).separation_to_lps_m == 0.0
     )
 
 
@@ -264,6 +274,13 @@ def _valid_hvi_kwargs(**overrides):
         "down_conductor_route_length_m": 18.0,
         "hvi_conductor_model": "HVI_light_75",
         "ambient_installation_type": "outdoor_façade",
+        "rated_equivalent_separation_s_air_m": 0.75,
+        "maximum_permitted_route_length_m": 25.0,
+        "rated_impulse_withstand_kv": None,
+        "required_lightning_impulse_current_ka": 200.0,
+        "rated_lightning_impulse_current_ka": 200.0,
+        "manufacturer_datasheet_source": "test fixture product data, revision A, table 2",
+        "requires_capacitive_sealing_ground": True,
     }
     base.update(overrides)
     return base
@@ -289,24 +306,56 @@ def test_c1_c4_hvi_requires_all_fields_and_rejects_unknown_enums():
         with pytest.raises(ValidationError):
             HVIConductorSelectionInput(**_valid_hvi_kwargs(lps_class=bad_cls))
 
-    for bad_amb in ("indoor_riser", "buried", ""):
+    for bad_amb in ("  ",):
         with pytest.raises(ValidationError):
             HVIConductorSelectionInput(**_valid_hvi_kwargs(ambient_installation_type=bad_amb))
+    context_only = HVIConductorSelectionInput(
+        **_valid_hvi_kwargs(ambient_installation_type="indoor_riser")
+    )
+    assert context_only.ambient_installation_type == "indoor_riser"
 
-    for bad_model in ("HVI_unknown", "HVI_heavy_120", ""):
-        with pytest.raises(ValidationError):
-            HVIConductorSelectionInput(**_valid_hvi_kwargs(hvi_conductor_model=bad_model))
+    with pytest.raises(ValidationError):
+        HVIConductorSelectionInput(**_valid_hvi_kwargs(hvi_conductor_model="  "))
+
+    # Product identifiers are labels, not a built-in catalogue of assumed ratings.
+    custom_product = HVIConductorSelectionInput(
+        **_valid_hvi_kwargs(hvi_conductor_model="vendor-model-not-in-standard")
+    )
+    assert custom_product.hvi_conductor_model == "vendor-model-not-in-standard"
+
+    incomplete = HVIConductorSelectionInput(
+        lps_class="I",
+        required_equivalent_separation_s_air_m=0.75,
+        down_conductor_route_length_m=18.0,
+        hvi_conductor_model="product-with-no-rating-data",
+        ambient_installation_type="outdoor-façade",
+    )
+    incomplete_result = HVIConductorAssistant().evaluate_hvi_selection(incomplete)
+    assert incomplete_result.status == "INDETERMINATE_PRODUCT_DATA_INCOMPLETE"
+    assert incomplete_result.product_data_complete is False
+    assert incomplete_result.is_adequate_insulation is None
+    assert incomplete_result.length_limit_exceeded is None
+    assert "independently authenticated" in incomplete_result.limitations[0]
+
+    with pytest.raises(ValidationError, match="source is required"):
+        HVIConductorSelectionInput(**_valid_hvi_kwargs(manufacturer_datasheet_source=None))
 
     assistant = HVIConductorAssistant()
-    for amb in ("outdoor_façade", "outdoor_facade"):
+    for amb in ("outdoor-façade", "outdoor_facade"):
         res = assistant.evaluate_hvi_selection(
             HVIConductorSelectionInput(**_valid_hvi_kwargs(ambient_installation_type=amb))
         )
-        assert res.status == "COMPLIANT_APPROVED"
+        assert res.status == "SCREENING_PASS_USER_SUPPLIED_DATA"
+        assert res.is_adequate_insulation is True
+        assert res.is_adequate_lightning_impulse_current is True
+        assert res.product_data_complete is True
 
 
 def test_c2_c3_hvi_positive_finite_lengths():
-    for field in ("required_equivalent_separation_s_air_m", "down_conductor_route_length_m"):
+    for field in (
+        "required_equivalent_separation_s_air_m",
+        "down_conductor_route_length_m",
+    ):
         for bad_val in (0.0, -1.0, float("nan"), float("inf"), True, False):
             with pytest.raises(ValidationError):
                 HVIConductorSelectionInput(**_valid_hvi_kwargs(**{field: bad_val}))
@@ -317,11 +366,60 @@ def test_c2_c3_hvi_positive_finite_lengths():
                 hvi_conductor_model="HVI_standard_90",
                 required_equivalent_separation_s_air_m=0.85,
                 down_conductor_route_length_m=30.0,
+                rated_equivalent_separation_s_air_m=0.90,
+                maximum_permitted_route_length_m=35.0,
+                rated_impulse_withstand_kv=200.0,
             )
         )
     )
     assert res.is_adequate_insulation is True
     assert res.length_limit_exceeded is False
+    assert res.status == "SCREENING_PASS_USER_SUPPLIED_DATA"
+    assert res.rated_impulse_withstand_kv == pytest.approx(200.0)
+    assert res.manufacturer_datasheet_source == "test fixture product data, revision A, table 2"
+    assert "not independently authenticated" in res.limitations[0]
+
+
+def test_hvi_current_capacity_is_compared_and_missing_current_data_is_indeterminate():
+    assistant = HVIConductorAssistant()
+    no_product_current = assistant.evaluate_hvi_selection(
+        HVIConductorSelectionInput(**_valid_hvi_kwargs(rated_lightning_impulse_current_ka=None))
+    )
+    assert no_product_current.status == "INDETERMINATE_PRODUCT_DATA_INCOMPLETE"
+    assert no_product_current.is_adequate_lightning_impulse_current is None
+    assert no_product_current.product_data_complete is False
+
+    insufficient_capacity = assistant.evaluate_hvi_selection(
+        HVIConductorSelectionInput(
+            **_valid_hvi_kwargs(
+                required_lightning_impulse_current_ka=200.0,
+                rated_lightning_impulse_current_ka=150.0,
+            )
+        )
+    )
+    assert insufficient_capacity.is_adequate_lightning_impulse_current is False
+    assert insufficient_capacity.status == "SCREENING_FAIL_USER_SUPPLIED_DATA"
+
+
+def test_hvi_product_ratings_are_explicit_finite_and_source_attributed():
+    rating_fields = (
+        "rated_equivalent_separation_s_air_m",
+        "maximum_permitted_route_length_m",
+        "rated_impulse_withstand_kv",
+        "required_lightning_impulse_current_ka",
+        "rated_lightning_impulse_current_ka",
+    )
+    for field in rating_fields:
+        for invalid in (0.0, -1.0, float("nan"), float("inf"), True, False):
+            with pytest.raises(ValidationError):
+                HVIConductorSelectionInput(**_valid_hvi_kwargs(**{field: invalid}))
+
+    for invalid in ("", "   ", 1):
+        with pytest.raises(ValidationError):
+            HVIConductorSelectionInput(**_valid_hvi_kwargs(manufacturer_datasheet_source=invalid))
+
+    with pytest.raises(ValidationError):
+        HVIConductorSelectionInput(**_valid_hvi_kwargs(requires_capacitive_sealing_ground="true"))
 
 
 # ===========================================================================
@@ -352,9 +450,7 @@ def test_d1_optimization_table2_radius_derivation_and_disagreement_rejection():
         assert inp_agree.target_sphere_radius_m == r_m
 
     with pytest.raises(ValidationError, match="Table 2"):
-        OptimizationInput(
-            **_valid_opt_kwargs(lps_class="I", target_sphere_radius_m=45.0)
-        )
+        OptimizationInput(**_valid_opt_kwargs(lps_class="I", target_sphere_radius_m=45.0))
 
     with pytest.raises(ValidationError):
         OptimizationInput(**_valid_opt_kwargs(lps_class="V"))
@@ -477,7 +573,9 @@ def test_e4_peec_requires_lps_class_and_spacing_without_001m_clamp():
     for bad_d in (0.0, -0.05, float("nan"), float("inf"), True, False):
         with pytest.raises(ValueError):
             PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
-                props, "I", bad_d  # type: ignore[arg-type]
+                props,
+                "I",
+                bad_d,  # type: ignore[arg-type]
             )
 
     res_10mm = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(props, "I", 0.01)
@@ -494,7 +592,9 @@ def test_e5_peec_neumann_rejects_bad_gauss_points_nan_and_zero_length():
     for bad_n in (0, -2, True, False, 4.5):
         with pytest.raises(ValueError):
             PEECThermalEngine.calculate_mutual_inductance_neumann(
-                seg_a, seg_b, num_gauss_points=bad_n  # type: ignore[arg-type]
+                seg_a,
+                seg_b,
+                num_gauss_points=bad_n,  # type: ignore[arg-type]
             )
 
     for bad_coord in (float("nan"), float("inf"), True):
@@ -508,9 +608,7 @@ def test_e5_peec_neumann_rejects_bad_gauss_points_nan_and_zero_length():
     # Elementary closed-form double integral for L = 5 m parallel filaments at d = 0.5 m
     # (formula and source to be confirmed by owner):
     # M = 2e-7 * [5 * asinh(10) - sqrt(25.25) + 0.5] = 2.093235388186e-06 H.
-    m_ij = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_a, seg_b, num_gauss_points=10
-    )
+    m_ij = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_a, seg_b, num_gauss_points=10)
     assert m_ij == pytest.approx(2.093235388186e-06, rel=1e-6)
 
 
@@ -528,9 +626,7 @@ def test_e6_peec_neumann_submillimeter_unclamped_and_nonconvergence_guard():
     # Converged 40-point / closed-form reference = 1.458909915520e-06 H
     seg_half_a = SkewSegment3D(start=(0.0, 0.0, 0.0), end=(1.0, 0.0, 0.0))
     seg_half_b = SkewSegment3D(start=(0.0, 5.0e-4, 0.0), end=(1.0, 5.0e-4, 0.0))
-    m_half = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_half_a, seg_half_b
-    )
+    m_half = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_half_a, seg_half_b)
     assert m_half == pytest.approx(1.458909915520e-06, rel=1e-6)
 
     # Extreme aspect ratio (L = 10 m, d = 1e-7 m) exceeding panel budget raises ValueError
@@ -755,9 +851,7 @@ def test_g1_ifc_importer_rejects_empty_and_non_step_headers():
 
 def test_h1_protective_angle_figure_1_note_1_verbatim_quote():
     src = Path(protective_angle_mod.__file__).read_text(encoding="utf-8")
-    expected_quote = (
-        "The protection angle method is not applicable beyond the values marked with • in this Figure 1."
-    )
+    expected_quote = "The protection angle method is not applicable beyond the values marked with • in this Figure 1."
     assert expected_quote in src
     assert "■" not in src
 
@@ -815,7 +909,15 @@ def test_criterion_d_all_seven_b6_endpoints_422_and_200():
         client.post(
             "/api/v1/calculations/nodal-kc",
             json={
-                "nodes": [{"id": "n1", "x": 0.0, "y": 0.0, "z": 10.0, "node_type": "conductor"}],
+                "nodes": [
+                    {
+                        "id": "n1",
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 10.0,
+                        "node_type": "conductor",
+                    }
+                ],
                 "segments": [
                     {
                         "id": "s1",
@@ -850,8 +952,7 @@ def test_criterion_d_all_seven_b6_endpoints_422_and_200():
         == 200
     )
     assert (
-        client.post("/api/v1/calculations/pv-clearance", json=_valid_pv_kwargs()).status_code
-        == 200
+        client.post("/api/v1/calculations/pv-clearance", json=_valid_pv_kwargs()).status_code == 200
     )
     assert (
         client.post("/api/v1/calculations/hvi-selection", json=_valid_hvi_kwargs()).status_code
@@ -887,9 +988,27 @@ def test_criterion_d_all_seven_b6_endpoints_422_and_200():
             "/api/v1/calculations/nodal-kc",
             json={
                 "nodes": [
-                    {"id": "n1", "x": 0.0, "y": 0.0, "z": 10.0, "node_type": "conductor"},
-                    {"id": "n2", "x": 0.0, "y": 0.0, "z": 0.0, "node_type": "conductor"},
-                    {"id": "n3", "x": 10.0, "y": 0.0, "z": 0.0, "node_type": "conductor"},
+                    {
+                        "id": "n1",
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 10.0,
+                        "node_type": "conductor",
+                    },
+                    {
+                        "id": "n2",
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "node_type": "conductor",
+                    },
+                    {
+                        "id": "n3",
+                        "x": 10.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "node_type": "conductor",
+                    },
                 ],
                 "segments": [
                     {

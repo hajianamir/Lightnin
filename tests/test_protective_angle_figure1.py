@@ -7,9 +7,7 @@ Primary source:
   and are asserted within <= 1.0°).
 """
 
-import math
 import pytest
-
 from aegislps_geometry.protective_angle import (
     MAX_HEIGHTS,
     TABULATED_ANGLES,
@@ -146,9 +144,7 @@ def test_module_constant_heights_match_expected_set_without_extra_points() -> No
         ("IV", 60.0, 22.5),
     ],
 )
-def test_figure1_endpoints_at_h_max(
-    lps_cls: str, h_max: float, expected_end_deg: float
-) -> None:
+def test_figure1_endpoints_at_h_max(lps_cls: str, h_max: float, expected_end_deg: float) -> None:
     """IEC 62305-3:2024 Figure 1 (p. 22) upper-limit endpoints within ±1.5°."""
     alpha_end = ProtectiveAngleEngine.get_protective_angle_deg(lps_cls, h_max)
     assert abs(alpha_end - expected_end_deg) <= 1.5
@@ -157,15 +153,15 @@ def test_figure1_endpoints_at_h_max(
 def test_max_heights_match_iec_table2() -> None:
     """IEC 62305-3:2024 Clause 5.2.2.1, Table 2 (p. 21) & Figure 1 NOTE 1 (p. 22)."""
     expected = {"I": 20.0, "II": 30.0, "III": 45.0, "IV": 60.0}
-    assert MAX_HEIGHTS == expected
-    assert ProtectiveAngleEngine.MAX_HEIGHTS == expected
+    assert expected == MAX_HEIGHTS
+    assert expected == ProtectiveAngleEngine.MAX_HEIGHTS
 
 
 @pytest.mark.parametrize("lps_cls", ["I", "II", "III", "IV"])
 def test_piecewise_linear_interpolation_midpoints_exact(lps_cls: str) -> None:
     """Midpoint between any two consecutive anchors equals exact linear average."""
     pts = EXPECTED_FIGURE_1_ANCHORS[lps_cls]
-    for (h1, _, _), (h2, _, _) in zip(pts[:-1], pts[1:]):
+    for (h1, _, _), (h2, _, _) in zip(pts[:-1], pts[1:], strict=False):
         a1 = ProtectiveAngleEngine.get_protective_angle_deg(lps_cls, h1)
         a2 = ProtectiveAngleEngine.get_protective_angle_deg(lps_cls, h2)
         h_mid = 0.5 * (h1 + h2)
@@ -222,9 +218,7 @@ def test_unknown_lps_class_raises_value_error(bad_class) -> None:
     with pytest.raises(ValueError):
         ProtectiveAngleEngine.get_protective_angle_deg(bad_class, 10.0)
     with pytest.raises(ValueError):
-        ProtectiveAngleEngine().check_object_in_cone(
-            bad_class, 0.0, 0.0, 10.0, 0.0, 2.0, 0.0, 5.0
-        )
+        ProtectiveAngleEngine().check_object_in_cone(bad_class, 0.0, 0.0, 10.0, 0.0, 2.0, 0.0, 5.0)
 
 
 @pytest.mark.parametrize(

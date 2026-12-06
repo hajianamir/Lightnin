@@ -4,16 +4,15 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from aegislps_api.main import app
 from aegislps_engine.optimization import (
+    ROOF_COVERAGE_VERIFICATION_NOTE,
     DesignOptimizationEngine,
     OptimizationInput,
     OptimizationResult,
     ProtectedTarget,
-    ROOF_COVERAGE_VERIFICATION_NOTE,
 )
+from fastapi.testclient import TestClient
 
 EXPECTED_H7_NOTE = (
     "Roof coverage not verified (H7): the optimizer evaluates "
@@ -60,11 +59,18 @@ def test_optimization_result_disclosure_note_converged_and_partial():
     engine = DesignOptimizationEngine()
 
     res_ok = engine.optimize_air_terminations(_converged_input())
-    assert res_ok.status == "CONVERGED"
+    assert res_ok.status == "SEARCH_COMPLETED_ALL_SAMPLED_TARGETS_COVERED"
     assert res_ok.roof_coverage_verification_note == EXPECTED_H7_NOTE
+    assert res_ok.search_method == "simulated_annealing_heuristic"
+    assert res_ok.coverage_basis == "finite_user_supplied_target_coordinates"
+    assert res_ok.target_coverage_certified is False
+    assert res_ok.optimality_certified is False
+    assert "Pareto frontier" in res_ok.limitations[1]
+    assert "Best candidate found" in " ".join(res_ok.diagnostics)
+    assert "Optimal configuration" not in " ".join(res_ok.diagnostics)
 
     res_partial = engine.optimize_air_terminations(_partial_zero_coverage_input())
-    assert res_partial.status == "PARTIAL_COVERAGE"
+    assert res_partial.status == "SEARCH_COMPLETED_WITH_UNCOVERED_SAMPLED_TARGETS"
     assert res_partial.roof_coverage_verification_note == EXPECTED_H7_NOTE
 
     res_default = OptimizationResult(
@@ -73,8 +79,8 @@ def test_optimization_result_disclosure_note_converged_and_partial():
         coverage_percentage=0.0,
         total_rod_cost=0.0,
         iterations_run=0,
-        pareto_score=0.0,
-        status="PARTIAL_COVERAGE",
+        heuristic_objective_score=0.0,
+        status="SEARCH_COMPLETED_WITH_UNCOVERED_SAMPLED_TARGETS",
     )
     assert res_default.roof_coverage_verification_note == EXPECTED_H7_NOTE
 
@@ -115,16 +121,12 @@ def test_optimization_api_endpoint_returns_disclosure_note():
 def test_optimization_strict_xfail_preserved():
     """A4: test_design_optimization_coverage_improvement retains @pytest.mark.xfail(strict=True)."""
     mod_path = Path(__file__).with_name("test_optimization_and_pv.py")
-    spec = importlib.util.spec_from_file_location(
-        "test_optimization_and_pv_mod", mod_path
-    )
+    spec = importlib.util.spec_from_file_location("test_optimization_and_pv_mod", mod_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    marks = getattr(
-        mod.test_design_optimization_coverage_improvement, "pytestmark", []
-    )
+    marks = getattr(mod.test_design_optimization_coverage_improvement, "pytestmark", [])
     xfail_marks = [m for m in marks if m.name == "xfail"]
     assert len(xfail_marks) == 1
     assert xfail_marks[0].kwargs.get("strict") is True

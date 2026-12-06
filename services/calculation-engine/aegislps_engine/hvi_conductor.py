@@ -1,167 +1,298 @@
+"""HVI conductor screening with explicit, user-supplied product ratings.
+
+IEC TS 62561-8 provides requirements for insulating down-conductors, but the
+product-specific separation ratings, impulse ratings, route limits, and terminal
+bonding instructions are not universal constants in the bundled IEC references.
+This module therefore carries no built-in vendor catalogue values. It performs
+only an arithmetic screening against ratings supplied for the selected product;
+it does not certify an installation or verify the cited product documentation.
+"""
+
 import math
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
-# Validated against the installation type already used in this module (plus ASCII facade spelling).
-_VALID_AMBIENT_INSTALLATION_TYPES = ("outdoor_façade", "outdoor_facade")
-_HVI_SPECS = {
-    "HVI_light_75": {
-        "s_equiv_air": 0.75,  # meters equivalent separation in air
-        "s_equiv_solid": 1.50,  # meters equivalent in solid
-        "max_length_m": 25.0,
-        "impulse_withstand_kv": 150.0,
-    },
-    "HVI_standard_90": {
-        "s_equiv_air": 0.90,
-        "s_equiv_solid": 1.80,
-        "max_length_m": 35.0,
-        "impulse_withstand_kv": 200.0,
-    },
-}
 
 
-def _check_positive_finite_float(name: str, v: Any) -> float:
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise ValueError(f"{name} must be a finite number > 0, not bool; got {v!r}.")
-    val = float(v)
-    if not math.isfinite(val) or val <= 0.0:
-        raise ValueError(f"{name} must be finite and > 0, got {v!r}.")
-    return val
+HVI_SCREENING_LIMITATIONS = (
+    "Screening only: results use user-supplied product ratings and source text, "
+    "which are not independently authenticated. This calculation does not verify "
+    "IEC TS 62561-8 conformity, manufacturer instructions, installation details, "
+    "routing, field distribution, or overall lightning-protection compliance. "
+    "A qualified lightning-protection engineer must verify the selected product "
+    "and its installation against current manufacturer documentation and project conditions."
+)
 
 
 class HVIConductorSelectionInput(BaseModel):
+    """Inputs for an HVI product screening; product specifications are never defaulted.
+
+    ``lps_class`` and ``ambient_installation_type`` are retained as project context.
+    They do not alter the comparisons in this module. Vendor-specific values must
+    be entered from the exact product documentation used for the project.
+    """
+
     model_config = ConfigDict(allow_inf_nan=False)
 
-    lps_class: str  # Unused in current evaluate_hvi_selection (validated only); retained for schema compatibility
+    lps_class: str
     required_equivalent_separation_s_air_m: float
     down_conductor_route_length_m: float
-    hvi_conductor_model: str  # HVI_light_75 (s_equiv=0.75m), HVI_standard_90 (s_equiv=0.90m)
-    ambient_installation_type: str  # Unused in current evaluate_hvi_selection; retained for schema compatibility
+    hvi_conductor_model: str
+    ambient_installation_type: str
+    rated_equivalent_separation_s_air_m: float | None = None
+    maximum_permitted_route_length_m: float | None = None
+    # Dielectric impulse withstand voltage is optional and distinct from lightning-current capacity.
+    rated_impulse_withstand_kv: float | None = None
+    required_lightning_impulse_current_ka: float | None = None
+    rated_lightning_impulse_current_ka: float | None = None
+    manufacturer_datasheet_source: str | None = None
+    requires_capacitive_sealing_ground: bool | None = None
 
     @field_validator("lps_class", mode="before")
     @classmethod
-    def _validate_lps_class(cls, v: Any) -> str:
-        if not isinstance(v, str) or v not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {v!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
-        return v
+    def _validate_lps_class(cls, value: Any) -> str:
+        if not isinstance(value, str) or value not in _VALID_LPS_CLASSES:
+            raise ValueError(f"Unknown LPS class {value!r}; expected one of {_VALID_LPS_CLASSES}.")
+        return value
 
     @field_validator(
         "required_equivalent_separation_s_air_m",
         "down_conductor_route_length_m",
+        "rated_equivalent_separation_s_air_m",
+        "maximum_permitted_route_length_m",
+        "rated_impulse_withstand_kv",
+        "required_lightning_impulse_current_ka",
+        "rated_lightning_impulse_current_ka",
         mode="before",
     )
     @classmethod
-    def _validate_positive_lengths(cls, v: Any, info) -> float:
-        return _check_positive_finite_float(info.field_name, v)
+    def _validate_positive_values(cls, value: Any, info) -> float | None:
+        if value is None and info.field_name in {
+            "rated_equivalent_separation_s_air_m",
+            "maximum_permitted_route_length_m",
+            "rated_impulse_withstand_kv",
+            "required_lightning_impulse_current_ka",
+            "rated_lightning_impulse_current_ka",
+        }:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{info.field_name} must be a finite number > 0, not bool.")
+        result = float(value)
+        if not math.isfinite(result) or result <= 0.0:
+            raise ValueError(f"{info.field_name} must be finite and > 0, got {value!r}.")
+        return result
 
-    @field_validator("hvi_conductor_model", mode="before")
+    @field_validator("hvi_conductor_model", "ambient_installation_type", mode="before")
     @classmethod
-    def _validate_model(cls, v: Any) -> str:
-        if not isinstance(v, str) or v not in _HVI_SPECS:
-            raise ValueError(
-                f"Unknown hvi_conductor_model {v!r}; expected one of {tuple(_HVI_SPECS)}."
-            )
-        return v
+    def _validate_nonempty_text(cls, value: Any, info) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{info.field_name} must be a non-empty string.")
+        return value.strip()
 
-    @field_validator("ambient_installation_type", mode="before")
+    @field_validator("manufacturer_datasheet_source", mode="before")
     @classmethod
-    def _validate_ambient_type(cls, v: Any) -> str:
-        if not isinstance(v, str) or v not in _VALID_AMBIENT_INSTALLATION_TYPES:
-            raise ValueError(
-                f"Unknown ambient_installation_type {v!r}; expected one of {_VALID_AMBIENT_INSTALLATION_TYPES}."
+    def _validate_source_text(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("manufacturer_datasheet_source must be non-empty when provided.")
+        return value.strip()
+
+    @field_validator("requires_capacitive_sealing_ground", mode="before")
+    @classmethod
+    def _validate_optional_grounding_requirement(cls, value: Any) -> bool | None:
+        if value is not None and not isinstance(value, bool):
+            raise ValueError("requires_capacitive_sealing_ground must be a boolean or None.")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_source_for_product_ratings(self) -> "HVIConductorSelectionInput":
+        has_product_rating = any(
+            value is not None
+            for value in (
+                self.rated_equivalent_separation_s_air_m,
+                self.maximum_permitted_route_length_m,
+                self.rated_impulse_withstand_kv,
+                self.required_lightning_impulse_current_ka,
+                self.rated_lightning_impulse_current_ka,
+                self.requires_capacitive_sealing_ground,
             )
-        return v
+        )
+        if has_product_rating and self.manufacturer_datasheet_source is None:
+            raise ValueError(
+                "manufacturer_datasheet_source is required when product ratings or requirements are supplied."
+            )
+        if not has_product_rating and self.manufacturer_datasheet_source is not None:
+            raise ValueError(
+                "manufacturer_datasheet_source cannot be supplied without product ratings or requirements."
+            )
+        return self
 
 
 class HVIConductorSelectionResult(BaseModel):
     hvi_conductor_model: str
-    equivalent_separation_distance_se_m: float
+    lps_class: str
+    ambient_installation_type: str
+    equivalent_separation_distance_se_m: float | None
     required_s_air_m: float
-    is_adequate_insulation: bool
-    max_permitted_route_length_m: float
-    length_limit_exceeded: bool
-    requires_capacitive_sealing_ground: bool
+    is_adequate_insulation: bool | None
+    max_permitted_route_length_m: float | None
+    length_limit_exceeded: bool | None
+    rated_impulse_withstand_kv: float | None
+    required_lightning_impulse_current_ka: float | None
+    rated_lightning_impulse_current_ka: float | None
+    is_adequate_lightning_impulse_current: bool | None
+    requires_capacitive_sealing_ground: bool | None
+    manufacturer_datasheet_source: str | None
+    product_data_complete: bool
     status: str
+    independent_engineering_review_status: str = "NOT_REVIEWED"
+    approval_status: str = "NOT_APPROVED"
+    assessment_basis: str
+    limitations: list[str] = Field(default_factory=lambda: [HVI_SCREENING_LIMITATIONS])
     technical_specifications: list[str] = Field(default_factory=list)
 
 
 class HVIConductorAssistant:
-    """
-    High-Voltage Insulated (HVI) Down-Conductor Selection & Verification Engine.
+    """Screen user-provided HVI ratings without asserting product approval.
 
-    Evaluates:
-    - High-voltage impulse dielectric withstand (equivalent separation distance in solid insulation s_e)
-    - Capacitive semi-conductive shield sheath grounding at sealing ends to control electric field stress
-    - Maximum permissible conductor length limits under lightning impulse steepness.
+    IEC TS 62561-8 is the relevant requirements reference for insulating
+    down-conductors, but this assistant does not independently evaluate conformity
+    or replace manufacturer installation instructions. Missing specifications
+    produce indeterminate results rather than inferred model values.
     """
-
-    HVI_SPECS = _HVI_SPECS
 
     def evaluate_hvi_selection(
         self, inp: HVIConductorSelectionInput
     ) -> HVIConductorSelectionResult:
-        if not isinstance(inp.lps_class, str) or inp.lps_class not in _VALID_LPS_CLASSES:
-            raise ValueError(
-                f"Unknown LPS class {inp.lps_class!r}; expected one of {_VALID_LPS_CLASSES}."
-            )
-        if (
-            not isinstance(inp.ambient_installation_type, str)
-            or inp.ambient_installation_type not in _VALID_AMBIENT_INSTALLATION_TYPES
-        ):
-            raise ValueError(
-                f"Unknown ambient_installation_type {inp.ambient_installation_type!r}; "
-                f"expected one of {_VALID_AMBIENT_INSTALLATION_TYPES}."
-            )
-        if not isinstance(inp.hvi_conductor_model, str) or inp.hvi_conductor_model not in self.HVI_SPECS:
-            raise ValueError(
-                f"Unknown hvi_conductor_model {inp.hvi_conductor_model!r}; expected one of {tuple(self.HVI_SPECS)}."
-            )
-        req_s = _check_positive_finite_float(
-            "required_equivalent_separation_s_air_m",
-            inp.required_equivalent_separation_s_air_m,
+        if not isinstance(inp, HVIConductorSelectionInput):
+            raise TypeError("inp must be an HVIConductorSelectionInput instance.")
+
+        rated_separation = inp.rated_equivalent_separation_s_air_m
+        maximum_route_length = inp.maximum_permitted_route_length_m
+        is_adequate = (
+            None
+            if rated_separation is None
+            else rated_separation >= inp.required_equivalent_separation_s_air_m
         )
-        route_len = _check_positive_finite_float(
-            "down_conductor_route_length_m", inp.down_conductor_route_length_m
+        length_exceeded = (
+            None
+            if maximum_route_length is None
+            else inp.down_conductor_route_length_m > maximum_route_length
+        )
+        impulse_current_adequate = (
+            None
+            if inp.required_lightning_impulse_current_ka is None
+            or inp.rated_lightning_impulse_current_ka is None
+            else inp.rated_lightning_impulse_current_ka >= inp.required_lightning_impulse_current_ka
+        )
+        product_data_complete = (
+            rated_separation is not None
+            and maximum_route_length is not None
+            and inp.required_lightning_impulse_current_ka is not None
+            and inp.rated_lightning_impulse_current_ka is not None
+            and inp.requires_capacitive_sealing_ground is not None
+            and inp.manufacturer_datasheet_source is not None
         )
 
-        spec = self.HVI_SPECS[inp.hvi_conductor_model]
+        if not product_data_complete:
+            status = "INDETERMINATE_PRODUCT_DATA_INCOMPLETE"
+        elif is_adequate and not length_exceeded and impulse_current_adequate:
+            status = "SCREENING_PASS_USER_SUPPLIED_DATA"
+        else:
+            status = "SCREENING_FAIL_USER_SUPPLIED_DATA"
 
-        is_adequate = spec["s_equiv_air"] >= req_s
-        len_exceeded = route_len > spec["max_length_m"]
-
-        specs = [
-            f"Rated equivalent separation distance in air: s_e = {spec['s_equiv_air']} m.",
-            f"Rated impulse withstand voltage: {spec['impulse_withstand_kv']} kV (1.2/50 us waveform).",
-            f"Maximum permissible continuous route length: {spec['max_length_m']} m.",
-            "Mandatory capacitive control: Outer semi-conductive sheath must be bonded to equipotential bar at sealing end.",
+        technical_specifications = [
+            f"Product identifier supplied by user: {inp.hvi_conductor_model}.",
+            f"Project LPS class context: {inp.lps_class}; this class is not used to infer product ratings.",
+            f"Installation context supplied by user: {inp.ambient_installation_type}; not evaluated by this screening.",
+            f"Required equivalent separation distance in air: {inp.required_equivalent_separation_s_air_m:g} m.",
+            f"Entered route length: {inp.down_conductor_route_length_m:g} m.",
         ]
-
-        if not is_adequate:
-            specs.append(
-                f"WARNING: Required separation distance ({req_s:.2f}m) exceeds HVI rated s_e ({spec['s_equiv_air']}m). Upgrade to HVI_standard_90 or parallel paths."
+        if rated_separation is None:
+            technical_specifications.append(
+                "No product-rated equivalent separation distance was supplied; insulation adequacy is indeterminate."
             )
-        if len_exceeded:
-            specs.append(
-                f"WARNING: Route length ({route_len}m) exceeds manufacturer max length ({spec['max_length_m']}m)."
+        else:
+            technical_specifications.append(
+                f"User-supplied product equivalent separation rating: {rated_separation:g} m in air."
             )
-
-        status = (
-            "COMPLIANT_APPROVED"
-            if (is_adequate and not len_exceeded)
-            else "NON_COMPLIANT_HAZARD"
+        if maximum_route_length is None:
+            technical_specifications.append(
+                "No maximum route length was supplied; route-length screening is indeterminate."
+            )
+        else:
+            technical_specifications.append(
+                f"User-supplied maximum permitted route length: {maximum_route_length:g} m."
+            )
+        if inp.rated_impulse_withstand_kv is None:
+            technical_specifications.append(
+                "No dielectric impulse-withstand voltage rating was supplied; no voltage-withstand conclusion is made."
+            )
+        else:
+            technical_specifications.append(
+                f"User-supplied dielectric impulse withstand voltage: {inp.rated_impulse_withstand_kv:g} kV."
+            )
+        if inp.required_lightning_impulse_current_ka is None:
+            technical_specifications.append(
+                "No required lightning impulse current was supplied; current-capacity comparison is indeterminate."
+            )
+        else:
+            technical_specifications.append(
+                f"Project-required lightning impulse current: {inp.required_lightning_impulse_current_ka:g} kA."
+            )
+        if inp.rated_lightning_impulse_current_ka is None:
+            technical_specifications.append(
+                "No product-rated lightning impulse current was supplied; current-capacity comparison is indeterminate."
+            )
+        else:
+            technical_specifications.append(
+                f"User-supplied product lightning impulse current rating: "
+                f"{inp.rated_lightning_impulse_current_ka:g} kA."
+            )
+        if inp.requires_capacitive_sealing_ground is None:
+            technical_specifications.append(
+                "Product-specific capacitive sealing-end grounding requirement was not supplied; verify manufacturer instructions."
+            )
+        else:
+            technical_specifications.append(
+                "User-supplied product data "
+                + ("require" if inp.requires_capacitive_sealing_ground else "do not require")
+                + " capacitive sealing-end grounding; verify the exact installation instructions."
+            )
+        if inp.manufacturer_datasheet_source is not None:
+            technical_specifications.append(
+                f"User-supplied product-data source: {inp.manufacturer_datasheet_source}."
+            )
+        technical_specifications.append(
+            "Independent engineering review: NOT REVIEWED; engineering approval: NOT APPROVED."
         )
+        technical_specifications.append(HVI_SCREENING_LIMITATIONS)
 
         return HVIConductorSelectionResult(
             hvi_conductor_model=inp.hvi_conductor_model,
-            equivalent_separation_distance_se_m=spec["s_equiv_air"],
-            required_s_air_m=req_s,
+            lps_class=inp.lps_class,
+            ambient_installation_type=inp.ambient_installation_type,
+            equivalent_separation_distance_se_m=rated_separation,
+            required_s_air_m=inp.required_equivalent_separation_s_air_m,
             is_adequate_insulation=is_adequate,
-            max_permitted_route_length_m=spec["max_length_m"],
-            length_limit_exceeded=len_exceeded,
-            requires_capacitive_sealing_ground=True,
+            max_permitted_route_length_m=maximum_route_length,
+            length_limit_exceeded=length_exceeded,
+            rated_impulse_withstand_kv=inp.rated_impulse_withstand_kv,
+            required_lightning_impulse_current_ka=inp.required_lightning_impulse_current_ka,
+            rated_lightning_impulse_current_ka=inp.rated_lightning_impulse_current_ka,
+            is_adequate_lightning_impulse_current=impulse_current_adequate,
+            requires_capacitive_sealing_ground=inp.requires_capacitive_sealing_ground,
+            manufacturer_datasheet_source=inp.manufacturer_datasheet_source,
+            product_data_complete=product_data_complete,
             status=status,
-            technical_specifications=specs,
+            assessment_basis=(
+                "complete user-supplied product rating comparison"
+                if product_data_complete
+                else "insufficient user-supplied product data for complete screening"
+            ),
+            limitations=[HVI_SCREENING_LIMITATIONS],
+            technical_specifications=technical_specifications,
         )

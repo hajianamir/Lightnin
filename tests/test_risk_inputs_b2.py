@@ -52,9 +52,7 @@ def test_a1_a2_risk_hours_default_8760_and_range_validation():
     eng = RiskManagementEngine()
     res_default = eng.evaluate_r1_risk(inp_default)
     res_explicit = eng.evaluate_r1_risk(
-        RiskAssessmentInput(
-            **_valid_risk_kwargs(), time_in_structure_hours_per_year=8760.0
-        )
+        RiskAssessmentInput(**_valid_risk_kwargs(), time_in_structure_hours_per_year=8760.0)
     )
     assert res_default.risk_r1_loss_of_life == res_explicit.risk_r1_loss_of_life
 
@@ -85,9 +83,7 @@ def test_a1_a2_risk_hours_default_8760_and_range_validation():
         False,
     ):
         with pytest.raises(ValueError):
-            RiskAssessmentInput(
-                **_valid_risk_kwargs(), time_in_structure_hours_per_year=bad_hours
-            )
+            RiskAssessmentInput(**_valid_risk_kwargs(), time_in_structure_hours_per_year=bad_hours)
 
 
 # ---------------------------------------------------------------------------
@@ -224,17 +220,13 @@ def test_b1_incoming_service_line_length_validation_and_unclamped_short_line():
     res_50m = eng.evaluate_risk(
         ComprehensiveRiskInput(
             **_valid_comp_kwargs(),
-            incoming_lines=[
-                IncomingServiceLine(service_type="aerial_power", line_length_m=50.0)
-            ],
+            incoming_lines=[IncomingServiceLine(service_type="aerial_power", line_length_m=50.0)],
         )
     )
     res_100m = eng.evaluate_risk(
         ComprehensiveRiskInput(
             **_valid_comp_kwargs(),
-            incoming_lines=[
-                IncomingServiceLine(service_type="aerial_power", line_length_m=100.0)
-            ],
+            incoming_lines=[IncomingServiceLine(service_type="aerial_power", line_length_m=100.0)],
         )
     )
     assert res_50m.collection_area_al_services_m2 == pytest.approx(2000.0, rel=1e-12)
@@ -283,9 +275,7 @@ def test_b2_comprehensive_risk_field_validators():
 
     for valid_cls in ("none", "I", "II", "III", "IV"):
         assert (
-            ComprehensiveRiskInput(
-                **{**_valid_comp_kwargs(), "lps_class": valid_cls}
-            ).lps_class
+            ComprehensiveRiskInput(**{**_valid_comp_kwargs(), "lps_class": valid_cls}).lps_class
             == valid_cls
         )
 
@@ -293,7 +283,13 @@ def test_b2_comprehensive_risk_field_validators():
         with pytest.raises(ValueError):
             ComprehensiveRiskInput(**{**_valid_comp_kwargs(), "lps_class": bad_cls})
 
-    for bool_field in ("has_coordinated_spd", "has_tws_early_warning"):
+    for bool_field in (
+        "has_coordinated_spd",
+        "has_tws_early_warning",
+        "tws_complies_with_iec_62793",
+        "tws_protective_actions_activated",
+        "tws_lead_time_sufficient",
+    ):
         for bad_bool in (1, 0, "true", None):
             with pytest.raises(ValueError):
                 ComprehensiveRiskInput(**{**_valid_comp_kwargs(), bool_field: bad_bool})
@@ -343,9 +339,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     resp_risk_empty = client.post("/api/v1/calculations/risk", json={})
     assert resp_risk_empty.status_code == 422
 
-    resp_comp_empty = client.post(
-        "/api/v1/calculations/comprehensive-risk-2024", json={}
-    )
+    resp_comp_empty = client.post("/api/v1/calculations/comprehensive-risk-2024", json={})
     assert resp_comp_empty.status_code == 422
 
     resp_risk_ok = client.post("/api/v1/calculations/risk", json=_valid_risk_kwargs())
@@ -354,9 +348,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (30x20x15, Ng=2.5, Cd=1, Class I, normal, t_z=8760):
     # A_D = 11461.7251 m^2, N_D = 0.028654312809 /yr, R_B = N_D * 2e-4 * 5e-2 = 2.8654312809e-7
     assert risk_body["collection_area_ad_m2"] == pytest.approx(11461.7, abs=0.1)
-    assert risk_body["risk_rb_physical_damage"] == pytest.approx(
-        2.8654312809e-7, rel=1e-6
-    )
+    assert risk_body["risk_rb_physical_damage"] == pytest.approx(2.8654312809e-7, rel=1e-6)
     # R1 = R_A + R_B + R_C recomputed here independently from IEC 62305-2:2024 formulas:
     #   R_A = N_D * P_AT * L_T, with P_AT = P_LPS(0.02) * P_am(1.0) * r_t(0.01)
     #         * P_TWS(1.0) = 2e-4 (Tables B.1-B.3, Eq. B.2; default concrete surface),
@@ -372,9 +364,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     _r_c = _nd * 0.01 * (5e-4 * 1.0)
     assert risk_body["risk_ra_touch_step"] == pytest.approx(_r_a, rel=1e-6)
     assert risk_body["risk_rc_internal_systems"] == pytest.approx(_r_c, rel=1e-6)
-    assert risk_body["risk_r1_loss_of_life"] == pytest.approx(
-        _r_a + _r_b + _r_c, rel=1e-6
-    )
+    assert risk_body["risk_r1_loss_of_life"] == pytest.approx(_r_a + _r_b + _r_c, rel=1e-6)
     # R1 must sit below the tolerable risk R_T = 1e-5 /yr (IEC 62305-2:2024 Clause 7.3).
     assert risk_body["risk_r1_loss_of_life"] < risk_body["tolerable_risk_rt"]
     assert risk_body["risk_acceptable"] is None
@@ -389,9 +379,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     comp_body = resp_comp_ok.json()
     # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (40x25x15, Ng=2.5, Cd=1, Class I, normal, t_z=8760):
     # A_D = 1000 + 5850 + 2025*pi = 13211.7251 m^2, N_D = 0.033029312809 /yr, R_B = 3.3029312809e-7
-    assert comp_body["collection_area_ad_structure_m2"] == pytest.approx(
-        13211.7, abs=0.1
-    )
+    assert comp_body["collection_area_ad_structure_m2"] == pytest.approx(13211.7, abs=0.1)
     assert comp_body["risk_components"]["r_b_physical_damage"] == pytest.approx(
         3.3029312809e-7, rel=1e-6
     )
@@ -402,6 +390,11 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert _components["is_r1_acceptable"] is None
     assert comp_body["risk_assessment_complete"] is False
     assert comp_body["status"] == "INDETERMINATE (unverified Annex A/B factors)"
+    assert comp_body["risk_components_provisional"] is True
+    assert comp_body["risk_component_factors_validated"] is False
+    assert comp_body["risk_acceptance_status"] == "INDETERMINATE"
+    assert comp_body["mitigations_required"] == []
+    assert "preliminary_mitigation_considerations" in comp_body
     _sum = (
         _components["r_a_touch_step"]
         + _components["r_b_physical_damage"]

@@ -1,4 +1,5 @@
 import re
+
 import numpy as np
 import pytest
 from aegislps_engine.earthing import (
@@ -7,6 +8,7 @@ from aegislps_engine.earthing import (
     SoilLayerModel,
 )
 from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
+
 
 def test_uq_monte_carlo_convergence():
     engine = UncertaintyQuantificationEngine()
@@ -32,6 +34,7 @@ def test_uq_monte_carlo_convergence():
     assert len(res.histogram_counts) == 12
     assert sum(res.histogram_counts) == 1000
 
+
 def test_uq_sobol_sensitivity_ranking():
     engine = UncertaintyQuantificationEngine()
     cfg = UQSimulationConfig(
@@ -51,6 +54,7 @@ def test_uq_sobol_sensitivity_ranking():
     assert "insulation_medium_km" in sobol
     # Sobol index sum ~ 1.0
     assert pytest.approx(sum(sobol.values()), 0.05) == 1.0
+
 
 def test_uq_violation_probability_boundary():
     engine = UncertaintyQuantificationEngine()
@@ -84,14 +88,14 @@ def test_uq_violation_probability_boundary():
 def test_uq_seed_reproducibility_and_distinct_seeds():
     """A1: Same random_seed gives identical numeric outputs; different seeds differ."""
     engine = UncertaintyQuantificationEngine()
-    base_kwargs = dict(
-        num_samples=1000,
-        lps_class="I",
-        target_clearance_d_m=0.65,
-        nominal_path_length_m=15.0,
-        nominal_soil_rho_ohm_m=100.0,
-        ring_radius_m=15.0,
-    )
+    base_kwargs = {
+        "num_samples": 1000,
+        "lps_class": "I",
+        "target_clearance_d_m": 0.65,
+        "nominal_path_length_m": 15.0,
+        "nominal_soil_rho_ohm_m": 100.0,
+        "ring_radius_m": 15.0,
+    }
     res_a = engine.run_monte_carlo(UQSimulationConfig(random_seed=42, **base_kwargs))
     res_b = engine.run_monte_carlo(UQSimulationConfig(random_seed=42, **base_kwargs))
     res_c = engine.run_monte_carlo(UQSimulationConfig(random_seed=43, **base_kwargs))
@@ -192,16 +196,20 @@ def test_uq_ring_resistance_matches_earthing_type_b_ring(
     samples_rho = rng.lognormal(np.log(100.0), 0.35, cfg.num_samples)
     p95_rho = float(np.percentile(samples_rho, 95))
 
-    expected_p95_earthing = EarthingEngine().evaluate_earthing_system(
-        EarthingAssessmentInput(
-            lps_class="I",
-            soil=SoilLayerModel(is_two_layer=False, rho_upper_ohm_m=p95_rho),
-            electrode_type="type_b_ring",
-            ring_radius_m=ring_radius_m,
-            conductor_diameter_m=conductor_diameter_m,
-            burial_depth_m=burial_depth_m,
+    expected_p95_earthing = (
+        EarthingEngine()
+        .evaluate_earthing_system(
+            EarthingAssessmentInput(
+                lps_class="I",
+                soil=SoilLayerModel(is_two_layer=False, rho_upper_ohm_m=p95_rho),
+                electrode_type="type_b_ring",
+                ring_radius_m=ring_radius_m,
+                conductor_diameter_m=conductor_diameter_m,
+                burial_depth_m=burial_depth_m,
+            )
         )
-    ).stationary_resistance_r_ohm
+        .stationary_resistance_r_ohm
+    )
     assert mc_res.earthing_p95_resistance_ohm == round(expected_p95_earthing, 2)
 
 
@@ -248,9 +256,7 @@ def test_uq_kc_docstring_and_code_parameters_match():
 
     rng = np.random.default_rng(cfg.random_seed)
     samples_l = np.clip(rng.normal(15.0, 1.5, cfg.num_samples), 7.5, 30.0)
-    samples_kc = np.clip(
-        rng.normal(doc_mean, doc_std, cfg.num_samples), doc_clip_min, doc_clip_max
-    )
+    samples_kc = np.clip(rng.normal(doc_mean, doc_std, cfg.num_samples), doc_clip_min, doc_clip_max)
     samples_km = rng.uniform(0.85, 1.0, cfg.num_samples)
     expected_s = 0.08 * (samples_kc / samples_km) * samples_l
 

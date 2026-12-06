@@ -11,10 +11,7 @@ interpolation whose deep limit was the harmonic mean). The oracle checks are:
   * disclosure labels and the contrast caveat.
 """
 
-import math
-
 import pytest
-
 from aegislps_engine.earthing import (
     TWO_LAYER_METHOD_LABEL,
     EarthingAssessmentInput,
@@ -87,9 +84,9 @@ def test_bounded_by_layer_resistivities_and_monotone_in_depth():
         lo, hi = min(rho1, rho2), max(rho1, rho2)
         assert all(lo - 1e-9 <= v <= hi + 1e-9 for v in vals)
         if rho2 > rho1:
-            assert all(b >= a - 1e-12 for a, b in zip(vals, vals[1:]))
+            assert all(b >= a - 1e-12 for a, b in zip(vals, vals[1:], strict=False))
         else:
-            assert all(b <= a + 1e-12 for a, b in zip(vals, vals[1:]))
+            assert all(b <= a + 1e-12 for a, b in zip(vals, vals[1:], strict=False))
 
 
 def test_single_layer_returns_upper_resistivity_for_all_depths():

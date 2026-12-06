@@ -45,7 +45,7 @@ TABLE_H1_Q_KV_PER_M2: dict[str, float] = {
     "I": 10.0,
     "II": 7.5,
     "III": 5.0,
-    "IV": 5.0,   # Table H.1 lists "III/IV" as one column
+    "IV": 5.0,  # Table H.1 lists "III/IV" as one column
 }
 
 # Table H.2 — k_c from the number of down conductors (unshielded structure)
@@ -68,13 +68,9 @@ _H_ZERO_MESH_LIMIT_M = 0.1
 def kc_from_down_conductors(n_down_conductors: int) -> float:
     """IEC 62305-4:2024 Table H.2 (p. 127) — k_c for an unshielded structure."""
     if isinstance(n_down_conductors, bool) or not isinstance(n_down_conductors, int):
-        raise ValueError(
-            f"n_down_conductors must be an integer, got {n_down_conductors!r}."
-        )
+        raise ValueError(f"n_down_conductors must be an integer, got {n_down_conductors!r}.")
     if n_down_conductors < 1:
-        raise ValueError(
-            f"n_down_conductors must be >= 1, got {n_down_conductors!r}."
-        )
+        raise ValueError(f"n_down_conductors must be >= 1, got {n_down_conductors!r}.")
     if n_down_conductors in TABLE_H2_KC_BY_DOWN_CONDUCTORS:
         return TABLE_H2_KC_BY_DOWN_CONDUCTORS[n_down_conductors]
     # Table H.2: ">= 3 -> 0,44" with footnote a: "k_c < 0,44 values are possible
@@ -82,7 +78,9 @@ def kc_from_down_conductors(n_down_conductors: int) -> float:
     return 0.44
 
 
-def ks_coefficient(shield_type: str, mesh_width_m: float | None = None, n_shields: int = 1) -> float:
+def ks_coefficient(
+    shield_type: str, mesh_width_m: float | None = None, n_shields: int = 1
+) -> float:
     """IEC 62305-4:2024 Table H.3 (p. 127) — k_s1 and k_s2 for copper shields.
 
     ``shield_type``: ``"none"`` -> 1 ; ``"mesh"`` -> 0,12 * w ; ``"solid"``
@@ -104,17 +102,13 @@ def ks_coefficient(shield_type: str, mesh_width_m: float | None = None, n_shield
         if mesh_width_m is None:
             raise ValueError("mesh_width_m is required when shield_type == 'mesh'.")
         if isinstance(mesh_width_m, bool) or not isinstance(mesh_width_m, (int, float)):
-            raise ValueError(
-                f"mesh_width_m must be a real number, got {mesh_width_m!r}."
-            )
+            raise ValueError(f"mesh_width_m must be a real number, got {mesh_width_m!r}.")
         w = float(mesh_width_m)
         if not math.isfinite(w) or w <= 0.0:
-            raise ValueError(
-                f"mesh_width_m must be finite and > 0, got {mesh_width_m!r}."
-            )
+            raise ValueError(f"mesh_width_m must be finite and > 0, got {mesh_width_m!r}.")
         single = 0.12 * w
 
-    return float(single ** n_shields)
+    return float(single**n_shields)
 
 
 class InducedVoltageInput(BaseModel):
@@ -129,9 +123,9 @@ class InducedVoltageInput(BaseModel):
     lps_class: str = "III"
 
     # --- circuit geometry (Figure H.1) ---
-    circuit_vertical_length_m: float = Field(gt=0.0)   # l_p
+    circuit_vertical_length_m: float = Field(gt=0.0)  # l_p
     circuit_horizontal_length_m: float = Field(gt=0.0)  # l_o
-    mesh_width_m: float = Field(gt=0.0)               # w
+    mesh_width_m: float = Field(gt=0.0)  # w
     distance_to_down_conductor_m: float = Field(gt=0.0)  # d (H.2, H.4)
 
     # --- lightning current (H.2 / H.4) ---
@@ -149,7 +143,7 @@ class InducedVoltageInput(BaseModel):
     environment_factor_ce: float = 1.0
 
     # --- zeroing conditions stated in Annex H ---
-    zone_mesh_width_m: float | None = None      # <= 0,1 m -> h = 0 / q = 0
+    zone_mesh_width_m: float | None = None  # <= 0,1 m -> h = 0 / q = 0
     circuit_shielded_bonded_both_ends: bool = False
     fibre_without_metal: bool = False
     live_and_pe_twisted: bool = False
@@ -172,7 +166,7 @@ class InducedVoltageInput(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _validate(self) -> "InducedVoltageInput":
+    def _validate(self) -> InducedVoltageInput:
         if self.lps_class not in VALID_LPS_CLASSES_H:
             raise ValueError(
                 f"Unknown lps_class {self.lps_class!r}; expected one of {VALID_LPS_CLASSES_H}."
@@ -190,27 +184,26 @@ class InducedVoltageInput(BaseModel):
                 f"Unknown shield_type {self.shield_type!r}; expected one of {VALID_SHIELD_TYPES_H}."
             )
         if self.shield_type == "mesh" and self.shield_mesh_width_m is None:
+            raise ValueError("shield_mesh_width_m is required when shield_type == 'mesh'.")
+        if self.zone_mesh_width_m is not None and (
+            not math.isfinite(self.zone_mesh_width_m) or self.zone_mesh_width_m <= 0.0
+        ):
             raise ValueError(
-                "shield_mesh_width_m is required when shield_type == 'mesh'."
+                f"zone_mesh_width_m must be finite and > 0, got {self.zone_mesh_width_m!r}."
             )
-        if self.zone_mesh_width_m is not None:
-            if not math.isfinite(self.zone_mesh_width_m) or self.zone_mesh_width_m <= 0.0:
-                raise ValueError(
-                    f"zone_mesh_width_m must be finite and > 0, got {self.zone_mesh_width_m!r}."
-                )
         return self
 
 
 class InducedVoltageResult(BaseModel):
     """Annex H results for the three sources of damage."""
 
-    u_i1_kv: float             # H.2 direct flashes to the structure (S1)
-    u_i2_kv: float             # H.3 flashes near the structure (S2)
-    u_i3_kv: float             # H.4 flashes to the service (S3)
-    h_kv_per_m: float          # induced voltage per metre, Eq. (H.1)/(H.3)
-    l_eq_m: float              # equivalent parallel length l_eq = l_p + l'
-    l_prime_m: float           # l' (horizontal-circuit equivalent length)
-    loop_area_m2: float        # S = (l_p + l_o) * w
+    u_i1_kv: float  # H.2 direct flashes to the structure (S1)
+    u_i2_kv: float  # H.3 flashes near the structure (S2)
+    u_i3_kv: float  # H.4 flashes to the service (S3)
+    h_kv_per_m: float  # induced voltage per metre, Eq. (H.1)/(H.3)
+    l_eq_m: float  # equivalent parallel length l_eq = l_p + l'
+    l_prime_m: float  # l' (horizontal-circuit equivalent length)
+    loop_area_m2: float  # S = (l_p + l_o) * w
     kc: float
     ks1: float
     ks2: float
@@ -270,8 +263,7 @@ class InducedVoltageEngine:
             # grid-like shield coefficient), which is the same Table H.3 value.
             kc = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, 1)
             notes.append(
-                "Annex H Table H.2: shielded structure -> k_c = K_S1 = "
-                f"{kc:.6g} (Table H.3)."
+                f"Annex H Table H.2: shielded structure -> k_c = K_S1 = {kc:.6g} (Table H.3)."
             )
 
         ks1 = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, inp.n_shields)
@@ -284,7 +276,9 @@ class InducedVoltageEngine:
 
         # ---- Eq. (H.1) geometry ---------------------------------------------------
         # h = 0,8 * ln[(d + w)/d] * I     [kV/m] for I in kA
-        h_kv_per_m = 0.0 if h_zeroed else 0.8 * math.log((d + w) / d) * float(inp.inducing_current_ka)
+        h_kv_per_m = (
+            0.0 if h_zeroed else 0.8 * math.log((d + w) / d) * float(inp.inducing_current_ka)
+        )
 
         # l' = l_o * w * ln[(d + l_o)/d] / [l_o * ln[(d + w)/d]]
         #    = w * ln[(d + l_o)/d] / ln[(d + w)/d]     (the l_o cancels)

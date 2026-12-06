@@ -2,9 +2,8 @@
 
 import inspect
 
-import pytest
-
 import aegislps_geometry.rolling_sphere as rs_module
+import pytest
 from aegislps_geometry.rolling_sphere import (
     ROLLING_SPHERE_RADIUS_M_BY_CLASS,
     RollingSphereEngine,

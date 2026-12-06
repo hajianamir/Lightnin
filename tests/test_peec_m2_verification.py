@@ -20,8 +20,8 @@ below is derived directly by integrating 1 / sqrt((x_1 - x_2)^2 + d^2) over
 """
 
 import math
-import pytest
 
+import pytest
 from aegislps_engine.peec_thermal import PEECThermalEngine, SkewSegment3D
 
 
@@ -35,9 +35,7 @@ def _parallel_equal_filaments_closed_form_h(length_m: float, spacing_m: float) -
     filament integral is not in `docs/`).
     """
     return 2.0e-7 * (
-        length_m * math.asinh(length_m / spacing_m)
-        - math.hypot(length_m, spacing_m)
-        + spacing_m
+        length_m * math.asinh(length_m / spacing_m) - math.hypot(length_m, spacing_m) + spacing_m
     )
 
 
@@ -71,9 +69,7 @@ def test_m2_parallel_equal_filaments_match_closed_form_within_1e6(
     assert m_computed == pytest.approx(expected_h, rel=1e-6)
 
     # Anti-parallel orientation reverses sign with identical magnitude:
-    seg_2_rev = SkewSegment3D(
-        start=(length_m, spacing_m, 0.0), end=(0.0, spacing_m, 0.0)
-    )
+    seg_2_rev = SkewSegment3D(start=(length_m, spacing_m, 0.0), end=(0.0, spacing_m, 0.0))
     m_rev = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2_rev)
     assert m_rev == pytest.approx(-expected_h, rel=1e-6)
 
@@ -98,9 +94,7 @@ def test_m2_parallel_equal_filaments_match_closed_form_within_1e6(
         ),
     ],
 )
-def test_m2_perpendicular_filaments_within_1e12_of_zero(
-    seg_a: SkewSegment3D, seg_b: SkewSegment3D
-):
+def test_m2_perpendicular_filaments_within_1e12_of_zero(seg_a: SkewSegment3D, seg_b: SkewSegment3D):
     """Part C.1b: Orthogonal filaments have dl_i . dl_j = 0 -> M within 1e-12 of 0.0 H."""
     m_val = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_a, seg_b)
     assert math.isfinite(m_val)
@@ -160,12 +154,8 @@ def test_m2_small_separation_filaments_finite_converged_and_unclamped(
     seg_1 = SkewSegment3D(start=(0.0, 0.0, 0.0), end=(length_m, 0.0, 0.0))
     seg_2 = SkewSegment3D(start=(0.0, spacing_m, 0.0), end=(length_m, spacing_m, 0.0))
 
-    m_10 = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_1, seg_2, num_gauss_points=10
-    )
-    m_20 = PEECThermalEngine.calculate_mutual_inductance_neumann(
-        seg_1, seg_2, num_gauss_points=20
-    )
+    m_10 = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2, num_gauss_points=10)
+    m_20 = PEECThermalEngine.calculate_mutual_inductance_neumann(seg_1, seg_2, num_gauss_points=20)
 
     assert math.isfinite(m_10)
     assert math.isfinite(m_20)

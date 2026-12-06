@@ -1,11 +1,19 @@
 import pytest
-from aegislps_geometry.mesh_method import MeshMethodEngine, MeshMethodInput, RoofProtrusion
-from aegislps_engine.hvi_conductor import HVIConductorAssistant, HVIConductorSelectionInput
 from aegislps_engine.bom_engine import BOMAndLifecycleEngine
+from aegislps_engine.hvi_conductor import (
+    HVIConductorAssistant,
+    HVIConductorSelectionInput,
+)
+from aegislps_geometry.mesh_method import (
+    MeshMethodEngine,
+    MeshMethodInput,
+    RoofProtrusion,
+)
 
-def test_mesh_method_dimensions_class_I():
+
+def test_mesh_method_dimensions_class_one():
     engine = MeshMethodEngine()
-    
+
     # Compliant 5x5m mesh on flat roof with perimeter conductor
     inp_ok = MeshMethodInput(
         lps_class="I",
@@ -14,7 +22,7 @@ def test_mesh_method_dimensions_class_I():
         mesh_grid_dx_m=5.0,
         mesh_grid_dy_m=5.0,
         has_perimeter_conductor=True,
-        protrusions=[]
+        protrusions=[],
     )
     res_ok = engine.validate_mesh_design(inp_ok)
     assert res_ok.mesh_size_compliant is True
@@ -30,7 +38,7 @@ def test_mesh_method_dimensions_class_I():
         mesh_grid_dx_m=10.0,
         mesh_grid_dy_m=10.0,
         has_perimeter_conductor=True,
-        protrusions=[RoofProtrusion(id="chimney", x=10, y=10, z=15, height_above_roof_m=1.2)]
+        protrusions=[RoofProtrusion(id="chimney", x=10, y=10, z=15, height_above_roof_m=1.2)],
     )
     res_bad = engine.validate_mesh_design(inp_bad)
     assert res_bad.mesh_size_compliant is False
@@ -38,9 +46,10 @@ def test_mesh_method_dimensions_class_I():
     assert res_bad.is_fully_compliant is False
     assert res_bad.status == "NON_COMPLIANT_VIOLATION"
 
+
 def test_hvi_conductor_selection_and_clearance():
     hvi_assistant = HVIConductorAssistant()
-    
+
     # Adequate model: HVI_standard_90 (s_equiv=0.9m) for required s=0.75m
     inp_good = HVIConductorSelectionInput(
         lps_class="I",
@@ -48,11 +57,17 @@ def test_hvi_conductor_selection_and_clearance():
         down_conductor_route_length_m=20.0,
         hvi_conductor_model="HVI_standard_90",
         ambient_installation_type="outdoor_façade",
+        rated_equivalent_separation_s_air_m=0.90,
+        maximum_permitted_route_length_m=35.0,
+        required_lightning_impulse_current_ka=200.0,
+        rated_lightning_impulse_current_ka=200.0,
+        manufacturer_datasheet_source="test fixture user-entered product data",
+        requires_capacitive_sealing_ground=True,
     )
     res_good = hvi_assistant.evaluate_hvi_selection(inp_good)
     assert res_good.is_adequate_insulation is True
     assert res_good.length_limit_exceeded is False
-    assert res_good.status == "COMPLIANT_APPROVED"
+    assert res_good.status == "SCREENING_PASS_USER_SUPPLIED_DATA"
     assert res_good.requires_capacitive_sealing_ground is True
 
     # Inadequate model: HVI_light_75 (s_equiv=0.75m) for required s=0.90m
@@ -62,10 +77,17 @@ def test_hvi_conductor_selection_and_clearance():
         down_conductor_route_length_m=20.0,
         hvi_conductor_model="HVI_light_75",
         ambient_installation_type="outdoor_façade",
+        rated_equivalent_separation_s_air_m=0.75,
+        maximum_permitted_route_length_m=25.0,
+        required_lightning_impulse_current_ka=200.0,
+        rated_lightning_impulse_current_ka=150.0,
+        manufacturer_datasheet_source="test fixture user-entered product data",
+        requires_capacitive_sealing_ground=True,
     )
     res_inad = hvi_assistant.evaluate_hvi_selection(inp_inadequate)
     assert res_inad.is_adequate_insulation is False
-    assert res_inad.status == "NON_COMPLIANT_HAZARD"
+    assert res_inad.status == "SCREENING_FAIL_USER_SUPPLIED_DATA"
+
 
 def test_bom_takeoff_and_lifecycle_schedule():
     bom_engine = BOMAndLifecycleEngine()

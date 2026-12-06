@@ -1,5 +1,6 @@
 import math
 from typing import Any
+
 from pydantic import BaseModel
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -62,9 +63,7 @@ class BOMAndLifecycleEngine:
         down_conductor_count: int,
     ) -> ProjectBOMResult:
         if not isinstance(project_name, str) or not project_name.strip():
-            raise ValueError(
-                f"project_name must be a non-empty string, got {project_name!r}."
-            )
+            raise ValueError(f"project_name must be a non-empty string, got {project_name!r}.")
         if not isinstance(lps_class, str) or lps_class not in _VALID_LPS_CLASSES:
             raise ValueError(
                 f"Unknown LPS class {lps_class!r}; expected one of {_VALID_LPS_CLASSES}."

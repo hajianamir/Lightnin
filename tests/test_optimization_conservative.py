@@ -3,7 +3,6 @@
 import math
 
 import pytest
-
 from aegislps_engine.optimization import (
     CandidateRod,
     DesignOptimizationEngine,
@@ -33,9 +32,7 @@ def _make_five_rooftop_targets(
 def _explicit_former_default_input(**overrides) -> OptimizationInput:
     bounds = overrides.pop("building_bounds", (-15.0, -10.0, 15.0, 10.0))
     roof_h = overrides.pop("roof_height_m", 15.0)
-    targets = overrides.pop(
-        "targets_to_protect", _make_five_rooftop_targets(bounds, roof_h)
-    )
+    targets = overrides.pop("targets_to_protect", _make_five_rooftop_targets(bounds, roof_h))
     lps_cls = overrides.pop("lps_class", "I")
     return OptimizationInput(
         lps_class=lps_cls,
@@ -74,9 +71,9 @@ def _oracle_coverage_pct(
     covered = 0
     for t in targets:
         if any(
-            rs.check_surface_exposure(
-                t.x, t.y, t.z, rod.x, rod.y, rod.z + rod.height_m
-            )["protected"]
+            rs.check_surface_exposure(t.x, t.y, t.z, rod.x, rod.y, rod.z + rod.height_m)[
+                "protected"
+            ]
             for rod in rods
         ):
             covered += 1
@@ -94,9 +91,7 @@ def test_coverage_consistency_with_rolling_sphere_engine():
     result = engine.optimize_air_terminations(inp)
 
     targets = _default_targets(inp)
-    recomputed_pct = _oracle_coverage_pct(
-        result.selected_rods, targets, sphere_radius_m=20.0
-    )
+    recomputed_pct = _oracle_coverage_pct(result.selected_rods, targets, sphere_radius_m=20.0)
     assert abs(recomputed_pct - result.coverage_percentage) <= 0.1
 
 
@@ -199,9 +194,7 @@ def test_geometry_rule_matches_rolling_sphere_oracle_and_rejects_old_formula():
     rs = RollingSphereEngine(r)
 
     # Case 1: Target at d = 0 and z just below rod tip -> covered under oracle.
-    target_under_tip = ProtectedTarget(
-        id="t_under_tip", x=rod_x, y=rod_y, z=tip_z - 0.1
-    )
+    target_under_tip = ProtectedTarget(id="t_under_tip", x=rod_x, y=rod_y, z=tip_z - 0.1)
     oracle_under_tip = rs.check_surface_exposure(
         target_under_tip.x,
         target_under_tip.y,
@@ -230,9 +223,7 @@ def test_geometry_rule_matches_rolling_sphere_oracle_and_rejects_old_formula():
     # RollingSphereEngine, whereas the old tip-suspended sphere formula falsely marked it covered.
     rho_at_roof = protected_radius_at_height(r, tip_z, roof_z)
     d_outside = rho_at_roof + 1.0
-    target_outside = ProtectedTarget(
-        id="t_outside", x=rod_x + d_outside, y=rod_y, z=roof_z
-    )
+    target_outside = ProtectedTarget(id="t_outside", x=rod_x + d_outside, y=rod_y, z=roof_z)
 
     oracle_outside = rs.check_surface_exposure(
         target_outside.x,
@@ -304,8 +295,13 @@ def test_mutation_h7a_last_accepted_logic_fails_d3_expectation(tmp_path, monkeyp
                 current_pct = cur_pct"""
 
     mutant_block = """            # Objective: Maximize coverage, minimize rod count (H7-a mutant)
-            score_delta = (cur_cov - current_covered) - 0.2 * (len(temp_rods) - len(current_rods))
-            if score_delta > 0 or np.exp(score_delta / max(1e-4, temperature)) > np.random.rand():
+            score_delta = (cur_cov - current_covered) - 0.2 * (
+                len(temp_rods) - len(current_rods)
+            )
+            if (
+                score_delta > 0
+                or np.exp(score_delta / max(1e-4, temperature)) > np.random.rand()
+            ):
                 current_rods = temp_rods
                 current_covered = cur_cov
                 current_pct = cur_pct

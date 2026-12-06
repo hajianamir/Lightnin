@@ -6,8 +6,6 @@ import math
 
 import ezdxf
 import pytest
-from fastapi.testclient import TestClient
-
 from aegislps_api.main import app
 from aegislps_domain.models import (
     Building,
@@ -36,6 +34,7 @@ from aegislps_geometry.rolling_sphere import (
     RollingSphereEngine,
     protected_radius_at_height,
 )
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -153,9 +152,7 @@ def test_a3_conductor_segment_material_accept(valid_mat):
     assert seg.material == valid_mat
 
 
-@pytest.mark.parametrize(
-    "bad_area", [0, 0.0, -50.0, True, False, float("nan"), float("inf")]
-)
+@pytest.mark.parametrize("bad_area", [0, 0.0, -50.0, True, False, float("nan"), float("inf")])
 def test_a4_conductor_segment_cross_section_reject(bad_area):
     with pytest.raises(ValueError):
         ConductorSegment(
@@ -178,9 +175,7 @@ def test_a4_conductor_segment_cross_section_accept():
     assert seg.cross_section_mm2 == 50.0
 
 
-@pytest.mark.parametrize(
-    "bad_kc", [0.0, -0.5, 1.01, True, False, float("nan"), float("inf")]
-)
+@pytest.mark.parametrize("bad_kc", [0.0, -0.5, 1.01, True, False, float("nan"), float("inf")])
 def test_a5_conductor_segment_kc_factor_reject(bad_kc):
     with pytest.raises(ValueError):
         ConductorSegment(
@@ -384,12 +379,8 @@ def test_b2_valid_associated_node_or_explicit_route_accepts():
 
 def test_b3_associated_node_at_or_below_ground_raises_value_error():
     proj = Project.model_validate(_valid_project_dict())
-    proj.nodes[0] = ConductorNode(
-        id="n1", x=0.0, y=0.0, z=0.0, node_type="earth_point"
-    )
-    with pytest.raises(
-        ValueError, match="associated node must be above ground for route length"
-    ):
+    proj.nodes[0] = ConductorNode(id="n1", x=0.0, y=0.0, z=0.0, node_type="earth_point")
+    with pytest.raises(ValueError, match="associated node must be above ground for route length"):
         SeparationDistanceEngine().calculate_project(proj)
 
 
@@ -503,9 +494,7 @@ def test_c3_rolling_sphere_route_xor_accept():
         "rod_y": 0.0,
         "rod_height_m": 10.0,
     }
-    r_cls = client.post(
-        "/api/v1/calculations/rolling-sphere", json={"lps_class": "I", **base}
-    )
+    r_cls = client.post("/api/v1/calculations/rolling-sphere", json={"lps_class": "I", **base})
     r_rad = client.post(
         "/api/v1/calculations/rolling-sphere", json={"sphere_radius_m": 20.0, **base}
     )
@@ -544,8 +533,22 @@ def test_c4_check_surface_exposure_accept():
         {"id": "p", "x": True, "y": 0.0, "z": 10.0, "height_above_roof_m": 0.5},
         {"id": "p", "x": 0.0, "y": 0.0, "z": 10.0, "height_above_roof_m": True},
         {"id": "p", "x": float("nan"), "y": 0.0, "z": 10.0, "height_above_roof_m": 0.5},
-        {"id": "p", "x": 0.0, "y": 0.0, "z": 10.0, "height_above_roof_m": 0.5, "is_metallic": 1},
-        {"id": "p", "x": 0.0, "y": 0.0, "z": 10.0, "height_above_roof_m": 0.5, "is_metallic": "true"},
+        {
+            "id": "p",
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0,
+            "height_above_roof_m": 0.5,
+            "is_metallic": 1,
+        },
+        {
+            "id": "p",
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0,
+            "height_above_roof_m": 0.5,
+            "is_metallic": "true",
+        },
     ],
 )
 def test_c5_c6_roof_protrusion_reject(kwargs):
@@ -556,9 +559,7 @@ def test_c5_c6_roof_protrusion_reject(kwargs):
 def test_c5_c6_roof_protrusion_accept():
     p = RoofProtrusion(id="p1", x=1.0, y=2.0, z=15.0, height_above_roof_m=0.0)
     assert p.is_metallic is True
-    p2 = RoofProtrusion(
-        id="p2", x=1.0, y=2.0, z=15.0, height_above_roof_m=0.5, is_metallic=False
-    )
+    p2 = RoofProtrusion(id="p2", x=1.0, y=2.0, z=15.0, height_above_roof_m=0.5, is_metallic=False)
     assert p2.is_metallic is False
 
 
@@ -634,9 +635,7 @@ def test_c12_triangle_face_reject(bad_v0):
 
 
 def test_c12_triangle_face_accept():
-    tri = TriangleFace(
-        id="t1", v0=(0.0, 0.0, 0.0), v1=(1.0, 0.0, 2.0), v2=(0.0, 1.0, 2.0)
-    )
+    tri = TriangleFace(id="t1", v0=(0.0, 0.0, 0.0), v1=(1.0, 0.0, 2.0), v2=(0.0, 1.0, 2.0))
     assert tri.v0 == (0.0, 0.0, 0.0)
 
 
@@ -660,9 +659,7 @@ def test_c13_c14_mesh_rolling_sphere_input_reject(kwargs):
 
 
 def test_c13_c14_c15_mesh_rolling_sphere_empty_triangles_and_accept():
-    tri = TriangleFace(
-        id="t1", v0=(-1.0, -1.0, 2.0), v1=(1.0, -1.0, 2.0), v2=(0.0, 1.0, 2.0)
-    )
+    tri = TriangleFace(id="t1", v0=(-1.0, -1.0, 2.0), v1=(1.0, -1.0, 2.0), v2=(0.0, 1.0, 2.0))
     inp_empty = MeshRollingSphereInput(
         lps_class="I", triangles=[], air_termination_tips=[(0.0, 0.0, 10.0)]
     )
@@ -678,7 +675,8 @@ def test_c13_c14_c15_mesh_rolling_sphere_empty_triangles_and_accept():
     r_cls = ArbitraryMeshRollingSphereEngine().evaluate_mesh_protection(inp_cls)
     r_rad = ArbitraryMeshRollingSphereEngine().evaluate_mesh_protection(inp_rad)
     assert r_cls == r_rad
-    assert r_cls.status == "FULL_COVERAGE"
+    assert r_cls.status == "SAMPLED_FULL_COVERAGE_UNVERIFIED"
+    assert r_cls.coverage_certified is False
 
 
 # ---------------------------------------------------------------------------

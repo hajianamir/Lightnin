@@ -7,16 +7,15 @@ import hmac
 import json
 from pathlib import Path
 
-import pytest
-from fastapi.testclient import TestClient
-
 import aegislps_domain.integrity as integrity_mod
+import pytest
 from aegislps_api.main import app
 from aegislps_domain.integrity import (
     INTEGRITY_KEY_ENV_VAR,
     IntegrityKeyNotConfigured,
     ProjectIntegrityEngine,
 )
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -125,9 +124,7 @@ def test_api_compute_checksum_returns_200_when_set_503_when_unset_and_422_on_inv
     assert TEST_ONLY_KEY_PRIMARY not in resp_ok.text
 
     monkeypatch.delenv(INTEGRITY_KEY_ENV_VAR, raising=False)
-    resp_unset = client.post(
-        "/api/v1/projects/compute-checksum", json=VALID_API_PROJECT_PAYLOAD
-    )
+    resp_unset = client.post("/api/v1/projects/compute-checksum", json=VALID_API_PROJECT_PAYLOAD)
     assert resp_unset.status_code == 503
     assert resp_unset.json() == {"detail": "Integrity key is not configured on the server."}
 
@@ -142,9 +139,9 @@ def test_legacy_salt_digest_differs_and_canonical_hmac_sha256_is_preserved(
     new_digest = ProjectIntegrityEngine.compute_project_checksum(SAMPLE_PROJECT_DICT)
 
     canonical_json = json.dumps(SAMPLE_PROJECT_DICT, sort_keys=True, separators=(",", ":"))
-    legacy_salt_bytes = "".join(
-        ["AegisLPS", "_Engineering", "_Integrity", "_Salt_2026"]
-    ).encode("ascii")
+    legacy_salt_bytes = "".join(["AegisLPS", "_Engineering", "_Integrity", "_Salt_2026"]).encode(
+        "ascii"
+    )
     legacy_digest = hmac.new(
         legacy_salt_bytes, canonical_json.encode("utf-8"), hashlib.sha256
     ).hexdigest()
