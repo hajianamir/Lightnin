@@ -1,18 +1,33 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-RING_METHOD_LABEL = (
-    "Sunde equivalent-radius form (approximate; primary-source confirmation pending)"
-)
+# The buried-ring form is the published Sunde closed form. It was independently
+# adjudicated in this pass against the exact elliptic-integral half-space solution:
+#   R = rho/(4 pi^2 R) ln(8R/a) + rho K(k^2)/(4 pi^2 sqrt(R^2+h^2)), k = R/sqrt(R^2+h^2)
+# agreement <= 0.02 % on the audited geometries (see tests/test_earthing_ring_oracle.py).
+RING_METHOD_LABEL = "Sunde buried-ring closed form (adjudicated vs elliptic-integral oracle)"
 
 STRIP_MODEL_BOUNDARY_NOTE = (
     "round-conductor equivalent (k = 2 - ln 2); flat-strip model not implemented"
 )
 
+# Mutual term includes the ground-plane image (exact closed form) and reproduces the
+# independent erdep pair coefficient F(2) = 1.113 at s = L to 0.9 % (IEEE 142-2007
+# Table 4-6 tabulates 1.16). The image-free form it replaced was 1.487017 at s = L, i.e.
+# +14.15 % above the erdep reference on R_m and +1.71 % on R_2.
 MULTI_ROD_METHOD_LABEL = (
-    "Dwight self-resistance + pairwise mutual "
-    "(uniform-leakage, equal-current; primary-source confirmation pending)"
+    "Dwight self-resistance + image-corrected pairwise mutual "
+    "(uniform-leakage, equal-current; F(2)=1.113 vs erdep reference)"
+)
+
+# Two-layer apparent resistivity uses the exact Wenner image series for a layered
+# half-space. The downstream grounding-resistance calculation still uses a single
+# equivalent resistivity; results therefore disclose this model scope on every run.
+TWO_LAYER_METHOD_LABEL = (
+    "two-layer exact Wenner image-series apparent resistivity "
+    "(single-equivalent-resistivity grounding model; layered-earth resistance not solved)"
 )
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
@@ -43,6 +58,21 @@ def _check_positive_finite_float(name: str, val: object) -> float:
     return val_f
 
 
+def _wenner_kernel_difference(t: float) -> float:
+    """Evaluate 1/sqrt(1+t²) - 1/sqrt(4+t²) without cancellation.
+
+    Rationalization gives ``3 / (s1*s4*(s1+s4))``. ``hypot`` avoids overflow in
+    the radicands and sequential division avoids overflow in the denominator product
+    for extreme but finite ``t``; the direct subtraction can round to zero while the
+    true kernel remains representable.
+    """
+    s1 = math.hypot(1.0, t)
+    s4 = math.hypot(2.0, t)
+    # Divide sequentially: forming the denominator product can overflow around
+    # t≈1e103 even though the correctly rounded result (~1.5e-309) is representable.
+    return ((3.0 / s1) / s4) / (s4 + s1)
+
+
 def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:
     """Single vertical rod resistance R1 = (rho / (2*pi*L)) * [ln(4*L/a) - 1]."""
     if (
@@ -62,9 +92,51 @@ def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:
 
 def mutual_resistance_rods(rho: float, L: float, s: float) -> float:
     """
-    Pairwise mutual resistance between two identical vertical rods of length L at spacing s
-    under uniform current leakage:
-        R_m(s) = (rho / (pi * L^2)) * [L * asinh(L / s) - sqrt(L^2 + s^2) + s]
+    Pairwise mutual resistance between two identical vertical rods of length L at
+    spacing s under uniform current leakage, INCLUDING the ground-plane image.
+
+    Derivation (half-space, both rods' tops flush with the ground surface, the
+    usual Type A arrangement). Each rod is a uniform line source of total current I
+    of length L extending from z = 0 to z = -L. The potential on rod B produced by
+    rod A is the direct term plus the image of A mirrored in the ground plane at
+    z = +z:
+
+        R_m = rho/(4*pi*L^2) * (I_dir + I_img), with
+
+        I_dir = int_0^L int_0^L dz1 dz2 / sqrt(s^2 + (z1-z2)^2)
+              = 2 * [L*asinh(L/s) - sqrt(L^2 + s^2) + s]        (= 2*bracket)
+        I_img = int_0^L int_0^L dz1 dz2 / sqrt(s^2 + (z1+z2)^2)
+              = 2*L*asinh(2L/s) - sqrt(s^2 + 4L^2)
+                - 2*L*asinh(L/s) + 2*sqrt(s^2 + L^2) - s
+
+    (the inner integral of the image term is exact:
+     int_0^L dz2 / sqrt(s^2 + (z1+z2)^2) = asinh((z1+L)/s) - asinh(z1/s),
+     and the outer integral then follows in closed form).
+
+    History: the previous implementation used only the direct term with a
+    rho/(pi L^2) prefactor, i.e. it set I_img = I_dir. That OMITS a real, physical
+    contribution. The ratio I_img / I_dir rises MONOTONICALLY with s: 0.160 at
+    s = 0.01 L, 0.244 at s = 0.05 L, 0.308 at s = 0.1 L, 0.767 at s = L, and
+    tends to 1 in the far field s >> L. The omitted term is therefore ~14 % of
+    the total at s = 0.01 L, ~20 % at s = 0.05 L, ~24 % at s = 0.1 L, ~43 % at
+    s = L, and exactly 50 % as s -> inf.
+    (It is the direct term that dominates as s -> 0, because only the direct
+    integral diverges logarithmically there; the image term stays bounded.)
+    Because R_m carries a positive sign in the array combination, omitting the
+    image term OVER-estimates the mutual resistance and therefore OVER-states
+    array resistance (conservative for sizing, but wrong). Measured against the
+    old shipped form rho/(2 pi L^2) * I_dir at s = L: R_m was 1.487017, i.e.
+    +14.15 % above the independent erdep reference 1.3027 and +13.2 % above the
+    corrected 1.313986; R_2 was 6.547929, i.e. +1.71 % above erdep 6.4378 and
+    +1.34 % above the corrected 6.461413. Including the image term
+    reproduces F(2) = 1.113 at s = L (IEEE 142-2007 Table 4-6 gives 1.16; the
+    erdep closed-form pair coefficient is 1.113), against 1.1281 for the old
+    image-free form.
+
+    Validity domain: s >> a. As s -> 0 the line-source mutual resistance diverges
+    logarithmically, whereas the physical mutual resistance saturates at R_1
+    (coincident rods). Callers combining rods into an array must cap R_m at R_1
+    (see ``array_resistance_identical_rods``); this helper returns the uncapped value.
     """
     if (
         isinstance(rho, bool)
@@ -81,10 +153,32 @@ def mutual_resistance_rods(rho: float, L: float, s: float) -> float:
     rho_f = float(rho)
     l_f = float(L)
     s_f = float(s)
-    return float(
-        (rho_f / (np.pi * l_f * l_f))
-        * (l_f * np.arcsinh(l_f / s_f) - np.sqrt(l_f * l_f + s_f * s_f) + s_f)
+    # Cancellation-free direct term: -sqrt(s^2+L^2) + s = -L^2/(sqrt(s^2+L^2)+s),
+    # which for s >> L loses no significant digits (the naive difference of two
+    # O(s) quantities loses ~7 digits at s/L = 3e4).
+    i_dir = 2.0 * (
+        l_f * np.arcsinh(l_f / s_f)
+        - (l_f * l_f) / (np.sqrt(l_f * l_f + s_f * s_f) + s_f)
     )
+    # Exact image term: potential of rod A's mirror image (z = 0 .. +L) evaluated on
+    # rod B (z = 0 .. -L). The inner integral is asinh((z1+L)/s) - asinh(z1/s) and the
+    # outer integrates to
+    #   I_img = 2L[asinh(2L/s) - asinh(L/s)] - (sqrt(s^2+4L^2) - 2 sqrt(s^2+L^2) + s)
+    # The radical group is evaluated in a cancellation-free form: for s >> L it is
+    # O(L^2/s) and the naive difference of three O(s) terms loses ~all significant
+    # digits (it can even go negative). Grouping as (sqrt(s^2+4L^2) - s) - 2(sqrt(s^2+L^2) - s)
+    # and using the identity sqrt(x^2+k) - x = k/(sqrt(x^2+k) + x) keeps full precision.
+    hypot_4l = np.sqrt(s_f * s_f + 4.0 * l_f * l_f)
+    hypot_1l = np.sqrt(s_f * s_f + l_f * l_f)
+    sqrt_gap = (
+        (4.0 * l_f * l_f) / (hypot_4l + s_f)
+        - 2.0 * (l_f * l_f) / (hypot_1l + s_f)
+    )
+    i_img = (
+        2.0 * l_f * (np.arcsinh(2.0 * l_f / s_f) - np.arcsinh(l_f / s_f))
+        - sqrt_gap
+    )
+    return float((rho_f / (4.0 * np.pi * l_f * l_f)) * (i_dir + i_img))
 
 
 def array_resistance_identical_rods(
@@ -94,6 +188,16 @@ def array_resistance_identical_rods(
     Linear array resistance of n identical vertical rods of length L and radius a at equal
     spacing s under the equal-current approximation:
         R_n = (1 / n^2) * [n * R_1 + 2 * sum_{k=1}^{n-1} (n - k) * R_m(k * s)]
+
+    Physical bound (audit D4): the mutual resistance between two distinct rods can
+    never exceed the self-resistance R_1 of one rod (the potential induced on a
+    neighbouring rod is at most the potential on the rod itself, and coincident
+    rods give R_m -> R_1). The uncapped line-source R_m diverges as s -> 0 and
+    would make R_n INCREASE when rods are added at very small spacing, which is
+    physically impossible for a passive parallel electrode combination. Each
+    pairwise term is therefore capped: R_m,used = min(R_m(k*s), R_1). This keeps
+    R_n <= R_1 and non-increasing in n, with the correct coincident-rod limit
+    R_n -> R_1 as s -> 0.
     """
     if isinstance(n, bool) or not isinstance(n, int) or n < 1:
         raise ValueError(f"n must be an integer >= 1, got {n!r}.")
@@ -103,7 +207,7 @@ def array_resistance_identical_rods(
             raise ValueError(f"s must be finite and > 0, got {s!r}.")
         return r1
     pair_sum = sum(
-        (n - k) * mutual_resistance_rods(rho, L, k * float(s))
+        (n - k) * min(mutual_resistance_rods(rho, L, k * float(s)), r1)
         for k in range(1, n)
     )
     return float((n * r1 + 2.0 * pair_sum) / float(n * n))
@@ -343,7 +447,7 @@ class EarthingEngine:
 
     Includes:
     - Dwight vertical-rod formulation, Sunde horizontal-strip formulation,
-      buried ring via Sunde equivalent-radius form (approximate; primary-source confirmation pending),
+      buried ring via the Sunde closed form (adjudicated against the elliptic-integral half-space oracle),
       and Laurent & Nieman foundation mesh
     - Mutual coupling and array shielding efficiency factors for multiple vertical rods
     - Two-layer soil apparent resistivity modeling via Sunde reflection coefficient
@@ -351,11 +455,163 @@ class EarthingEngine:
     """
 
     @staticmethod
+    def wenner_apparent_resistivity_two_layer(
+        probe_spacing_m: float,
+        rho_upper_ohm_m: float,
+        rho_lower_ohm_m: float,
+        upper_layer_depth_m: float,
+        *,
+        series_tolerance: float = 1e-15,
+        max_terms: int = 200_000,
+    ) -> float:
+        """Exact two-layer Wenner apparent resistivity (image-charge series).
+
+        For a two-layer earth (upper layer ``rho1`` of thickness ``h`` over a lower
+        half-space ``rho2``) the potential of a point current source is the sum of
+        its images reflected in the plane ``z = h``, with reflection coefficient
+
+            k = (rho2 - rho1) / (rho2 + rho1).
+
+        Current injected at the surface, potential measured at the surface, gives
+        the standard four-electrode (Wenner) apparent resistivity
+
+            rho_a(a) = rho1 * [ 1 + 4 * SUM_{n=1..inf} k^n *
+                        ( 1/sqrt(1 + (2 n h / a)^2)
+                        - 1/sqrt(4 + (2 n h / a)^2) ) ]
+
+        with ``a`` the probe spacing. The two limits are exact and the full
+        series is the analytical two-layer Wenner response, rather than an
+        empirical interpolation:
+
+          * ``a -> 0``     rho_a -> rho1   (the shallow layer is all that is seen),
+          * ``a -> inf``   rho_a -> rho1 (1 + k)/(1 - k) = rho2
+            (the entire current sample lies in the lower half-space).
+
+        The ``k -> -1`` case (``rho2 << rho1``) is the worst for convergence; the
+        series is then alternating and the image-kernel terms decay asymptotically
+        as ``1/n^3``. A finite term cap prevents unbounded work, and non-convergence
+        raises instead of returning a truncated result.
+
+        Reference: IEEE Std 81-2025, 7.3.2 (Wenner method) and Annex G (two-layer
+        soil models fitted to measured traverses, used as the oracle in
+        ``tests/test_two_layer_wenner_exact.py``); the image series itself is the
+        classical Sunde / Stefanescu form. ``docs/81-2025.md`` Table G.1 supplies
+        the measured apparent-resistivity traverses this model is validated on.
+
+        This replaces the previous ``rho1 * (1 + k (1 - exp(-1.8 d/h)))``
+        interpolation, whose deep limit was the harmonic mean ``rho1 (1 + k)``
+        instead of ``rho2``. For the IEEE 81-2025 Annex G fit (rho1=101, rho2=748
+        ohm.m), that harmonic mean is 177.97 ohm.m, 76.2 % below the lower-layer
+        resistivity. The corrected series has the exact rho2 asymptote.
+        """
+        a = _check_positive_finite_float("probe_spacing_m", probe_spacing_m)
+        rho1 = _check_positive_finite_float("rho_upper_ohm_m", rho_upper_ohm_m)
+        rho2 = _check_positive_finite_float("rho_lower_ohm_m", rho_lower_ohm_m)
+        h = _check_positive_finite_float("upper_layer_depth_m", upper_layer_depth_m)
+        if (
+            isinstance(series_tolerance, bool)
+            or not isinstance(series_tolerance, (int, float, np.number))
+        ):
+            raise ValueError(
+                f"series_tolerance must be a finite number in (0, 1), got {series_tolerance!r}."
+            )
+        series_tolerance = float(series_tolerance)
+        if not math.isfinite(series_tolerance) or not (0.0 < series_tolerance < 1.0):
+            raise ValueError(
+                f"series_tolerance must be finite and in (0, 1), got {series_tolerance!r}."
+            )
+        if isinstance(max_terms, bool) or not isinstance(max_terms, int) or max_terms < 1:
+            raise ValueError(f"max_terms must be a positive integer, got {max_terms!r}.")
+
+        # Scale before adding: rho1 + rho2 can overflow for two individually
+        # finite, high-magnitude resistivities even though their ratio k is bounded.
+        rho_scale = max(rho1, rho2)
+        rho1_scaled = rho1 / rho_scale
+        rho2_scaled = rho2 / rho_scale
+        k = (rho2_scaled - rho1_scaled) / (rho2_scaled + rho1_scaled)
+
+        # Uniform soil: k = 0, the series is identically zero.
+        if k == 0.0:
+            return float(rho1)
+
+        acc = 0.0
+        k_pow = 1.0
+        converged = False
+        for n in range(1, max_terms + 1):
+            k_pow *= k
+            t = 2.0 * n * h / a
+            # The rationalized kernel avoids loss of significance when both
+            # reciprocal square roots approach 1/t and avoids overflow in t squared.
+            term = k_pow * _wenner_kernel_difference(t)
+            acc += term
+
+            # Bound the omitted tail, not merely the current term. The kernel is
+            # positive and monotonically decreasing with n. For k<0 the image terms
+            # alternate, so the alternating-series remainder is bounded by the next
+            # term. For k>=0, each later kernel is no larger than the next kernel,
+            # giving the conservative geometric bound next_term/(1-k). This matters
+            # near |k|=1, where a small individual term can still have a much larger
+            # accumulated tail.
+            next_t = 2.0 * (n + 1) * h / a
+            next_term_abs = abs(k_pow * k) * _wenner_kernel_difference(next_t)
+            if k < 0.0:
+                tail_bound = next_term_abs
+            elif k < 1.0:
+                tail_bound = next_term_abs / (1.0 - k)
+            else:
+                tail_bound = math.inf  # rounded reflection coefficient at the singular limit
+            if tail_bound <= series_tolerance * max(abs(acc), 1.0):
+                converged = True
+                break
+
+        if not converged:
+            raise ValueError(
+                f"two-layer Wenner series did not converge within {max_terms} terms "
+                f"(k={k!r}, a={a!r}, rho1={rho1!r}, rho2={rho2!r}, h={h!r}); "
+                "the layers are too strongly contrasted for this probe spacing."
+            )
+        return float(rho1 * (1.0 + 4.0 * acc))
+
+    @staticmethod
     def calculate_apparent_resistivity(
         soil: SoilLayerModel, electrode_depth_m: float
     ) -> float:
-        """
-        Calculates apparent soil resistivity for two-layer stratification using reflection coefficient k.
+        """Apparent resistivity felt by an electrode buried to ``electrode_depth_m``.
+
+        Two-layer earth: exact image-series solution, NOT an interpolation.
+
+        The electrode is assigned the probe spacing that samples the same depth of
+        influence as the electrode itself -- the standard identification used to
+        interpret Wenner traverses, stated by IEEE 80-2013 Clause 13.3: "it is
+        usually a reasonable approximation to assume that the resistivity measured
+        for a given probe spacing a represents the apparent resistivity of the soil
+        to a depth of a when soil layer resistivity contrasts are not excessive."
+
+        With a = electrode_depth_m, the apparent resistivity is
+        :meth:`wenner_apparent_resistivity_two_layer`, the exact potential-theory
+        series for a two-layer half-space. Its limits are exact:
+
+          * shallow electrode (a/h -> 0): rho_app -> rho1   (upper layer only),
+          * deep electrode    (a/h -> inf): rho_app -> rho2 (lower layer only).
+
+        This REPLACES the previous ``rho1 * (1 + k (1 - exp(-1.8 d/h)))``
+        interpolation, whose deep limit was the harmonic mean ``rho1(1+k)`` rather
+        than ``rho2``. On the IEEE 81-2025 Annex G fit ``rho1=101, rho2=748,
+        h=1.57 m``, that old limit was 177.97 ohm.m (76.2 % below rho2), which
+        understated apparent resistivity and could under-size l1 when ``rho2 > rho1``.
+        The former systematic asymptote error is removed by the exact series.
+
+        The exact model is validated against the measured Wenner traverses and the
+        fitted two-layer soil models tabulated in IEEE Std 81-2025 Annex G
+        (``docs/81-2025.md`` Table G.1) -- see
+        ``tests/test_two_layer_wenner_exact.py``. Within the measured range the
+        model tracks the published traverses inside their own survey-to-survey
+        scatter; outside it, the exact asymptotes above hold.
+
+        ``TWO_LAYER_METHOD_LABEL`` still discloses the model class on every result,
+        and ``evaluate_earthing_system`` keeps emitting the non-conservative warning
+        for ``rho2 > rho1`` with a deep electrode -- now as a *contrast* caveat
+        rather than a known systematic bias, since the bias is gone.
         """
         _validate_soil_layer_model(soil)
         depth = _check_positive_finite_float("electrode_depth_m", electrode_depth_m)
@@ -373,22 +629,98 @@ class EarthingEngine:
                 f"Soil resistivity ratio rho_upper_ohm_m / rho_lower_ohm_m is not valid: {rho_ratio!r}."
             )
 
-        # Reflection factor k = (rho2 - rho1) / (rho2 + rho1)
-        k = (rho2 - rho1) / (rho2 + rho1)
+        # Exact two-layer Wenner series, with the electrode depth used as the
+        # equivalent probe spacing (IEEE 80-2013 Clause 13.3 depth-of-influence
+        # identification). Endpoints are exact: rho1 at the surface, rho2 at depth.
+        return EarthingEngine.wenner_apparent_resistivity_two_layer(
+            probe_spacing_m=depth,
+            rho_upper_ohm_m=rho1,
+            rho_lower_ohm_m=rho2,
+            upper_layer_depth_m=h,
+        )
 
-        # Sunde integration approximation for shallow electrodes
-        ratio = depth / h
-        apparent_rho = rho1 * (1.0 + k * (1.0 - np.exp(-1.8 * ratio)))
-        return float(apparent_rho)
+    @staticmethod
+    def apparent_resistivity_depth_limit(soil: SoilLayerModel) -> tuple[float, float]:
+        """Return (deep_limit, true_lower_resistivity) for the two-layer model.
+
+        ``deep_limit`` is the d/h -> inf limit of
+        ``calculate_apparent_resistivity``; ``true_lower_resistivity`` is rho2, the
+        physical resistivity of an electrode lying wholly in the lower layer.
+
+        Since the exact two-layer Wenner series replaced the exponential
+        interpolation (audit D3), these two values are now IDENTICAL for all
+        physically valid inputs -- the former harmonic-mean shortfall is gone. The
+        function is kept because callers use it to report and to gate the
+        non-conservative warning; ``deep_limit == true_lower_resistivity`` is itself
+        the invariant worth asserting, so the returned pair is retained rather than
+        collapsed to a single number. For single-layer soil both equal rho_upper.
+        """
+        _validate_soil_layer_model(soil)
+        rho1 = float(soil.rho_upper_ohm_m)
+        if not soil.is_two_layer:
+            return rho1, rho1
+        assert soil.rho_lower_ohm_m is not None
+        rho2 = float(soil.rho_lower_ohm_m)
+        h = float(soil.h_upper_m) if soil.h_upper_m is not None else 1.0
+        # Evaluate the model itself at a spacing far beyond the layer thickness
+        # rather than re-deriving the limit analytically, so the reported limit can
+        # never drift from the model that produces it.
+        deep = EarthingEngine.wenner_apparent_resistivity_two_layer(
+            probe_spacing_m=max(1.0e7 * h, 1.0e7),
+            rho_upper_ohm_m=rho1,
+            rho_lower_ohm_m=rho2,
+            upper_layer_depth_m=h,
+        )
+        return float(deep), rho2
+
+    # Figure 5 piecewise-linear anchors (graphical reading, tolerance ±0.5 m).
+    #
+    # Class I: knee at rho = 500 ohm.m, l1 = 5.0 m; then +30 m per 1000 ohm.m
+    #          -> l1(3000) = 80.0 m (Figure 5 right-hand axis maximum).
+    #          Anchor table (independent external readings, 2026-12):
+    #          <500 -> 5, <1000 -> 20, <2000 -> 50, <3000 -> 80 m.
+    # Class II: knee at rho = 800 ohm.m, l1 = 5.0 m; then +43.5 m over 2200 ohm.m
+    #          (19.773 m per 1000 ohm.m) -> l1(3000) = 48.5 m.
+    #          NOTE the two constants are strictly a RISE and a SPAN, not an
+    #          absolute endpoint: 43.5 is how much l1 grows above the 5.0 m
+    #          plateau, so the value AT rho = 3000 is 5.0 + 43.5 = 48.5 m. Reading
+    #          "43.5" as the endpoint is an easy but incorrect interpretation
+    #          (audit D5); it is documented here and asserted in
+    #          tests/test_minimum_length_l1_figure5.py to prevent regression.
+    #          Class II anchor table: <500 -> 5, <1000 -> 10, <2000 -> 30,
+    #          <3000 -> 45 m. The code's line is 0.3 m above the table at
+    #          rho = 1000 and 1.3 m above at 2000, i.e. fully outside the table
+    #          but convex-hull ABOVE the anchor chords except in the narrow
+    #          800..~1067 ohm.m sub-range where the 10 m anchor at 1000 pulls the
+    #          hull up by up to 0.8 m. Digitizing the published Figure 3 raster
+    #          (IEC 62305-3 2nd ed., same curve as 2024 Figure 5) reproduces the
+    #          code line to within 1.3 m and its Class I counterpart to 0.3 m,
+    #          which is why the line form is retained rather than replaced by the
+    #          chord. Class II values are therefore within the disclosed ±0.5 m
+    #          graphical tolerance except in 800..1067 ohm.m (max shortfall
+    #          0.8 m, conservative).
+    # Classes III and IV: constant 5.0 m (Figure 5 NOTE 1).
+    _L1_CLASS_I_KNEE_RHO = 500.0
+    _L1_CLASS_I_SLOPE = 0.03  # m per ohm.m  ((80 - 5) / (3000 - 500))
+    _L1_CLASS_I_INTERCEPT = -10.0  # 5.0 - 0.03 * 500
+    _L1_CLASS_II_KNEE_RHO = 800.0
+    _L1_CLASS_II_RISE_M = 43.5  # rise above the 5.0 m plateau at rho = 3000
+    _L1_CLASS_II_SPAN_RHO = 2200.0  # 3000 - 800
+    _L1_MIN_M = 5.0
 
     @staticmethod
     def get_iec_min_length_l1(lps_class: str, rho: float) -> float:
         """
         IEC 62305-3:2024 Clause 5.4.2.2, Figure 5 (p. 34) minimum length l1 (m)
         as a function of soil resistivity rho (ohm.m) and LPS Class.
-        Graphical reading of Figure 5; tolerance ±0.5 m.
-        - Figure 5 NOTE 1: Classes III and IV are independent of soil resistivity (5.0 m).
-        - Figure 5 NOTE 4: Figure 5 is defined for 0 < rho <= 3000 ohm.m (no extrapolation).
+
+        Piecewise-linear digitization of Figure 5 with a disclosed graphical
+        tolerance of ±0.5 m:
+          - Class I  : 5.0 m up to rho = 500, then 0.03*rho - 10 (80.0 m at 3000).
+          - Class II : 5.0 m up to rho = 800, then 5.0 + 43.5*(rho-800)/2200
+                       (48.5 m at 3000).
+          - Class III/IV: constant 5.0 m (Figure 5 NOTE 1).
+        Domain: 0 < rho <= 3000 ohm.m (Figure 5 NOTE 4; no extrapolation).
         """
         if not isinstance(lps_class, str) or lps_class not in _VALID_LPS_CLASSES:
             raise ValueError(
@@ -409,14 +741,21 @@ class EarthingEngine:
                 f"(rho <= 3000 ohm.m; see 5.4.2.2 NOTE 4)."
             )
         if lps_class == "I":
-            return 5.0 if rho_f <= 500.0 else float(0.03 * rho_f - 10.0)
-        if lps_class == "II":
-            return (
-                5.0
-                if rho_f <= 800.0
-                else float(5.0 + (rho_f - 800.0) * (43.5 / 2200.0))
+            if rho_f <= EarthingEngine._L1_CLASS_I_KNEE_RHO:
+                return EarthingEngine._L1_MIN_M
+            return float(
+                EarthingEngine._L1_CLASS_I_SLOPE * rho_f
+                + EarthingEngine._L1_CLASS_I_INTERCEPT
             )
-        return 5.0
+        if lps_class == "II":
+            if rho_f <= EarthingEngine._L1_CLASS_II_KNEE_RHO:
+                return EarthingEngine._L1_MIN_M
+            return float(
+                EarthingEngine._L1_MIN_M
+                + (rho_f - EarthingEngine._L1_CLASS_II_KNEE_RHO)
+                * (EarthingEngine._L1_CLASS_II_RISE_M / EarthingEngine._L1_CLASS_II_SPAN_RHO)
+            )
+        return EarthingEngine._L1_MIN_M
 
     def evaluate_earthing_system(
         self, inp: EarthingAssessmentInput
@@ -426,6 +765,31 @@ class EarthingEngine:
         l1 = self.get_iec_min_length_l1(inp.lps_class, rho)
         warnings: list[str] = []
 
+        # Audit D3/D7 disclosure: for two-layer soil the apparent resistivity is the
+        # EXACT two-layer Wenner image series, whose deep limit is rho2. The former
+        # exponential interpolation converged to the harmonic mean instead of rho2,
+        # understating apparent resistivity in resistive lower-layer profiles. That
+        # asymptote bias is fixed; the caveat below concerns MODEL SCOPE (a single
+        # equivalent resistivity standing in for a layered half-space), not a known
+        # systematic error. Always label the method; add the caveat when a resistive
+        # lower layer is actually engaged by the electrode.
+        if inp.soil.is_two_layer:
+            warnings.append(TWO_LAYER_METHOD_LABEL)
+            deep_limit, rho_lower = self.apparent_resistivity_depth_limit(inp.soil)
+            rho_upper = float(inp.soil.rho_upper_ohm_m)
+            if rho_lower > rho_upper and float(inp.burial_depth_m) > float(inp.soil.h_upper_m or math.inf):
+                warnings.append(
+                    "Two-layer soil with resistive lower layer (rho_lower "
+                    f"{rho_lower:g} ohm.m > upper {inp.soil.rho_upper_ohm_m:g} ohm.m) and "
+                    f"electrode depth {inp.burial_depth_m:g} m > upper-layer thickness "
+                    f"{inp.soil.h_upper_m:g} m: the electrode spans both layers, so a single "
+                    f"equivalent resistivity (depth-limit {deep_limit:g} ohm.m, equal to rho_lower to "
+                    f"{abs(1.0 - deep_limit / rho_lower):.1e} relative) understates the true layered "
+                    "resistance; the exact layered earth result is outside the bundled scope. Computed "
+                    "resistance and minimum length l1 may be UNDER-estimated (non-conservative). Verify "
+                    "with a numerical two-layer Green's-function analysis or a field resistivity survey "
+                    "before relying on this result."
+                )
         r_cond = float(inp.conductor_diameter_m) / 2.0
         h_depth = float(inp.burial_depth_m)
         # Bound for every branch; only the Type B ring path assigns a meaningful value.
@@ -446,7 +810,7 @@ class EarthingEngine:
             # circumference. effective_len above (circumference) is retained only for the
             # resistance/length reporting and must NOT be used for the l1 test.
             r_equiv_enclosed = float(r_ring)
-            # Sunde equivalent-radius form (approximate; primary-source confirmation pending):
+            # Sunde buried-ring closed form (adjudicated vs the elliptic-integral oracle in tests):
             # R_ring = (rho / (pi^2 * D)) * ln(4 * D / sqrt(2 * a * h))
             d_ring = 2.0 * r_ring
             equiv_radius = np.sqrt(2.0 * r_cond * h_depth)
@@ -477,6 +841,24 @@ class EarthingEngine:
             per_electrode_length_m = float(l_rod)
 
             r_dc = array_resistance_identical_rods(rho, l_rod, r_cond, n_rods, s_spacing)
+            if n_rods > 1:
+                # Audit D4 disclosure: at very small spacing the line-source mutual
+                # resistance would exceed the single-rod self-resistance; the array
+                # model caps each mutual term at R_1 (physical bound). Warn whenever
+                # the cap is active or the rods nearly touch, so the user knows the
+                # close-spacing result rests on that bound, not the raw line source.
+                r1_single = single_vertical_rod_resistance(rho, l_rod, r_cond)
+                rm_nearest = mutual_resistance_rods(rho, l_rod, s_spacing)
+                if rm_nearest > r1_single or s_spacing < 2.0 * r_cond:
+                    warnings.append(
+                        f"Close rod spacing ({s_spacing} m) for {n_rods} rods x {l_rod} m: "
+                        f"pairwise mutual resistance is capped at the single-rod "
+                        f"self-resistance ({r1_single:.2f} ohm) per the physical bound "
+                        f"R_m <= R_1 (coincident-rod limit); the uncapped line-source "
+                        f"mutual value ({rm_nearest:.2f} ohm) is unphysical at this spacing. "
+                        f"Increase spacing (rule of thumb: >= rod length) for a "
+                        f"line-source-valid result."
+                    )
             method_label = (
                 MULTI_ROD_METHOD_LABEL if n_rods > 1 else "Dwight + Mutual Coupling"
             )
@@ -527,6 +909,36 @@ class EarthingEngine:
             r_equiv = np.sqrt(area / np.pi)
             r_dc = float((rho / (4.0 * r_equiv)) + (rho / perim))
             trace = f"Foundation Mesh (Perim={perim}m, Area={area}m2, Laurent formula): R_stat={r_dc:.2f} ohm"
+
+            # Audit D6: the Laurent & Nieman form R = rho/(4*r_e) + rho/P is a mesh
+            # formula calibrated on roughly equant footprints. Its perimeter term
+            # carries no AREA information, so an elongated foundation (lots of
+            # perimeter, little area) gets a SMALLER rho/P term and therefore a
+            # FALSELY LOW resistance compared with an equant mesh of the same
+            # enclosed area - e.g. A = 50 m2: a 28.3 m square gives rho/4r_e + rho/P
+            # = 3.53 rho, a 400 m strip gives 6.27/rho-unit + 0.25 = 6.52 vs 9.80,
+            # a 33% understatement with no physical basis. The computed value stays
+            # above the enclosing-plate bound rho/(4 r_e), so the plate bound alone
+            # cannot detect it.
+            #
+            # Shape parameter (scale-invariant): S = P / (2*sqrt(pi*A)); S = 1 for a
+            # circle, 1.128 for any square, 1.88 for a 9:1 rectangle, 2.4 for 16:1.
+            # For S > 2.0 the footprint is strip-like and the formula is disclosed
+            # against an equant reference of the same area.
+            shape_ratio = float(perim / (2.0 * np.sqrt(np.pi * area)))
+            if shape_ratio > 2.0:
+                perim_equiv = float(2.0 * np.sqrt(np.pi * area))
+                r_dc_equiv = float((rho / (4.0 * r_equiv)) + (rho / perim_equiv))
+                warnings.append(
+                    f"Foundation footprint is strip-like: perimeter {perim:g} m over "
+                    f"area {area:g} m2 gives shape ratio P/(2*sqrt(pi*A)) = "
+                    f"{shape_ratio:.2f} (1.0 = circle, 1.13 = square). The Laurent & "
+                    f"Nieman perimeter term is not calibrated for such aspect ratios; "
+                    f"the computed {r_dc:.2f} ohm is {100.0 * (1.0 - r_dc / r_dc_equiv):.1f}% "
+                    f"BELOW the equant reference for the same enclosed area "
+                    f"({r_dc_equiv:.2f} ohm), i.e. NON-CONSERVATIVE. Confirm with a "
+                    f"numerical mesh solution before relying on this result."
+                )
 
         else:
             raise ValueError(

@@ -72,7 +72,7 @@ def test_ring_sunde_matches_independent_values_within_1e6_rel(
     assert res.stationary_resistance_r_ohm == pytest.approx(expected_full, rel=1e-6)
 
 
-def test_ring_carries_pending_confirmation_warning_and_keeps_status():
+def test_ring_carries_method_label_warning_and_keeps_status():
     engine = EarthingEngine()
     res = engine.evaluate_earthing_system(
         EarthingAssessmentInput(
@@ -86,9 +86,10 @@ def test_ring_carries_pending_confirmation_warning_and_keeps_status():
         )
     )
     assert RING_METHOD_LABEL in res.warnings
-    assert any(
-        "approximate; primary-source confirmation pending" in w for w in res.warnings
-    )
+    # The ring form is no longer labelled "pending": it was adjudicated against the
+    # exact elliptic-integral half-space solution (tests/test_earthing_ring_oracle.py).
+    assert any("Sunde buried-ring closed form" in w for w in res.warnings)
+    assert not any("primary-source confirmation pending" in w for w in res.warnings)
     assert RING_METHOD_LABEL in res.method_details
     assert res.status == "PASS"
 
@@ -215,7 +216,9 @@ def test_rod_and_foundation_paths_unchanged():
             peak_impulse_current_ka=100.0,
         )
     )
-    assert abs(res_rod.stationary_resistance_r_ohm - 10.68) < 0.01
+    # 4 rods x 3 m at 5 m spacing: 10.60 ohm with the image-corrected mutual term
+    # (was 10.68 ohm with the image-free form, which over-stated mutual coupling).
+    assert abs(res_rod.stationary_resistance_r_ohm - 10.60) < 0.01
     assert res_found.stationary_resistance_r_ohm == 3.47
 
 

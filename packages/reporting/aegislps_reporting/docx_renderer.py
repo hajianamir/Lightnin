@@ -1,13 +1,14 @@
 import io
-import docx
-from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
 from typing import Any
 
+import docx
 from aegislps_domain.models import Project, SeparationCalculationResult
+from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Inches, Pt, RGBColor
+
 
 class DOCXReportRenderer:
     """
@@ -201,7 +202,11 @@ class DOCXReportRenderer:
         for r_idx, res in enumerate(separation_results, start=1):
             row_data = [
                 res.separation_point_id[:12],
-                f"Air (km={res.km_used})",
+                (
+                    f"Air (km={res.km_used})"
+                    if res.km_used is not None
+                    else "N/A (bonding-network exemption; WARNING)"
+                ),
                 f"{res.length_l_m:.2f} m",
                 f"{res.required_distance_s_m:.4f} m",
                 f"{res.actual_distance_m:.4f} m",
@@ -219,6 +224,13 @@ class DOCXReportRenderer:
                     else:
                         cls.set_cell_background(cell, "FEE2E2")
                         cell.paragraphs[0].runs[0].font.color.rgb = RGBColor(153, 27, 27)
+
+        for res in separation_results:
+            if res.km_used is None:
+                note_paragraph = doc.add_paragraph(res.formula_trace)
+                for run in note_paragraph.runs:
+                    run.bold = True
+                    run.font.color.rgb = RGBColor(153, 27, 27)
 
         doc.add_paragraph().paragraph_format.space_after = Pt(14)
 

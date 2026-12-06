@@ -1,10 +1,13 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
     loss,
     map_fire_risk_rf,
+    p_at_touch_step,
+    p_at_touch_step_notes,
     p_b,
     p_lps,
     p_s,
@@ -39,7 +42,10 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
             f"number_of_occupants must be >= 0, got {inputs.number_of_occupants!r}."
         )
 
-    if not isinstance(inputs.lps_class, str) or inputs.lps_class not in _VALID_INPUT_LPS_CLASSES:
+    if (
+        not isinstance(inputs.lps_class, str)
+        or inputs.lps_class not in _VALID_INPUT_LPS_CLASSES
+    ):
         raise ValueError(
             f"lps_class must be one of {_VALID_INPUT_LPS_CLASSES}, got {inputs.lps_class!r}."
         )
@@ -47,6 +53,35 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
     p_s(inputs.structure_type)
     p_lps(inputs.lps_class, inputs.protection_variant)
     r_p(inputs.provisions)
+    p_at_touch_step(
+        lps_class=inputs.lps_class,
+        protection_variant=inputs.protection_variant,
+        protection_measures=inputs.touch_step_protection_measures,
+        surface_type=inputs.touch_step_surface_type,
+        has_tws=inputs.has_tws_early_warning,
+        tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
+        tws_probability_of_detection=inputs.tws_probability_of_detection,
+        tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+    )
+    tws_data_supplied = any(
+        value is not None
+        for value in (
+            inputs.tws_failure_to_warn_ratio,
+            inputs.tws_probability_of_detection,
+            inputs.tws_pod_lead_time_min,
+        )
+    )
+    if tws_data_supplied and (
+        not isinstance(inputs.tws_data_source, str)
+        or not inputs.tws_data_source.strip()
+    ):
+        raise ValueError(
+            "tws_data_source is required when TWS performance data is supplied."
+        )
+    if not tws_data_supplied and inputs.tws_data_source is not None:
+        raise ValueError(
+            "tws_data_source cannot be provided without complete TWS performance data."
+        )
 
     if inputs.fire_risk_level is None and inputs.fire_risk_rf is None:
         raise ValueError(
@@ -106,15 +141,26 @@ class RiskAssessmentInput(BaseModel):
     structure_width_m: float
     structure_height_m: float
     ng_flashes_per_km2_year: float  # Ground flash density Ng (> 0)
-    environmental_cd: float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
+    environmental_cd: (
+        float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
+    )
     lps_class: str  # Required: one of {"none", "I", "II", "III", "IV"}
     structure_type: str = "wood_masonry"  # IEC 62305-2:2024 Table B.4 NOTE 1 (p. 57)
     protection_variant: str = "standard"  # IEC 62305-2:2024 Table B.3 (p. 56)
     provisions: str = "none"  # IEC 62305-2:2024 Table B.5 NOTE (p. 58)
+    touch_step_protection_measures: list[str] = Field(default_factory=list)
+    touch_step_surface_type: str = "agricultural_concrete"
+    has_tws_early_warning: bool = False
+    tws_failure_to_warn_ratio: float | None = None
+    tws_probability_of_detection: float | None = None
+    tws_pod_lead_time_min: float | None = None
+    tws_data_source: str | None = None
     loss_category: str
     fire_risk_rf: float | None = None
     fire_risk_level: str | None = None
-    has_automatic_fire_system: bool = True  # Unused legacy field; provisions enters via r_p in P_B only
+    has_automatic_fire_system: bool = (
+        True  # Unused legacy field; provisions enters via r_p in P_B only
+    )
     has_coordinated_spd: bool  # Required: coordinated SPD system installed
     number_of_occupants: int = 100  # Unused in current R1 component formulas; retained for schema compatibility
     time_in_structure_hours_per_year: float = 8760.0  # IEC 62305-2:2024 Clause B.11 Eq. (B.14) NOTE 1 (p. 70): t_z / 8760 = 1 when unknown
@@ -128,6 +174,9 @@ class RiskAssessmentInput(BaseModel):
         "fire_risk_rf",
         "number_of_occupants",
         "time_in_structure_hours_per_year",
+        "tws_failure_to_warn_ratio",
+        "tws_probability_of_detection",
+        "tws_pod_lead_time_min",
         mode="before",
     )
     @classmethod
@@ -136,7 +185,23 @@ class RiskAssessmentInput(BaseModel):
             raise ValueError("Boolean is not valid for numeric risk input.")
         return v
 
-    @field_validator("has_automatic_fire_system", "has_coordinated_spd", mode="before")
+    @field_validator("touch_step_protection_measures", mode="before")
+    @classmethod
+    def _validate_touch_step_measures(cls, value):
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) for item in value
+        ):
+            raise ValueError(
+                "touch_step_protection_measures must be a list of strings."
+            )
+        return value
+
+    @field_validator(
+        "has_automatic_fire_system",
+        "has_coordinated_spd",
+        "has_tws_early_warning",
+        mode="before",
+    )
     @classmethod
     def _require_strict_bool(cls, v):
         if not isinstance(v, bool):
@@ -152,12 +217,15 @@ class RiskAssessmentInput(BaseModel):
 class RiskAssessmentResult(BaseModel):
     collection_area_ad_m2: float
     annual_strikes_nd: float
+    p_at_touch_step: float
+    calculation_notes: list[str] = Field(default_factory=list)
     risk_ra_touch_step: float  # Risk due to touch and step potential
     risk_rb_physical_damage: float  # Risk due to physical fire/destruction
     risk_rc_internal_systems: float  # Risk due to electronic overvoltage surges
     risk_r1_loss_of_life: float  # Total R1 risk
     tolerable_risk_rt: float = 1e-5  # Tolerable threshold for loss of human life
-    risk_acceptable: bool
+    risk_acceptable: bool | None
+    risk_assessment_complete: bool = False
     status: str
     mitigation_recommendations: list[str] = Field(default_factory=list)
 
@@ -189,17 +257,34 @@ class RiskManagementEngine:
         )
 
         # IEC 62305-2 collection area A_D = L*W + 2*(3*H)*(L+W) + pi*(3*H)^2
-        ad = (l * w) + 6.0 * h * (l + w) + 9.0 * np.pi * (h ** 2)
+        ad = (l * w) + 6.0 * h * (l + w) + 9.0 * np.pi * (h**2)
 
         # Expected direct strikes per year N_D = N_g * A_D * C_D * 10^-6
         nd = inputs.ng_flashes_per_km2_year * ad * inputs.environmental_cd * 1e-6
 
-        # R_A touch-&-step probability. IEC 62305-2:2024 Annex B Eq (B.2):
-        # P_AT = P_LPS x P_am x r_t x P_TWS. This engine applies the dominant LPS interception
-        # term P_LPS (Table B.3, verified against lines 2468-2486). The previous hardcoded
-        # {I:0.01, II-IV:0.05} understated Table B.3 P_LPS for Classes I/III/IV, i.e.
-        # non-conservative in the loss-of-human-life risk R1.
-        p_a = p_lps(inputs.lps_class, inputs.protection_variant)
+        # IEC 62305-2:2024 Annex B Eq. (B.2): complete touch/step probability product.
+        p_at_value = p_at_touch_step(
+            lps_class=inputs.lps_class,
+            protection_variant=inputs.protection_variant,
+            protection_measures=inputs.touch_step_protection_measures,
+            surface_type=inputs.touch_step_surface_type,
+            has_tws=inputs.has_tws_early_warning,
+            tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
+            tws_probability_of_detection=inputs.tws_probability_of_detection,
+            tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+        )
+        p_at_notes = p_at_touch_step_notes(
+            lps_class=inputs.lps_class,
+            protection_measures=inputs.touch_step_protection_measures,
+            surface_type=inputs.touch_step_surface_type,
+            surface_type_was_provided="touch_step_surface_type"
+            in inputs.model_fields_set,
+            has_tws=inputs.has_tws_early_warning,
+            tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
+            tws_probability_of_detection=inputs.tws_probability_of_detection,
+            tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+            tws_data_source=inputs.tws_data_source,
+        )
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
         assert inputs.fire_risk_level is not None or inputs.fire_risk_rf is not None
@@ -229,7 +314,7 @@ class RiskManagementEngine:
         l_o = loss_vals.l_o1 * t_occupancy
 
         # Risk components
-        r_a = float(nd * p_a * l_t)
+        r_a = float(nd * p_at_value * l_t)
         r_b = float(nd * pb_val * l_f)
         r_c = float(nd * pspd_s1 * l_o)
 
@@ -240,24 +325,44 @@ class RiskManagementEngine:
         mitigations = []
         if not acceptable:
             if r_b > 0.5 * rt:
-                mitigations.append("Upgrade LPS to Class I mesh and air termination rods to reduce R_B")
-                mitigations.append("Install automated gas/water fire extinguishing systems to halve loss L_F")
+                mitigations.append(
+                    "Upgrade LPS to Class I mesh and air termination rods to reduce R_B"
+                )
+                mitigations.append(
+                    "Install automated gas/water fire extinguishing systems to halve loss L_F"
+                )
             if r_c > 0.3 * rt:
-                mitigations.append("Install coordinated Type 1 + Type 2 SPDs at LPZ 0/1/2 boundaries to minimize R_C")
+                mitigations.append(
+                    "Install coordinated Type 1 + Type 2 SPDs at LPZ 0/1/2 boundaries to minimize R_C"
+                )
             if r_a > 0.3 * rt:
-                mitigations.append("Apply 5cm asphalt or gravel surface layer around down conductors to reduce R_A")
+                mitigations.append(
+                    "Apply 5cm asphalt or gravel surface layer around down conductors to reduce R_A"
+                )
 
-        status = "ACCEPTABLE (R1 <= RT)" if acceptable else "UNACCEPTABLE (R1 > RT)"
+        # This engine currently sums only the direct-to-structure components R_A,
+        # R_B and R_C. It omits other Table 3 risk components, so comparing this
+        # partial sum to R_T cannot establish whole-structure R1 acceptability.
+        status = "INDETERMINATE (partial R1 components only)"
 
         return RiskAssessmentResult(
             collection_area_ad_m2=round(float(ad), 1),
             annual_strikes_nd=float(nd),
+            p_at_touch_step=float(p_at_value),
+            calculation_notes=p_at_notes
+            + [
+                "R1 status is indeterminate: this engine reports only R_A, R_B, and R_C; "
+                "the remaining IEC 62305-2 Table 3 risk components are not included. "
+                "The reported component sum is not a complete whole-structure R1 assessment; "
+                "mitigation suggestions are preliminary."
+            ],
             risk_ra_touch_step=float(r_a),
             risk_rb_physical_damage=float(r_b),
             risk_rc_internal_systems=float(r_c),
             risk_r1_loss_of_life=float(total_r1),
             tolerable_risk_rt=rt,
-            risk_acceptable=acceptable,
+            risk_acceptable=None,
+            risk_assessment_complete=False,
             status=status,
             mitigation_recommendations=mitigations,
         )

@@ -1,4 +1,5 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -178,6 +179,7 @@ class TouchStepAssessmentResult(BaseModel):
     formula_trace: list[str]
     mitigation_credit_applied: bool
     mitigation_warning: str
+    cs_clamp_note: str | None = None
 
 
 class TouchStepEngine:
@@ -189,6 +191,13 @@ class TouchStepEngine:
     - Closed-form surface layer derating factor C_s(h_s, rho, rho_s) (IEEE 80-2013 Eq. 27)
     - Hemispherical surface potential distribution V(x) = GPR * r_e / (r_e + x)
       for distance x >= 0 measured outward from the electrode surface
+    - Prospective step voltage as the MAXIMUM potential difference over a 1 m stride
+      beginning at the electrode perimeter, i.e. V(0) - V(1) with V(0) = GPR
+      (IEEE Std 80-2013, Clause 16.5.2: "The maximum step voltage is assumed to occur
+      over a distance of 1 m, beginning at and extending outside of the perimeter
+      conductor"). V(1) - V(2) is NOT the maximum and must not be used: for a
+      hemispherical electrode it understates the true maximum step voltage
+      (by ~5x for r_e = 0.5 m), which is non-conservative.
     """
 
     @staticmethod
@@ -221,7 +230,51 @@ class TouchStepEngine:
         c_s = 1.0 - (
             0.09 * (1.0 - rho_soil_f / rho_surf_f) / (2.0 * h_s_f + 0.09)
         )
-        return float(min(1.0, max(0.1, c_s)))
+        clamped, _note = TouchStepEngine._clamp_cs(c_s, rho_soil_f, rho_surf_f, h_s_f)
+        return clamped
+
+    @staticmethod
+    def _clamp_cs(c_s: float, rho_soil: float, rho_surface: float, h_surface: float) -> tuple[float, str | None]:
+        """Apply the C_s engineering guards and RETURN a disclosure note.
+
+        Both guards move the result in the SAFE direction, but silently
+        substituting a value is exactly the kind of undisclosed adjustment that
+        must not happen in a safety calculation (KNOWN_ISSUES H9-a). Each clamp
+        therefore comes with a note that is surfaced in the formula trace and in
+        ``cs_clamp_note``.
+
+        * upper clamp at 1.0: IEEE Std 80-2013 Clause 7.4 states that where the
+          surface layer is MORE conductive than the soil (rho_surface < rho_soil)
+          the reflection factor is positive and C_s > 1, but Eq. (27) "is not
+          applicable for top layer resistivity lower than the bottom layer
+          resistivity" because the surface potentials are altered by near-surface
+          current flow. Capping at 1.0 discards a non-conservative uplift.
+        * lower clamp at 0.1: unreachable in practice (the raw expression has a
+          floor of 1 - 0.09/(2h+0.09) >= 0.69 for all h >= 0 and
+          rho_surface >= rho_soil) but retained as a defensive bound.
+        """
+        note: str | None = None
+        if c_s > 1.0:
+            clamped = 1.0
+            note = (
+                f"C_s clamped from {c_s:.4f} to 1.000: surface layer is more conductive "
+                f"than the soil (rho_s={rho_surface:.1f} < rho={rho_soil:.1f} ohm.m), so "
+                f"IEEE 80-2013 Eq. (27) is outside its applicability (Clause 7.4: it "
+                f"'is not applicable for top layer resistivity lower than the bottom "
+                f"layer resistivity'). The non-conservative uplift implied by Eq. (27) is "
+                f"discarded; multilayer soil analysis (IEEE 80-2013, 13.4.2.4) is the "
+                f"correct method for this configuration."
+            )
+        elif c_s < 0.1:
+            clamped = 0.1
+            note = (
+                f"C_s clamped from {c_s:.4f} to 0.100 (defensive lower bound; "
+                f"rho_s={rho_surface:.1f}, rho={rho_soil:.1f}, h_s={h_surface:.3f} m). "
+                f"A C_s below 0.1 is not physically expected for Eq. (27)."
+            )
+        else:
+            clamped = c_s
+        return float(clamped), note
 
     def evaluate(self, inp: TouchStepAssessmentInput) -> TouchStepAssessmentResult:
         if (
@@ -274,6 +327,7 @@ class TouchStepEngine:
             # "If no protective surface layer is used, then Cs =1 and rho_s = rho."
             rho_surface = rho_soil
             cs = 1.0
+            cs_clamp_note = None
         elif inp.surface_layer_material in ("gravel_5cm", "asphalt_5cm", "concrete"):
             if h_s <= 0.0:
                 raise ValueError(
@@ -289,6 +343,10 @@ class TouchStepEngine:
                 inp.surface_layer_resistivity_ohm_m,
             )
             cs = self.calculate_surface_derating_cs(rho_soil, rho_surface, h_s)
+            _raw_cs = 1.0 - (
+                0.09 * (1.0 - rho_soil / rho_surface) / (2.0 * h_s + 0.09)
+            )
+            _, cs_clamp_note = self._clamp_cs(_raw_cs, rho_soil, rho_surface, h_s)
         else:
             raise ValueError(
                 f"Unknown surface_layer_material {inp.surface_layer_material!r}; "
@@ -313,12 +371,18 @@ class TouchStepEngine:
         u_step_tol = float((1000.0 + 6.0 * cs * rho_surface) * k_t)
 
         # Hemispherical potential at distance x from the electrode surface:
-        # V(x) = GPR * r_e / (r_e + x)
+        # V(x) = GPR * r_e / (r_e + x), with V(0) = GPR at the electrode surface.
+        v_0m = float(gpr)
         v_1m = float(gpr * r_e / (r_e + 1.0))
         v_2m = float(gpr * r_e / (r_e + 2.0))
 
-        prospective_touch = float(gpr - v_1m)
-        prospective_step = float(v_1m - v_2m)
+        # Touch: hand on the earthed electrode (at GPR), feet 1 m away -> GPR - V(1).
+        prospective_touch = float(v_0m - v_1m)
+        # Step (IEEE Std 80-2013 Clause 16.5.2): the maximum step voltage occurs
+        # over 1 m BEGINNING at the perimeter conductor/electrode, i.e. V(0) - V(1).
+        # (The previous V(1) - V(2) convention understated the maximum step voltage
+        # and could report a hazardous step condition as controlled.)
+        prospective_step = float(v_0m - v_1m)
 
         touch_controlled = prospective_touch <= u_touch_tol
         step_controlled = prospective_step <= u_step_tol
@@ -340,6 +404,7 @@ class TouchStepEngine:
 
         formula_trace = [
             cs_trace,
+            *([f"C_s guard: {cs_clamp_note}"] if cs_clamp_note else []),
             f"k_t = {body_coeff} / sqrt(t_f) = {body_coeff} / sqrt({t_f:.4f}) -> {k_t:.6f}",
             (
                 f"U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = "
@@ -349,10 +414,15 @@ class TouchStepEngine:
                 f"U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = "
                 f"(1000 + 6 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_step_tol:.2f} V"
             ),
+            f"V(0) = GPR = {gpr:.2f} V (electrode surface)",
             f"V(1) = GPR * r_e / (r_e + 1) = {gpr:.2f} * {r_e:.4f} / ({r_e:.4f} + 1.0) -> {v_1m:.2f} V",
             f"V(2) = GPR * r_e / (r_e + 2) = {gpr:.2f} * {r_e:.4f} / ({r_e:.4f} + 2.0) -> {v_2m:.2f} V",
             f"U_touch,prosp = GPR - V(1) = {gpr:.2f} - {v_1m:.2f} -> {prospective_touch:.2f} V",
-            f"U_step,prosp = V(1) - V(2) = {v_1m:.2f} - {v_2m:.2f} -> {prospective_step:.2f} V",
+            (
+                f"U_step,prosp = V(0) - V(1) = {v_0m:.2f} - {v_1m:.2f} -> {prospective_step:.2f} V "
+                f"(IEEE 80-2013 Cl. 16.5.2: maximum 1 m step beginning at the perimeter; "
+                f"V(1) - V(2) = {v_1m - v_2m:.2f} V is not the maximum)"
+            ),
         ]
 
         mitigations: list[str] = []
@@ -402,5 +472,6 @@ class TouchStepEngine:
             recommended_mitigations=mitigations,
             formula_trace=formula_trace,
             mitigation_credit_applied=False,
+            cs_clamp_note=cs_clamp_note,
             mitigation_warning=MITIGATION_WARNING_TEXT,
         )

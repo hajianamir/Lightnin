@@ -277,17 +277,14 @@ Audited `spd_coordination.py` against **IEC 62305-4:2024 Annex C.2.3**. All five
 - Eq C.1 oracle: (2.5−0.5)/2 = 1.000 kV; Eq C.2: 1.2+1.0 = 2.2 kV; Eq C.3: max(1.2, 1.0) = 1.2 kV; Eq C.5: 1.0 ≤ 2.5 satisfied. All consistent.
 
 ### 9.1 Note — conservative screening bound (disclosed, not a defect)
-The code applies the stricter `U_p ≤ 0.5·U_w` bound to **all** cases, whereas Clause C.2.3.1.2 (L~3090, p.88)
-states 80% of U_w for equipment ≤10 m from the entrance SPD and C.2.3.1.4 (p.89) states 50% for >10 m.
-Applying the stricter 50% universally is CONSERVATIVE (safer — flags more configurations for bonding/shorter
-leads) and is explicitly disclosed in the module docstring (lines 15–17, 197–201). Not a fabrication or error.
+The Rule 1 screen now selects `U_p ≤ 0.8·U_w` when an explicit equipment-to-entrance-SPD distance is ≤10 m (C.2.3.1.2) and retains the conservative `U_p ≤ 0.5·U_w` screen for >10 m (C.2.3.1.4), and when distance is omitted. The listed ≤10 m margin exceptions and alternative >10 m arrangements (additional near-equipment SPD / two-port SPD with shielded wiring) are not represented or inferred. The 50% fallback remains conservative for unknown distance/configuration.
 
-### 9.2 Known open gaps (per KNOWN_ISSUES H15 — still valid)
-- Annex C.2.3.5 `U_i` calculation not automated (the code requires `U_i` as a mandatory input — consistent
-  with the standard, which gives no closed form; it depends on loop routing per C.2.3.5).
-- Clause C.2.3.4 propagation-length criterion is qualitative in the standard; only the C.5 bound is implemented.
-- Annex C.2.4 two-port SPD rules not modeled.
-These are scope limitations, correctly disclosed, not formula errors.
+### 9.2 Scope status (updated 2026-12-06)
+- Annex C.2.3.5 `U_i` is now automated through IEC 62305-4:2024 Annex H by `EquipmentWithstand.from_annex_h`; see `docs/audits/REMEDIATION_DEEP_REVIEW_2026-12-06.md` §9.
+- Clause C.2.3.4 propagation-length criterion remains qualitative in the standard; the C.5 bound is implemented.
+- C.2.4 contains narrative SPD-arrangement guidance, not a two-port transfer-function equation; there is no C.2.4 calculation to implement.
+- C.2.6 has a separate explicit-service-topology screening endpoint (`/api/v1/calculations/spd-multiservice`), covering additional metallic-service SPDs and listed different-earthing-point exceptions. Inputs are user attestations; the engine cannot independently inspect bonding/shield continuity, verify SPD ratings, or measure transient impedance.
+These are scope limitations, not formula errors.
 
 ### 9.3 Verification gate
 All SPD coordination formulas verified against primary source + the standard's worked example. No fabricated
@@ -371,22 +368,14 @@ multipliers contain **undocumented constants not traceable to a cited clause** (
 - `r_m = nd · 0.1 · P_SPD(S2) · l_c` (L316): the **0.1** multiplier is not cited to any clause.
 - `r_u/r_v/r_w = nl · P · l · 0.5` (L318–320): the **0.5** multipliers are not cited.
 - `r_z = nl · 0.2 · P_SPD(S4) · l_c · 0.5` (L321): the **0.2** is not cited.
-- **Line collection width** (L251): `width_factor = 40.0` (aerial) matches **Eq (A.10) `A_L = 40·L`** (line 2155) —
-  **MATCH** for aerial. But the **8.0** used for buried/telecom is **NOT traceable**: Eq (A.10) is a single `40·L`
-  form, and Table A.2 C_I (buried = 0.3) would give 40·0.3 = 12 m, not 8 m. The 8 m appears to be an
-  engineering approximation, not a standard value.
+- The earlier 8.0 m-per-metre buried/telecom collection-area approximation has been removed in the 2026-12-06 follow-up; the exact A.10/A.2–A.4 method and limitations are recorded in `docs/audits/REMEDIATION_DEEP_REVIEW_2026-12-06.md` §12.
 - `p_a` (L257–261): hardcoded `{I:0.01, II/III/IV:0.05, none:1.0}` with the comment "P_A kept unchanged per Step 2.5
   scope" — this is **not** the Annex B P_LPS table (verified in §1 as B.3: 0.02/0.05/0.1/0.2). It appears to be a
   separate interception-probability (P_A per Annex B Eq B.x) but is **undocumented and unverified** in this audit.
 
-**Severity:** Medium — the R₁ **structure** and the key standard constants (A_D, R_T, 40 m) are correct, but the
-component multipliers (0.1/0.5/0.2) and the 8 m line width are undocumented engineering simplifications. Because
-the module docstring flags these as "kept unchanged per Step 2.5 scope", they are **disclosed as simplifications**,
-not fabrications. **Direction:** these constants reduce some service-line components (conservative on R₁) but
-the p_a=0.01 for Class I is lower than B.3's 0.02, which is **non-conservative** for R_A — worth owner review.
+**Severity:** Medium — the R₁ component structure is present, but the component multipliers (0.1/0.5/0.2) remain undocumented engineering assumptions. Because they reduce computed R₁ service components, they can understate risk and are not demonstrated conservative. The former `p_a=0.01` Class I mismatch was corrected to the verified Table B.3 `p_lps` lookup; see §§13 and 17. The separate line-collection-area defect is closed in `docs/audits/REMEDIATION_DEEP_REVIEW_2026-12-06.md` §12.
 
-**Recommendation:** annotate each multiplier with its source or mark explicitly as a documented simplification;
-align `p_a` with the verified Annex B Table B.3 or add a source citation for the interception-probability form.
+**Recommendation:** source or replace each remaining component multiplier; do not treat risk status as a compliance certificate while the multiplier basis remains unresolved.
 
 ---
 
@@ -432,11 +421,8 @@ linear in `p_a` and all other components are `p_a`-independent, but the runtime 
 final regression gate.
 
 ### 13.5 Remaining open items in this module (documented, not remediated here)
-- The service-line multipliers `0.1` (R_M), `0.5` (R_U/R_V/R_W), `0.2` (R_Z) remain undocumented
-  simplifications — they REDUCE service-line components (conservative on R₁) but should be cited or
-  flagged as approximations.
-- The **8 m** line collection width for buried/telecom lines is not traceable to Eq (A.10) (which is a single
-  `40·L`); Table A.2 C_I (buried 0.3) would imply 12 m. Recommend replacing with `40·L·C_I` from Table A.2.
+- The service-line component multipliers `0.1` (R_M), `0.5` (R_U/R_V/R_W), and `0.2` (R_Z) remain undocumented simplifications. Because they reduce computed R1 components, they can understate risk; do not describe them as conservative until their derivation is sourced or the model is corrected.
+- **CLOSED 2026-12-06 follow-up:** the unexplained 8 m line collection width is removed. `IncomingServiceLine.collection_area_m2()` now implements Eq. (A.10) with Table A.2 C_I, Table A.3 C_T, Table A.4 C_E, and the buried high-resistivity expression in Clause A.4 NOTE 3. Omitted telecom routing uses the maximum C_I=1 aerial assumption; omitted C_T/C_E use 1.0, and these assumptions are disclosed in `ComprehensiveRiskResult.calculation_notes`. C_D is no longer incorrectly reused as the line C_E factor.
 
 ---
 

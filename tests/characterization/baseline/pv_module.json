@@ -1,16 +1,16 @@
 {
-  "required_separation_s_m": 0.528,
   "actual_clearance_m": 0.85,
-  "is_isolated_lps_sufficient": true,
-  "requires_equipotential_bonding": false,
-  "loop_area_risk": "LOW",
-  "status": "ISOLATED_PASS",
-  "kc_used": 0.44,
-  "kc_source": "Table 13 (n=4, 3 and more)",
-  "warnings": [],
   "engineering_recommendations": [
     "Isolated LPS achieved: No direct lightning current will enter PV framework.",
     "Bond module frames to local equipotential earthing bar with 6 mm2 Cu.",
     "Route DC+ and DC- string cables in direct physical contact to minimize inductive loop area."
-  ]
+  ],
+  "is_isolated_lps_sufficient": true,
+  "kc_source": "Table 13 (n=4, 3 and more)",
+  "kc_used": 0.44,
+  "loop_area_risk": "LOW",
+  "required_separation_s_m": 0.528,
+  "requires_equipotential_bonding": false,
+  "status": "ISOLATED_PASS",
+  "warnings": []
 }

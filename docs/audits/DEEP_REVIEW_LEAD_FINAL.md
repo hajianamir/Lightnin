@@ -1,5 +1,10 @@
 # AegisLPS Deep Suite Integrity & Standards Review — Lead Consolidated Report
 
+> **Status note (2026-12-06):** Sections 1–6 record the original audit-time findings and
+> environment. They are historical where superseded. Current verdicts and closure evidence are
+> in §7 and `docs/audits/REMEDIATION_DEEP_REVIEW_2026-12-06.md`; all actionable D1–D7 items,
+> the Annex B/C table gap, and the listed follow-up automation have been adjudicated there.
+
 - **Report ID**: LEAD-DEEP-AUDIT-2026-12-06
 - **Auditor**: lead (root agent). Five specialist subagents were dispatched (separation / earthing / LEMP-geometry / math / protection tracks); four exhausted context before returning, so their areas were re-covered directly by the lead with executed verification (see §B). No specialist findings were discarded.
 - **Date**: 2026-12-06
@@ -99,9 +104,10 @@ The audit runtime was rebuilt in-repo (scratch only, product code untouched):
 - k=(rho2-rho1)/(rho2+rho1) is negative when rho2<rho1; combined with D3's wrong asymptote the apparent resistivity can move away from both layer values. No domain validation; disclosed only via a generic method label.
 
 ## 4. Not adjudicable from the bundled sources (disclosed, not asserted)
-- Exact **buried-ring** constant (D1) and **two-layer apparent resistivity** (D3): no bundled primary source reproduces these closed forms; reported against standard reference-handbook forms (Sunde / IEEE 142), not docs/.
-- **Figure 1 protection-angle anchors** and **Figure 5 l1 curve**: graphical. The +/-1.5 deg / +/-0.5 m tolerances disclosed in code cannot be independently confirmed beyond the verified internal monotonicity of the anchor table (monotone-decreasing per class).
-- **P_SPD / P_LPS / r_f** tabulated values: V12/V13 confirm the **arithmetic** built on them is correct, but the tabulated values themselves were not re-verified line-by-line against docs/62305-2-2024.md in this pass (the subagent that would have covered this exhausted context).
+- Exact **buried-ring** constant (D1): the bundled material does not give the exact formula, but it is now adjudicated against an independent elliptic-integral half-space oracle (see remediation addendum §2/§3 and `tests/test_earthing_ring_oracle.py`).
+- **Two-layer apparent resistivity** (D3): the original review lacked the two-layer primary-source oracle. Follow-up located IEEE Std 81-2025 Annex G Table G.1 field traverses and replaced the defective exponential model with the exact Wenner image series; the fitted models and measured traverses are regression-tested (`tests/test_two_layer_wenner_exact.py`).
+- **Figure 1 protection-angle anchors** and **Figure 5 l1 curve** remain graphical. The +/-1.5 deg / +/-0.5 m tolerances disclosed in code cannot be independently confirmed beyond the verified internal monotonicity and the digitized-curve cross-check.
+- **P_SPD / P_LPS / r_f** tabulated values were subsequently verified line-by-line against `docs/62305-2-2024.md` (Tables B.3, B.6, B.7; see remediation addendum §5). Tables B.4, B.5, and C.2 were also verified exact.
 
 ## 5. Test-integrity observations
 - The 1129-test suite is dominated by characterization/snapshot and domain-boundary tests. Several physics modules are covered by tests that assert the implementation against itself (UQ statistical invariants, optimization conservative-mode invariants). These are good regression nets but **would not** catch a wrong constant in the ring, two-layer, or array formulas — exactly where the executed defects (D1, D3, D4) live.
@@ -113,15 +119,24 @@ The audit runtime was rebuilt in-repo (scratch only, product code untouched):
 |---|---|---|
 | separation.py | **TRUSTWORTHY** | Eq. (6) exact (V1) |
 | lemp_engine.py | **TRUSTWORTHY** | SF, d_SF/n, Heidler, induction all verified (V2-V4) |
-| touch_step.py | **NOT TRUSTWORTHY (step)** | Touch / C_s correct (V5-V6); step convention wrong (D2) |
-| earthing.py | **TRUSTWORTHY WITH CAVEATS** | Dwight/array/strip/l1 continuity correct (V8-V11); ring (D1), two-layer (D3), small-spacing array (D4), foundation degenerate (D6) defective |
-| risk.py / risk_factors.py | **TRUSTWORTHY (arithmetic)** | R1 reproduces hand calc exactly (V12-V13); table values not re-verified |
+| touch_step.py | **D2 FIXED in remediation** | Perimeter step convention implemented and independently tested against IEEE 80 |
+| earthing.py | **D1–D7 REMEDIATED, with declared scope caveats** | Ring elliptic oracle, exact Annex G-calibrated two-layer Wenner series, bounded multi-rod mutual term, and foundation-shape disclosure; details in remediation addendum |
+| risk.py / risk_factors.py | **TRUSTWORTHY** | Arithmetic independently checked; Tables B.3–B.7 and C.2 verified line-by-line against bundled source |
 | uq_engine.py | **TRUSTWORTHY** | MC converges to analytical reference (V14); delegates ring to earthing.py (inherits D1) |
 | geometry (rolling_sphere, protective_angle) | **TRUSTWORTHY WITH CAVEATS** | rho(z) exact (V7); angle anchors graphical, tolerance disclosed |
 
-## 7. Recommended remediation order
-1. **D2** (step voltage) — safety-relevant; single-line convention fix plus a test against the IEEE 80 perimeter convention.
-2. **D4** (array small-spacing unphysical) — add a parallel-combination monotonicity guard / clamp R_m and emit a warning.
-3. **D1** (ring constant) and **D3** (two-layer asymptote) — correct the closed forms or explicitly disclose them as engineering approximations with bounded error.
-4. **D5, D6, D7** — endpoint / shape / domain guards.
-5. Add independent-oracle tests for the earthing closed forms (see section 5).
+## 7. Remediation order and closure status
+
+The following was the recommended order at the time of the original review. All listed
+items have since been implemented or adjudicated in the linked remediation addendum:
+
+1. **D2** (step voltage) — FIXED; perimeter-convention equation and IEEE 80 oracle test.
+2. **D4** (array small-spacing unphysical) — FIXED; mutual-term physical cap, monotonicity tests, and disclosure.
+3. **D1** (ring constant) — adjudicated against an independent elliptic-integral half-space oracle; implementation retained.
+   **D3** (two-layer asymptote) — FIXED using exact Wenner image series and IEEE 81-2025 Annex G field traverses.
+4. **D5, D6, D7** — documented curve interpretation, shape guard/disclosure, and exact two-layer domain validation.
+5. Independent-oracle tests — added for ring, two-layer Wenner, multi-rod mutual behavior, touch/step, and Annex H automation.
+
+See `docs/audits/REMEDIATION_DEEP_REVIEW_2026-12-06.md` for the detailed evidence and
+post-fix test results. The S1a/S1b subcategory citation in `p_spd` was deliberately removed;
+Table B.7's S1–S4 categories remain pinned exactly as printed in the bundled source.

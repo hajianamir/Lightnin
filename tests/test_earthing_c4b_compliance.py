@@ -48,8 +48,13 @@ PEAK_CURRENT_KA = 100.0
 #
 # Dwight single vertical rod:
 #     R1 = (rho / (2*pi*L)) * [ln(4*L/a) - 1],            a = d/2
-# Pairwise mutual (uniform-leakage, equal-current):
-#     Rm(s) = (rho / (pi*L^2)) * [L*asinh(L/s) - sqrt(L^2+s^2) + s]
+# Pairwise mutual (uniform-leakage, equal-current), INCLUDING the ground-plane
+# image (both rods' tops flush with the surface):
+#     Rm(s) = rho/(4*pi*L^2) * (I_dir + I_img)
+#     I_dir = 2*[L*asinh(L/s) - sqrt(L^2+s^2) + s]
+#     I_img = 2*L*asinh(2L/s) - sqrt(s^2+4L^2) - 2*L*asinh(L/s)
+#             + 2*sqrt(s^2+L^2) - s
+# (The image-free form rho/(pi L^2)[...] over-stated mutual by up to 14 % at s=L.)
 # Linear array under equal current:
 #     Rn = (1/n^2) * [n*R1 + 2 * sum_{k=1}^{n-1} (n-k) * Rm(k*s)]
 # ---------------------------------------------------------------------------
@@ -63,11 +68,19 @@ def _oracle_vertical_rod_resistance(rho: float, length_m: float, n_rods: int, sp
     pair_sum = 0.0
     for k in range(1, n_rods):
         s = k * spacing_m
-        rm = (rho / (math.pi * length_m ** 2)) * (
+        i_dir = 2.0 * (
             length_m * math.asinh(length_m / s)
             - math.sqrt(length_m ** 2 + s ** 2)
             + s
         )
+        i_img = (
+            2.0 * length_m * math.asinh(2.0 * length_m / s)
+            - math.sqrt(s ** 2 + 4.0 * length_m ** 2)
+            - 2.0 * length_m * math.asinh(length_m / s)
+            + 2.0 * math.sqrt(s ** 2 + length_m ** 2)
+            - s
+        )
+        rm = (rho / (4.0 * math.pi * length_m ** 2)) * (i_dir + i_img)
         pair_sum += (n_rods - k) * rm
     return (n_rods * r1 + 2.0 * pair_sum) / float(n_rods ** 2)
 
@@ -149,7 +162,7 @@ def test_c4b_vertical_per_electrode_passes_when_rod_reaches_half_l1():
     assert res.stationary_resistance_r_ohm == pytest.approx(
         _oracle_vertical_rod_resistance(100.0, 3.0, 2, 5.0), abs=0.01
     )
-    # R = 19.54 ohm > 10 ohm, hence WARNING rather than PASS.
+    # R = 19.45 ohm > 10 ohm, hence WARNING rather than PASS.
     assert res.meets_recommended_10_ohm is False
     assert res.status == "WARNING"
 

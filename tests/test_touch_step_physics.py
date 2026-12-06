@@ -52,7 +52,13 @@ def test_gpr_and_equivalent_radius_required():
 
 
 def test_manual_hemispherical_prospective_voltages():
-    """5.2: GPR=10000 V, r_e=2.0 m -> U_touch,prosp=3333.333 V, U_step,prosp=1666.667 V (within 0.1 V)."""
+    """5.2: GPR=10000 V, r_e=2.0 m -> U_touch,prosp=3333.333 V, U_step,prosp=3333.333 V (within 0.1 V).
+
+    Step convention (IEEE Std 80-2013 Clause 16.5.2): the maximum step voltage occurs
+    over 1 m beginning at the perimeter conductor/electrode, i.e. V(0) - V(1) with
+    V(0) = GPR. For the hemispherical model this equals the touch prospective voltage.
+    The former V(1) - V(2) = 1666.667 V understated the maximum (audit D2).
+    """
     engine = TouchStepEngine()
     gpr = 10000.0
     r_e = 2.0
@@ -65,9 +71,8 @@ def test_manual_hemispherical_prospective_voltages():
     )
 
     v_1 = gpr * r_e / (r_e + 1.0)
-    v_2 = gpr * r_e / (r_e + 2.0)
     expected_touch = gpr - v_1  # 3333.333... V
-    expected_step = v_1 - v_2   # 1666.667... V
+    expected_step = gpr - v_1   # V(0) - V(1) = 3333.333... V (maximum 1 m step at perimeter)
 
     assert res.prospective_touch_voltage_v == pytest.approx(expected_touch, abs=0.1)
     assert res.prospective_step_voltage_v == pytest.approx(expected_step, abs=0.1)
@@ -193,9 +198,10 @@ def test_no_zero_by_flag_path():
             )
         )
         # Hemispherical potential V(x) = GPR * r_e / (r_e + x) for GPR = 10000 V, r_e = 2.0 m:
-        # U_touch,prosp = 10000 - 10000*(2/3) = 3333.3 V; U_step,prosp = 10000*(2/3 - 2/4) = 1666.7 V.
+        # U_touch,prosp = V(0) - V(1) = 10000 - 10000*(2/3) = 3333.3 V;
+        # U_step,prosp = V(0) - V(1) = 3333.3 V (IEEE 80 Cl. 16.5.2 perimeter convention).
         assert res.prospective_touch_voltage_v == pytest.approx(3333.3, abs=0.1)
-        assert res.prospective_step_voltage_v == pytest.approx(1666.7, abs=0.1)
+        assert res.prospective_step_voltage_v == pytest.approx(3333.3, abs=0.1)
 
 
 def test_formula_trace_contains_equations_and_substituted_numbers():
@@ -224,6 +230,53 @@ def test_formula_trace_contains_equations_and_substituted_numbers():
     assert "5000.00" in v2_lines[0]
 
 
+def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
+    """D2 oracle (IEEE Std 80-2013 Cl. 16.5.2): prospective step = max_x [V(x) - V(x+1)] = V(0) - V(1).
+
+    Independent oracle: for the hemispherical distribution the 1 m potential
+    difference D(x) = V(x) - V(x+1) is strictly decreasing in x, so its maximum is
+    at x = 0 (the electrode perimeter). The engine must return that maximum, not
+    V(1) - V(2). Audit reference case: GPR=1000 V, r_e=0.5 m, bare soil rho=200,
+    t_f=0.5 s, 50 kg -> U_touch,tol=213.30 V, U_step,tol=360.90 V,
+    V(0)=1000, V(1)=333.33, V(2)=200 -> true max step 666.67 V > 360.90 V,
+    so the step hazard must be reported NOT controlled (the old V(1)-V(2)=133.3 V
+    convention wrongly reported it controlled).
+    """
+    engine = TouchStepEngine()
+    res = engine.evaluate(
+        TouchStepAssessmentInput(
+            lps_class="III",
+            soil_resistivity_ohm_m=200.0,
+            surface_layer_material="bare_soil",
+            fault_duration_s=0.5,
+            body_weight_kg=50.0,
+            peak_impulse_current_ka=100.0,
+            down_conductor_radius_m=0.01,
+            earth_potential_rise_v=1000.0,
+            electrode_equivalent_radius_m=0.5,
+        )
+    )
+    assert res.tolerable_touch_voltage_v == pytest.approx(213.3, abs=0.1)
+    assert res.tolerable_step_voltage_v == pytest.approx(360.9, abs=0.1)
+    assert res.prospective_step_voltage_v == pytest.approx(666.7, abs=0.1)
+    assert res.prospective_touch_voltage_v == pytest.approx(666.7, abs=0.1)
+    assert res.step_hazard_controlled is False
+    assert res.touch_hazard_controlled is False
+    assert res.step_safety_margin_v < 0.0
+
+    # Independent sweep: D(x) decreasing, maximum at x=0 equals engine value.
+    gpr, r_e = 1000.0, 0.5
+
+    def v(x: float) -> float:
+        return gpr * r_e / (r_e + x)
+
+    diffs = [v(x) - v(x + 1.0) for x in (0.0, 0.25, 0.5, 1.0, 2.0, 5.0)]
+    assert diffs == sorted(diffs, reverse=True)
+    assert diffs[0] == pytest.approx(res.prospective_step_voltage_v, abs=0.1)
+    # Old (wrong) convention value for contrast:
+    assert v(1.0) - v(2.0) == pytest.approx(133.3, abs=0.1)
+
+
 def test_mitigation_warning_exact_text_in_all_results():
     """5.9: Exact mitigation warning string appears in every result."""
     engine = TouchStepEngine()
@@ -238,3 +291,80 @@ def test_mitigation_warning_exact_text_in_all_results():
             )
         )
         assert res.mitigation_warning == EXPECTED_MITIGATION_WARNING
+
+
+def test_cs_clamp_is_disclosed_never_silent():
+    """KNOWN_ISSUES H9-a: the C_s engineering guards must disclose, not silently substitute.
+
+    IEEE Std 80-2013 Clause 7.4: Eq. (27) applies where the surface layer is MORE
+    resistive than the soil (C_s < 1). Where the surface is more CONDUCTIVE
+    (rho_s < rho) the reflection factor is positive and Eq. (27) yields C_s > 1,
+    but the clause states the equation "is not applicable for top layer
+    resistivity lower than the bottom layer resistivity". The engine caps C_s at
+    1.0 (the safe direction) and must SAY so.
+    """
+    engine = TouchStepEngine()
+
+    def run(material: str, rho_surface: float | None) -> object:
+        return engine.evaluate(
+            TouchStepAssessmentInput(
+                lps_class="I",
+                soil_resistivity_ohm_m=100.0,
+                surface_layer_material=material,
+                surface_layer_resistivity_ohm_m=rho_surface,
+                surface_layer_thickness_m=0.1,
+                fault_duration_s=0.5,
+                body_weight_kg=70.0,
+                peak_impulse_current_ka=100.0,
+                down_conductor_radius_m=0.01,
+                earth_potential_rise_v=1000.0,
+                electrode_equivalent_radius_m=0.5,
+            )
+        )
+
+    # Conductive layer: raw C_s = 1 - 0.09*(1 - 100/50)/(2*0.1+0.09) = 1.3103 -> clamped.
+    clamped = run("concrete", 50.0)
+    raw = 1.0 - 0.09 * (1.0 - 100.0 / 50.0) / (2.0 * 0.1 + 0.09)
+    assert raw == pytest.approx(1.3103, abs=1e-4)
+    assert clamped.surface_derating_factor_cs == 1.0
+    assert clamped.cs_clamp_note is not None
+    assert "clamped from 1.3103 to 1.000" in clamped.cs_clamp_note
+    assert "not applicable for top layer resistivity lower" in clamped.cs_clamp_note
+    assert any(t.startswith("C_s guard:") for t in clamped.formula_trace)
+    assert any("not applicable" in t for t in clamped.formula_trace)
+
+    # Resistive layer: legitimate derating, no clamp, no note.
+    derated = run("gravel_5cm", 3000.0)
+    assert derated.surface_derating_factor_cs == pytest.approx(0.7, abs=1e-3)
+    assert derated.cs_clamp_note is None
+    assert not any(t.startswith("C_s guard:") for t in derated.formula_trace)
+
+    # Slightly conductive but still C_s < 1: no clamp.
+    mild = run("concrete", 200.0)
+    assert mild.surface_derating_factor_cs == pytest.approx(0.845, abs=1e-3)
+    assert mild.cs_clamp_note is None
+
+    # Bare soil: C_s = 1 identically, no clamp note.
+    bare = run("bare_soil", None)
+    assert bare.surface_derating_factor_cs == 1.0
+    assert bare.cs_clamp_note is None
+
+    # The clamp must never RAISE C_s above 1 nor lower a valid derating below it.
+    for rho_s in (10.0, 50.0, 99.0, 200.0, 1000.0, 10000.0):
+        res = run("concrete", rho_s)
+        assert 0.1 <= res.surface_derating_factor_cs <= 1.0
+        if res.surface_derating_factor_cs < 1.0:
+            # A genuine derating must equal the raw Eq. (27) value (unclamped).
+            # The result field is reported to 3 dp, hence the 5e-4 tolerance.
+            expected = 1.0 - 0.09 * (1.0 - 100.0 / rho_s) / (2.0 * 0.1 + 0.09)
+            assert res.surface_derating_factor_cs == pytest.approx(expected, abs=5e-4)
+
+
+def test_cs_lower_clamp_note_mechanism():
+    """The 0.1 lower bound is unreachable for Eq. (27) but its disclosure path works."""
+    clamped, note = TouchStepEngine._clamp_cs(0.05, 100.0, 5000.0, 0.1)
+    assert clamped == 0.1
+    assert note is not None and "0.05" in note and "0.100" in note
+    # Normal values pass through untouched with no note.
+    assert TouchStepEngine._clamp_cs(0.7, 100.0, 3000.0, 0.1) == (0.7, None)
+    assert TouchStepEngine._clamp_cs(1.0, 100.0, 100.0, 0.1) == (1.0, None)

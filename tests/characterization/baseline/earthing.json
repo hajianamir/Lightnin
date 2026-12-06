@@ -30,17 +30,17 @@
   "type_a_vertical_4_rods": {
     "actual_effective_length_m": 12.0,
     "effective_soil_resistivity_ohm_m": 100.0,
-    "impulse_efficiency_factor": 0.543,
-    "impulse_impedance_z_ohm": 5.8,
+    "impulse_efficiency_factor": 0.546,
+    "impulse_impedance_z_ohm": 5.79,
     "lps_class": "I",
     "meets_iec_l1_requirement": true,
     "meets_recommended_10_ohm": false,
-    "method_details": "Type A Vertical (4 rods x 3.0m, spacing=5.0m, Dwight self-resistance + pairwise mutual (uniform-leakage, equal-current; primary-source confirmation pending)): R_stat=10.68 ohm",
+    "method_details": "Type A Vertical (4 rods x 3.0m, spacing=5.0m, Dwight self-resistance + image-corrected pairwise mutual (uniform-leakage, equal-current; F(2)=1.113 vs erdep reference)): R_stat=10.60 ohm",
     "minimum_length_l1_m": 5.0,
-    "stationary_resistance_r_ohm": 10.68,
+    "stationary_resistance_r_ohm": 10.6,
     "status": "WARNING",
     "warnings": [
-      "Stationary resistance (10.68 ohm) exceeds the 10 ohm recommendation (IEC 62305-3:2024 Clause 5.4.2.2 NOTE)."
+      "Stationary resistance (10.60 ohm) exceeds the 10 ohm recommendation (IEC 62305-3:2024 Clause 5.4.2.2 NOTE)."
     ]
   },
   "type_b_ring": {
@@ -51,12 +51,12 @@
     "lps_class": "I",
     "meets_iec_l1_requirement": true,
     "meets_recommended_10_ohm": true,
-    "method_details": "Type B Ring (R_ring=15.0m, depth=0.5m, Sunde equivalent-radius form (approximate; primary-source confirmation pending)): R_stat=2.5116 ohm",
+    "method_details": "Type B Ring (R_ring=15.0m, depth=0.5m, Sunde buried-ring closed form (adjudicated vs elliptic-integral oracle)): R_stat=2.5116 ohm",
     "minimum_length_l1_m": 5.0,
     "stationary_resistance_r_ohm": 2.51163408,
     "status": "PASS",
     "warnings": [
-      "Sunde equivalent-radius form (approximate; primary-source confirmation pending)"
+      "Sunde buried-ring closed form (adjudicated vs elliptic-integral oracle)"
     ]
   }
 }

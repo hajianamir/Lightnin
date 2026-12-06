@@ -1,10 +1,13 @@
 import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
     loss,
     map_fire_risk_rf,
+    p_at_touch_step,
+    p_at_touch_step_notes,
     p_b,
     p_lps,
     p_s,
@@ -14,41 +17,78 @@ from aegislps_engine.risk_factors import (
 )
 
 _VALID_SERVICE_TYPES = ("aerial_power", "buried_power", "telecom")
+_VALID_LINE_ROUTINGS = ("aerial", "buried", "buried_meshed_earth")
 _VALID_INPUT_LPS_CLASSES = ("none", "I", "II", "III", "IV")
 
 
 class IncomingServiceLine(BaseModel):
-    """Incoming HV/LV power or telecom service line specification.
+    """Incoming power, telecommunication, or data line for Annex A risk terms.
 
     ``line_length_m`` defaults to ``1000.0`` m (1 km) per IEC 62305-2:2024
-    Clause A.4 (p. 50) when section length information is not available.
+    Clause A.4 when section length information is unavailable. Collection area
+    follows Eq. (A.10), then the factors in Tables A.2–A.4. Omitted route for
+    telecom defaults to aerial (the maximum tabulated installation factor), and
+    omitted C_T/C_E default to 1.0; those assumptions are returned in calculation
+    notes rather than hidden in a line-width multiplier.
     """
 
     model_config = ConfigDict(allow_inf_nan=False)
 
     id: str = "power-line-1"
     service_type: str = "aerial_power"  # aerial_power, buried_power, telecom
-    line_length_m: float = 1000.0  # IEC 62305-2:2024 Clause A.4 (p. 50): assume L_L = 1000 m (1 km) when unknown
-    transformer_present: bool = True
+    line_length_m: float = 1000.0
+    routing_type: str | None = None  # aerial, buried, buried_meshed_earth
+    soil_resistivity_ohm_m: float | None = (
+        None  # for buried A_L correction, Clause A.4 NOTE 3
+    )
+    line_type_factor_ct: float = (
+        1.0  # Table A.3: LV/telecom/data/autotransformer=1; separated HV/LV=0.2
+    )
+    environmental_factor_ce: float = (
+        1.0  # Table A.4: rural=1, suburban=.5, urban=.1, high-rise=.01
+    )
+    transformer_present: bool = (
+        True  # retained for schema compatibility; does not establish separated windings
+    )
     shielded: bool = False
 
-    @field_validator("line_length_m", mode="before")
+    @field_validator(
+        "line_length_m",
+        "soil_resistivity_ohm_m",
+        "line_type_factor_ct",
+        "environmental_factor_ce",
+        mode="before",
+    )
     @classmethod
-    def _reject_bool_length(cls, v):
-        if isinstance(v, bool):
-            raise ValueError("Boolean is not valid for line_length_m.")
-        return v
+    def _reject_bool_numeric(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean is not valid for numeric line parameter.")
+        return value
 
     @field_validator("transformer_present", "shielded", mode="before")
     @classmethod
-    def _require_strict_bool(cls, v):
-        if not isinstance(v, bool):
-            raise ValueError(f"Expected boolean value, got {v!r}.")
-        return v
+    def _require_strict_bool(cls, value):
+        if not isinstance(value, bool):
+            raise ValueError(f"Expected boolean value, got {value!r}.")
+        return value
+
+    @field_validator("routing_type", mode="before")
+    @classmethod
+    def _validate_routing_type(cls, value):
+        if value is not None and (
+            not isinstance(value, str) or value not in _VALID_LINE_ROUTINGS
+        ):
+            raise ValueError(
+                f"Unknown routing_type {value!r}; expected one of {_VALID_LINE_ROUTINGS} or None."
+            )
+        return value
 
     @model_validator(mode="after")
     def _validate_line(self) -> "IncomingServiceLine":
-        if not isinstance(self.service_type, str) or self.service_type not in _VALID_SERVICE_TYPES:
+        if (
+            not isinstance(self.service_type, str)
+            or self.service_type not in _VALID_SERVICE_TYPES
+        ):
             raise ValueError(
                 f"Unknown service_type {self.service_type!r}; expected one of {_VALID_SERVICE_TYPES}."
             )
@@ -56,7 +96,96 @@ class IncomingServiceLine(BaseModel):
             raise ValueError(
                 f"line_length_m must be finite and > 0, got {self.line_length_m!r}."
             )
+        if self.soil_resistivity_ohm_m is not None and (
+            not math.isfinite(self.soil_resistivity_ohm_m)
+            or self.soil_resistivity_ohm_m <= 0.0
+        ):
+            raise ValueError(
+                "soil_resistivity_ohm_m must be finite and > 0 when provided."
+            )
+        if self.line_type_factor_ct not in (0.2, 1.0):
+            raise ValueError(
+                "line_type_factor_ct must match IEC Table A.3 value 0.2 or 1.0."
+            )
+        if self.environmental_factor_ce not in (0.01, 0.1, 0.5, 1.0):
+            raise ValueError(
+                "environmental_factor_ce must match IEC Table A.4 value 0.01, 0.1, 0.5, or 1.0."
+            )
+        if (
+            self.soil_resistivity_ohm_m is not None
+            and self.effective_routing_type != "buried"
+        ):
+            raise ValueError(
+                "soil_resistivity_ohm_m applies only to ordinary buried line routes."
+            )
+        if self.service_type == "aerial_power" and self.routing_type not in (
+            None,
+            "aerial",
+        ):
+            raise ValueError(
+                "service_type='aerial_power' cannot use a buried routing_type."
+            )
+        if self.service_type == "buried_power" and self.routing_type == "aerial":
+            raise ValueError(
+                "service_type='buried_power' cannot use aerial routing_type."
+            )
         return self
+
+    @property
+    def effective_routing_type(self) -> str:
+        if self.routing_type is not None:
+            return self.routing_type
+        return "buried" if self.service_type == "buried_power" else "aerial"
+
+    def collection_area_m2(self) -> float:
+        """Return effective A_L after IEC 62305-2:2024 A.4 factors.
+
+        Eq. (A.10) is ``40 * L_L``. Table A.2 supplies C_I; Table A.3 supplies
+        C_T; and Table A.4 supplies C_E. For buried routing with rho > 400 Ωm,
+        Clause A.4 NOTE 3 substitutes ``0.6 * sqrt(rho) * L_L`` for ``40*C_I*L_L``.
+        """
+        routing = self.effective_routing_type
+        if routing == "buried_meshed_earth":
+            base_area = 40.0 * 0.01 * self.line_length_m
+        elif routing == "buried":
+            rho = self.soil_resistivity_ohm_m
+            if rho is not None and rho > 400.0:
+                base_area = 0.6 * math.sqrt(rho) * self.line_length_m
+            else:
+                base_area = 40.0 * 0.3 * self.line_length_m
+        else:
+            base_area = 40.0 * self.line_length_m
+        return float(
+            base_area * self.line_type_factor_ct * self.environmental_factor_ce
+        )
+
+    def calculation_notes(self) -> list[str]:
+        """Disclose material line-factor defaults/assumptions for the risk report."""
+        notes: list[str] = []
+        if self.routing_type is None and self.service_type == "telecom":
+            notes.append(
+                f"Line {self.id}: routing_type omitted; assumed aerial C_I=1.0, "
+                "the maximum Table A.2 factor. Verify actual route."
+            )
+        if (
+            self.effective_routing_type == "buried"
+            and self.soil_resistivity_ohm_m is None
+        ):
+            notes.append(
+                f"Line {self.id}: buried-line soil resistivity omitted; used the Table A.2 "
+                "C_I=0.3 basis (rho=400 ohm.m); apply Clause A.4 NOTE 3 for higher rho."
+            )
+        if "line_type_factor_ct" not in self.model_fields_set:
+            notes.append(
+                f"Line {self.id}: C_T omitted; assumed 1.0. Table A.3 permits 0.2 only "
+                "for an HV/LV transformer with separated windings."
+            )
+        if "environmental_factor_ce" not in self.model_fields_set:
+            notes.append(
+                f"Line {self.id}: C_E omitted; assumed rural factor 1.0 (Table A.4), "
+                "the maximum listed value."
+            )
+        return notes
 
 
 def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
@@ -81,7 +210,10 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
         raise ValueError(f"occupants_count must be >= 0, got {inp.occupants_count!r}.")
 
     for line in inp.incoming_lines:
-        if not isinstance(line.service_type, str) or line.service_type not in _VALID_SERVICE_TYPES:
+        if (
+            not isinstance(line.service_type, str)
+            or line.service_type not in _VALID_SERVICE_TYPES
+        ):
             raise ValueError(
                 f"Unknown service_type {line.service_type!r}; expected one of {_VALID_SERVICE_TYPES}."
             )
@@ -94,7 +226,10 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
                 f"line_length_m must be finite and > 0, got {line.line_length_m!r}."
             )
 
-    if not isinstance(inp.lps_class, str) or inp.lps_class not in _VALID_INPUT_LPS_CLASSES:
+    if (
+        not isinstance(inp.lps_class, str)
+        or inp.lps_class not in _VALID_INPUT_LPS_CLASSES
+    ):
         raise ValueError(
             f"lps_class must be one of {_VALID_INPUT_LPS_CLASSES}, got {inp.lps_class!r}."
         )
@@ -102,6 +237,34 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
     p_s(inp.structure_type)
     p_lps(inp.lps_class, inp.protection_variant)
     r_p(inp.provisions)
+    p_at_touch_step(
+        lps_class=inp.lps_class,
+        protection_variant=inp.protection_variant,
+        protection_measures=inp.touch_step_protection_measures,
+        surface_type=inp.touch_step_surface_type,
+        has_tws=inp.has_tws_early_warning,
+        tws_failure_to_warn_ratio=inp.tws_failure_to_warn_ratio,
+        tws_probability_of_detection=inp.tws_probability_of_detection,
+        tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
+    )
+    tws_data_supplied = any(
+        value is not None
+        for value in (
+            inp.tws_failure_to_warn_ratio,
+            inp.tws_probability_of_detection,
+            inp.tws_pod_lead_time_min,
+        )
+    )
+    if tws_data_supplied and (
+        not isinstance(inp.tws_data_source, str) or not inp.tws_data_source.strip()
+    ):
+        raise ValueError(
+            "tws_data_source is required when TWS performance data is supplied."
+        )
+    if not tws_data_supplied and inp.tws_data_source is not None:
+        raise ValueError(
+            "tws_data_source cannot be provided without complete TWS performance data."
+        )
 
     if inp.fire_risk_level is None and inp.fire_risk_rf is None:
         raise ValueError(
@@ -121,7 +284,9 @@ def _validate_comprehensive_inputs(inp: "ComprehensiveRiskInput") -> None:
         map_fire_risk_rf(inp.fire_risk_rf)
 
     for src in ("S1", "S2", "S3", "S4"):
-        p_spd(inp.lps_class, inp.has_coordinated_spd, inp.has_coordinated_spd, source=src)
+        p_spd(
+            inp.lps_class, inp.has_coordinated_spd, inp.has_coordinated_spd, source=src
+        )
     loss(inp.loss_category)
 
 
@@ -155,14 +320,22 @@ class ComprehensiveRiskInput(BaseModel):
     structure_width_m: float
     structure_height_m: float
     ng_flashes_per_km2_year: float  # Ground flash density Ng (> 0)
-    environmental_cd: float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
+    environmental_cd: (
+        float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
+    )
     lps_class: str  # Required: one of {"none", "I", "II", "III", "IV"}
     structure_type: str = "wood_masonry"  # IEC 62305-2:2024 Table B.4 NOTE 1 (p. 57)
     protection_variant: str = "standard"  # IEC 62305-2:2024 Table B.3 (p. 56)
     provisions: str = "none"  # IEC 62305-2:2024 Table B.5 NOTE (p. 58)
     loss_category: str
     has_coordinated_spd: bool
-    has_tws_early_warning: bool  # Thunderstorm Warning System (C_TWS)
+    has_tws_early_warning: bool
+    touch_step_protection_measures: list[str] = Field(default_factory=list)
+    touch_step_surface_type: str = "agricultural_concrete"
+    tws_failure_to_warn_ratio: float | None = None
+    tws_probability_of_detection: float | None = None
+    tws_pod_lead_time_min: float | None = None
+    tws_data_source: str | None = None
     incoming_lines: list[IncomingServiceLine] = Field(default_factory=list)
     fire_risk_rf: float | None = None
     fire_risk_level: str | None = None
@@ -178,6 +351,9 @@ class ComprehensiveRiskInput(BaseModel):
         "fire_risk_rf",
         "occupants_count",
         "time_in_structure_hours_per_year",
+        "tws_failure_to_warn_ratio",
+        "tws_probability_of_detection",
+        "tws_pod_lead_time_min",
         mode="before",
     )
     @classmethod
@@ -185,6 +361,17 @@ class ComprehensiveRiskInput(BaseModel):
         if isinstance(v, bool):
             raise ValueError("Boolean is not valid for numeric risk input.")
         return v
+
+    @field_validator("touch_step_protection_measures", mode="before")
+    @classmethod
+    def _validate_touch_step_measures(cls, value):
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) for item in value
+        ):
+            raise ValueError(
+                "touch_step_protection_measures must be a list of strings."
+            )
+        return value
 
     @field_validator("has_coordinated_spd", "has_tws_early_warning", mode="before")
     @classmethod
@@ -210,17 +397,20 @@ class Risk8Components(BaseModel):
     r_z_incoming_telecom: float
     total_risk_r1: float
     tolerable_risk_rt: float = 1e-5
-    is_r1_acceptable: bool
+    is_r1_acceptable: bool | None
 
 
 class ComprehensiveRiskResult(BaseModel):
     collection_area_ad_structure_m2: float
     collection_area_al_services_m2: float
+    p_at_touch_step: float
     annual_strikes_nd_direct: float
     annual_strikes_nl_services: float
     risk_components: Risk8Components
     status: str
+    risk_assessment_complete: bool = False
     mitigations_required: list[str] = Field(default_factory=list)
+    calculation_notes: list[str] = Field(default_factory=list)
 
 
 class ComprehensiveRisk2024Engine:
@@ -238,27 +428,51 @@ class ComprehensiveRisk2024Engine:
     def evaluate_risk(self, inp: ComprehensiveRiskInput) -> ComprehensiveRiskResult:
         _validate_comprehensive_inputs(inp)
 
-        l, w, h = inp.structure_length_m, inp.structure_width_m, inp.structure_height_m
+        length_m = inp.structure_length_m
+        width_m = inp.structure_width_m
+        height_m = inp.structure_height_m
 
         # Structure Collection Area Ad
-        ad = (l * w) + 6.0 * h * (l + w) + 9.0 * np.pi * (h ** 2)
+        ad = (
+            length_m * width_m
+            + 6.0 * height_m * (length_m + width_m)
+            + 9.0 * np.pi * (height_m**2)
+        )
         nd = inp.ng_flashes_per_km2_year * ad * inp.environmental_cd * 1e-6
 
-        # Incoming Lines Collection Area Al
-        al_total = 0.0
-        for line in inp.incoming_lines:
-            width_factor = 40.0 if line.service_type == "aerial_power" else 8.0
-            al_total += width_factor * line.line_length_m
+        # Incoming-line collection area A_L and factors C_I, C_T, C_E per
+        # IEC 62305-2:2024 Clause A.4, Eq. (A.9)/(A.10), Tables A.2–A.4.
+        # C_D is the structure location factor used in N_D; it is not a substitute
+        # for the distinct service-line environmental factor C_E.
+        al_total = sum(line.collection_area_m2() for line in inp.incoming_lines)
+        nl = inp.ng_flashes_per_km2_year * al_total * 1e-6
+        line_calculation_notes = [
+            note for line in inp.incoming_lines for note in line.calculation_notes()
+        ]
 
-        nl = inp.ng_flashes_per_km2_year * al_total * inp.environmental_cd * 1e-6
-
-        # R_A / R_U probability of injury by touch & step voltages. IEC 62305-2:2024 Annex B
-        # Eq (B.2): P_AT = P_LPS x P_am x r_t x P_TWS. This engine applies the LPS-driven
-        # interception term P_LPS (Table B.3, verified against lines 2468-2486) as the dominant
-        # factor. The sub-factors P_am (Table B.1), r_t (Table B.2) and the TWS credit are NOT
-        # collapsed into this value (the previous hardcoded {I:0.01, II-IV:0.05} understated the
-        # Table B.3 P_LPS for Classes I/III/IV, i.e. non-conservative in a life-safety risk).
-        p_a = p_lps(inp.lps_class, inp.protection_variant)
+        # R_A uses the complete Annex B Eq. (B.2) probability; R_U is a separate
+        p_at_value = p_at_touch_step(
+            lps_class=inp.lps_class,
+            protection_variant=inp.protection_variant,
+            protection_measures=inp.touch_step_protection_measures,
+            surface_type=inp.touch_step_surface_type,
+            has_tws=inp.has_tws_early_warning,
+            tws_failure_to_warn_ratio=inp.tws_failure_to_warn_ratio,
+            tws_probability_of_detection=inp.tws_probability_of_detection,
+            tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
+        )
+        p_at_notes = p_at_touch_step_notes(
+            lps_class=inp.lps_class,
+            protection_measures=inp.touch_step_protection_measures,
+            surface_type=inp.touch_step_surface_type,
+            surface_type_was_provided="touch_step_surface_type" in inp.model_fields_set,
+            has_tws=inp.has_tws_early_warning,
+            tws_failure_to_warn_ratio=inp.tws_failure_to_warn_ratio,
+            tws_probability_of_detection=inp.tws_probability_of_detection,
+            tws_pod_lead_time_min=inp.tws_pod_lead_time_min,
+            tws_data_source=inp.tws_data_source,
+        )
+        p_lps_service = p_lps(inp.lps_class, inp.protection_variant)
 
         # Shared IEC 62305-2:2024 factors from risk_factors.py
         assert inp.fire_risk_level is not None or inp.fire_risk_rf is not None
@@ -299,23 +513,22 @@ class ComprehensiveRisk2024Engine:
             source="S4",
         )
 
-        # C_TWS Thunderstorm Warning System factor (kept unchanged per Step 2.5 scope)
-        c_tws = 0.2 if inp.has_tws_early_warning else 1.0
         t_occupancy = inp.time_in_structure_hours_per_year / 8760.0
         loss_vals = loss(inp.loss_category)
 
-        # Consequence loss fractions
-        l_a = 1e-2 * c_tws
+        # Table C.2 L_T upper bound; occupancy is per Clause B.11 Eq. (B.14).
+        # TWS probability credit is already included in P_AT via Annex B Eq. (B.2).
+        l_a = 1e-2 * t_occupancy
         l_b = loss_vals.l_f1 * t_occupancy
         l_c = loss_vals.l_o1 * t_occupancy
 
         # Compute all 8 components (other R_M/R_U/R_V/R_W/R_Z constants kept unchanged per Step 2.5 scope)
-        r_a = float(nd * p_a * l_a)
+        r_a = float(nd * p_at_value * l_a)
         r_b = float(nd * pb_val * l_b)
         r_c = float(nd * pspd_s1 * l_c)
         r_m = float(nd * 0.1 * pspd_s2 * l_c)
 
-        r_u = float(nl * p_a * l_a * 0.5)
+        r_u = float(nl * p_lps_service * l_a * 0.5)
         r_v = float(nl * pb_val * l_b * 0.5)
         r_w = float(nl * pspd_s3 * l_c * 0.5)
         r_z = float(nl * 0.2 * pspd_s4 * l_c * 0.5)
@@ -327,11 +540,17 @@ class ComprehensiveRisk2024Engine:
         mitigations = []
         if not acceptable:
             if (r_b + r_v) > 0.4 * rt:
-                mitigations.append("Upgrade structural LPS to Class I and install automated extinguishing systems.")
+                mitigations.append(
+                    "Upgrade structural LPS to Class I and install automated extinguishing systems."
+                )
             if (r_c + r_w + r_m + r_z) > 0.4 * rt:
-                mitigations.append("Install coordinated Type 1 + Type 2 SPDs at line entrance and distribution boards.")
+                mitigations.append(
+                    "Install coordinated Type 1 + Type 2 SPDs at line entrance and distribution boards."
+                )
             if (r_a + r_u) > 0.2 * rt:
-                mitigations.append("Apply 5cm asphalt or gravel surface layer around down conductors.")
+                mitigations.append(
+                    "Apply 5cm asphalt or gravel surface layer around down conductors."
+                )
 
         comp = Risk8Components(
             r_a_touch_step=r_a,
@@ -344,15 +563,29 @@ class ComprehensiveRisk2024Engine:
             r_z_incoming_telecom=r_z,
             total_risk_r1=total_r1,
             tolerable_risk_rt=rt,
-            is_r1_acceptable=acceptable,
+            is_r1_acceptable=None,
         )
+
+        assessment_limitations = [
+            "R1 status is indeterminate: the displayed eight-component sum is provisional. "
+            "R_M/R_U/R_V/R_W/R_Z still contain unverified fixed multipliers (0.1/0.5/0.2), "
+            "and their Annex A event frequencies and Annex B probability products are not "
+            "fully implemented. Do not use this sum to establish compliance with R_T.",
+            "Mitigation suggestions are preliminary because the displayed R1 component sum "
+            "is not a complete standards-verified assessment.",
+        ]
 
         return ComprehensiveRiskResult(
             collection_area_ad_structure_m2=round(float(ad), 1),
             collection_area_al_services_m2=round(float(al_total), 1),
+            p_at_touch_step=float(p_at_value),
             annual_strikes_nd_direct=float(nd),
             annual_strikes_nl_services=float(nl),
             risk_components=comp,
-            status="ACCEPTABLE (R1 <= RT)" if acceptable else "NON_COMPLIANT (R1 > RT)",
+            status="INDETERMINATE (unverified Annex A/B factors)",
+            risk_assessment_complete=False,
             mitigations_required=mitigations,
+            calculation_notes=p_at_notes
+            + line_calculation_notes
+            + assessment_limitations,
         )

@@ -136,10 +136,19 @@ def test_a3_a4_a5_soil_layer_model_validation_and_unclamped():
         rho_lower_ohm_m=0.8,
     )
     rho_app = EarthingEngine.calculate_apparent_resistivity(s_unclamped, 0.5)
-    k = (0.8 - 0.4) / (0.8 + 0.4)
-    expected_app = 0.4 * (1.0 + k * (1.0 - math.exp(-1.8 * (0.5 / 0.05))))
+    # The oracle is now the exact two-layer Wenner series (audit D3 replaced the
+    # exponential interpolation). What this test is really about is CLAMPING: a
+    # sub-unit resistivity and sub-unit layer thickness must pass through untouched.
+    expected_app = EarthingEngine.wenner_apparent_resistivity_two_layer(
+        probe_spacing_m=0.5,
+        rho_upper_ohm_m=0.4,
+        rho_lower_ohm_m=0.8,
+        upper_layer_depth_m=0.05,
+    )
     assert rho_app == pytest.approx(expected_app, rel=1e-12)
     assert rho_app < 1.0  # Would have been >= 1.0 under old max(1.0, rho1) clamp
+    # Independent sanity: must sit strictly between the two unclamped layer values.
+    assert 0.4 < rho_app < 0.8
 
 
 def test_a6_a7_electrode_type_and_ring_radius_validation_and_unclamped():
@@ -750,3 +759,67 @@ def test_http_endpoints_reject_empty_422_and_accept_valid_200():
     )
     assert resp_rod.status_code == 200
     assert resp_rod.json()["status"] == "SIZED_AND_COMPLIANT"
+
+
+def test_d6_foundation_shape_guard_discloses_degenerate_footprints():
+    """Audit D6: Laurent & Nieman foundation mesh must be guarded for strip-like plans.
+
+    Physics: R = rho/(4 r_e) + rho/P. The perimeter term has no area dependence, so
+    an elongated footprint receives a SMALLER rho/P and the result falls BELOW an
+    equant mesh of the same enclosed area (non-conservative). The value stays above
+    the enclosing-plate bound, so only a shape-ratio guard can detect it.
+    """
+    eng = EarthingEngine()
+
+    def evaluate(perim: float, area: float):
+        return eng.evaluate_earthing_system(
+            EarthingAssessmentInput(
+                lps_class="III",
+                soil=SoilLayerModel(rho_upper_ohm_m=100.0),
+                electrode_type="foundation",
+                conductor_diameter_m=0.01,
+                foundation_perimeter_m=perim,
+                foundation_area_m2=area,
+                peak_impulse_current_ka=100.0,
+            )
+        )
+
+    # Square footprints of every size must be silent: shape ratio is exactly 1.128
+    # for a square regardless of scale, so the guard must be scale-invariant.
+    for side in (5.0, 10.0, 15.0, 20.0):
+        square = evaluate(4.0 * side, side * side)
+        r_equiv_sq = math.sqrt(side * side / math.pi)
+        assert square.stationary_resistance_r_ohm == pytest.approx(
+            100.0 / (4.0 * r_equiv_sq) + 100.0 / (4.0 * side), abs=0.01
+        )
+        assert not any("strip-like" in w for w in square.warnings)
+        # Above the enclosing-plate bound by the 2/S term for a square (1.56x);
+        # this is the formula's normal behaviour, not a defect.
+        assert square.stationary_resistance_r_ohm > 100.0 / (4.0 * r_equiv_sq)
+
+    # Strip-like: 400 m perimeter over 50 m2 (ratio 15.96).
+    strip = evaluate(400.0, 50.0)
+    r_equiv_s = math.sqrt(50.0 / math.pi)
+    r_plate = 100.0 / (4.0 * r_equiv_s)
+    r_code = r_plate + 100.0 / 400.0
+    assert strip.stationary_resistance_r_ohm == pytest.approx(r_code, abs=0.01)
+    hits = [w for w in strip.warnings if "strip-like" in w]
+    assert len(hits) == 1
+    # The warning must quantify the understatement against the equant reference.
+    r_equant = r_plate + 100.0 / (2.0 * math.sqrt(math.pi * 50.0))
+    expected_pct = 100.0 * (1.0 - r_code / r_equant)
+    assert f"{expected_pct:.1f}%" in hits[0]
+    assert expected_pct > 30.0  # materially non-conservative, as the audit found
+
+    # The value itself is disclosed, never silently clamped or substituted.
+    assert strip.stationary_resistance_r_ohm == pytest.approx(r_code, abs=0.01)
+
+    # Threshold pinning on exact rectangles of area 50 m2:
+    #   9:1  -> b = sqrt(50/9) = 2.357, a = 21.21, P = 47.14, S = 1.88 -> silent
+    #   25:1 -> b = 1.414, a = 35.36, P = 73.54, S = 2.93        -> disclosed
+    b9 = math.sqrt(50.0 / 9.0)
+    nine_to_one = evaluate(4.0 * b9 * 2.5, 50.0)
+    assert not any("strip-like" in w for w in nine_to_one.warnings)
+    b25 = math.sqrt(50.0 / 25.0)
+    twenty_five_to_one = evaluate(2.0 * (25.0 * b25 + b25), 50.0)
+    assert any("strip-like" in w for w in twenty_five_to_one.warnings)
