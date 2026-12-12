@@ -289,7 +289,7 @@ def test_mutation_h7a_last_accepted_logic_fails_d3_expectation(tmp_path, monkeyp
 
             # Objective: Maximize coverage, minimize rod count
             score_delta = (cur_cov - current_covered) - 0.2 * (len(temp_rods) - len(current_rods))
-            if score_delta > 0 or np.exp(score_delta / max(1e-4, temperature)) > np.random.rand():
+            if score_delta > 0 or np.exp(score_delta / max(1e-4, temperature)) > rng.rand():
                 current_rods = temp_rods
                 current_covered = cur_cov
                 current_pct = cur_pct"""
@@ -300,7 +300,7 @@ def test_mutation_h7a_last_accepted_logic_fails_d3_expectation(tmp_path, monkeyp
             )
             if (
                 score_delta > 0
-                or np.exp(score_delta / max(1e-4, temperature)) > np.random.rand()
+                or np.exp(score_delta / max(1e-4, temperature)) > rng.rand()
             ):
                 current_rods = temp_rods
                 current_covered = cur_cov

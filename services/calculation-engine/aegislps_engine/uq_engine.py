@@ -10,12 +10,29 @@ from aegislps_engine.earthing import (
 )
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
-_LPS_KI_MAP: dict[str, float] = {
-    "I": 0.08,
-    "II": 0.06,
-    "III": 0.04,
-    "IV": 0.04,
-}
+
+
+def _load_ki_map() -> dict[str, float]:
+    """D-011(d): single-source ki from StandardsRepository (this module's
+    pre-fix _LPS_KI_MAP duplicated the repository constants)."""
+    from aegislps_standards import StandardsRepository
+
+    repo = StandardsRepository()
+    out: dict[str, float] = {}
+    for cls, param_id in (
+        ("I", "ki_class_I"),
+        ("II", "ki_class_II"),
+        ("III", "ki_class_III_IV"),
+        ("IV", "ki_class_III_IV"),
+    ):
+        param = repo.get_parameter("IEC 62305-3:2024", param_id)
+        if param is None:
+            raise RuntimeError(f"StandardsRepository missing parameter {param_id!r}.")
+        out[cls] = float(param.value)
+    return out
+
+
+_LPS_KI_MAP: dict[str, float] = _load_ki_map()
 
 
 def _check_positive_finite(name: str, val: object) -> float:
@@ -171,7 +188,8 @@ class UncertaintyQuantificationEngine:
       * Path length l ~ Normal(mu_l, 0.1 * mu_l), clipped to [0.5 * mu_l, 2.0 * mu_l]
       * Current sharing kc ~ Normal(0.5, 0.06), clipped to [0.15, 0.95]
         (modelling assumption; not from IEC 62305-3:2024)
-      * Material insulation km ~ Uniform(0.85, 1.0)
+      * Material insulation km ~ Uniform(0.85, 1.0) — MODELLING ASSUMPTION; IEC 62305-3:2024
+        (Table 12) tabulates only discrete k_m values (1.0 air / 0.5 solid / 0.7 liquid), no distribution (D-011)
       * Soil resistivity rho ~ Lognormal(ln(mu_rho), 0.35)
     - Stationary Type B ring earth-electrode resistance delegated directly to
       ``EarthingEngine.evaluate_earthing_system`` (``earthing.py``, Sunde
@@ -254,7 +272,8 @@ class UncertaintyQuantificationEngine:
         samples_kc = rng.normal(self.KC_MEAN, self.KC_STD, num_samples)
         samples_kc = np.clip(samples_kc, self.KC_CLIP_MIN, self.KC_CLIP_MAX)
 
-        # Insulation factor km ~ Uniform(0.85, 1.0)
+        # Insulation factor km ~ Uniform(0.85, 1.0) — modelling assumption, NOT from
+        # IEC 62305-3:2024 (Table 12 has discrete k_m only) — D-011(a)
         samples_km = rng.uniform(0.85, 1.0, num_samples)
         return samples_l, samples_kc, samples_km
 
@@ -398,7 +417,12 @@ class UncertaintyQuantificationEngine:
                 "is a modelling assumption, not from IEC 62305-3:2024."
             ),
             (
-                f"95% confidence upper bound for Type B ring earthing resistance "
+                "The 5 % screening threshold behind the PASS/WARNING status is a "
+                "project modelling choice, NOT an IEC criterion (D-011)."
+            ),
+            (
+                f"95th percentile (aleatory quantile of the simulated distribution, "
+                f"NOT a confidence bound) for Type B ring earthing resistance "
                 f"(shared earthing.py Sunde equivalent-radius form) is {p95_r_earth:.2f} ohm."
             ),
         ]
@@ -415,6 +439,10 @@ class UncertaintyQuantificationEngine:
             histogram_counts=counts_list,
             sobol_first_order_indices=sobol_indices,
             earthing_p95_resistance_ohm=round(p95_r_earth, 2),
-            status="RELIABLE" if prob_violation < 5.0 else "UNRELIABLE_HIGH_RISK",
+            status=(
+                "PASS_BELOW_5_PERCENT_SCREENING_THRESHOLD"
+                if prob_violation < 5.0
+                else "WARNING_VIOLATION_AT_OR_ABOVE_5_PERCENT_OF_SAMPLES"
+            ),
             engineering_insights=insights,
         )

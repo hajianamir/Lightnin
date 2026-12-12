@@ -182,43 +182,60 @@ _TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], Ellipsis] = (
     ),  # IEC 62305-2:2024 Table B.7, row 7: Better than LPL I, 5 kA 8/20 µs (S4, S2 only)
 )
 
-# IEC 62305-2:2024 Table C.2 (p. 73) — Typical mean loss values (upper bound of each range per Clause C.2)
+# IEC 62305-2:2024 Table C.2 (p. 73) — Typical mean loss values.
+# Policy: upper bound of each range, per Clause C.2 text ("The highest values
+# for losses given in Table C.2 are recommended as default values").
+#
+# D-019 (re-pin of the bundled OCR, docs/62305-2-2024.md L3365-3385):
+#   * Column order follows the table header L_T, L_D, L_F1, L_F2, L_O1, L_O2,
+#     so the FIRST TWO value groups on each row's text line are L_T and L_D.
+#   * High-confidence corrections applied (legible OCR cells):
+#       row 1 (very high): L_D = 10^-2 (single value; pre-fix code had 10^-1
+#         claiming a range the OCR does not show)
+#       row 2 (high):      L_T = 10^-2 – 10^-1 -> upper 10^-1 (pre-fix code
+#         had a single 10^-2, which was NON-CONSERVATIVE)
+#       row 4 (low):       L_T = L_D = 2×10^-3 (pre-fix code had 10^-2 / 10^-1)
+#   * BLOCKED cells (D-019): row 3 L_T/L_D are absent from the OCR body, and
+#     the L_F1/L_F2/L_O1/L_O2 cells interleave across wrapped lines such that
+#     their assignment cannot be proven from the bundled text. Those cells KEEP
+#     their pre-existing values, now flagged "OCR NOT RE-PINNED" below, and must
+#     be re-verified against a licensed copy before release.
 _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     # IEC 62305-2:2024 Table C.2, row 1 (footnote a): Very high loss or highly critical structures/risk zones
     "very_high": LossValues(
-        l_t=1e-2,  # Table C.2 row 1, col L_T: 10^-2
-        l_d=1e-1,  # Table C.2 row 1, col L_D: upper bound of 10^-2 – 10^-1
-        l_f1=2e-1,  # Table C.2 row 1, col L_F1: upper bound of 10^-2 – 2×10^-1
-        l_f2=2e-1,  # Table C.2 row 1, col L_F2: upper bound of 10^-2 – 2×10^-1
-        l_o1=1e-2,  # Table C.2 row 1, col L_O1: upper bound of 10^-3 – 10^-2
-        l_o2=1e-2,  # Table C.2 row 1, col L_O2: upper bound of 10^-3 – 10^-2
+        l_t=1e-2,  # RE-PINNED (D-019): L_T = 10^-2
+        l_d=1e-2,  # RE-PINNED (D-019): L_D = 10^-2 (single value; was 10^-1)
+        l_f1=2e-1,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-2 – 2×10^-1 upper bound
+        l_f2=2e-1,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-2 – 2×10^-1 upper bound
+        l_o1=1e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-3 – 10^-2 upper bound
+        l_o2=1e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-3 – 10^-2 upper bound
     ),
     # IEC 62305-2:2024 Table C.2, row 2 (footnote b): High loss or critical structures/risk zones
     "high": LossValues(
-        l_t=1e-2,  # Table C.2 row 2, col L_T: 10^-2
-        l_d=1e-1,  # Table C.2 row 2, col L_D: upper bound of 10^-2 – 10^-1
-        l_f1=1e-1,  # Table C.2 row 2, col L_F1: upper bound of 10^-2 – 10^-1
-        l_f2=1e-1,  # Table C.2 row 2, col L_F2: upper bound of 10^-2 – 10^-1
-        l_o1=1e-3,  # Table C.2 row 2, col L_O1: upper bound of 10^-4 – 10^-3
-        l_o2=1e-3,  # Table C.2 row 2, col L_O2: upper bound of 10^-4 – 10^-3
+        l_t=1e-1,  # RE-PINNED (D-019): L_T = 10^-2 – 10^-1, upper bound (was 10^-2)
+        l_d=1e-1,  # RE-PINNED (D-019): L_D = 10^-2 – 10^-1, upper bound
+        l_f1=1e-1,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-2 – 10^-1 upper bound
+        l_f2=1e-1,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-2 – 10^-1 upper bound
+        l_o1=1e-3,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-4 – 10^-3 upper bound
+        l_o2=1e-3,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-4 – 10^-3 upper bound
     ),
     # IEC 62305-2:2024 Table C.2, row 3 (footnote c): Normal loss structures/risk zones
     "normal": LossValues(
-        l_t=1e-2,  # Table C.2 row 3, col L_T: 10^-2
-        l_d=1e-1,  # Table C.2 row 3, col L_D: upper bound of 10^-2 – 10^-1
-        l_f1=5e-2,  # Table C.2 row 3, col L_F1: upper bound of 5×10^-3 – 5×10^-2
-        l_f2=5e-2,  # Table C.2 row 3, col L_F2: upper bound of 5×10^-3 – 5×10^-2
-        l_o1=5e-4,  # Table C.2 row 3, col L_O1: upper bound of 10^-5 – 5×10^-4 (footnote e)
-        l_o2=5e-4,  # Table C.2 row 3, col L_O2: upper bound of 10^-5 – 5×10^-4 (footnote e)
+        l_t=1e-2,  # OCR NOT RE-PINNED (D-019 BLOCKED): row 3 L_T missing from OCR body
+        l_d=1e-1,  # OCR NOT RE-PINNED (D-019 BLOCKED): row 3 L_D missing from OCR body
+        l_f1=5e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 5×10^-3 – 5×10^-2 upper bound
+        l_f2=5e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 5×10^-3 – 5×10^-2 upper bound
+        l_o1=5e-4,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-5 – 5×10^-4 upper bound (footnote e)
+        l_o2=5e-4,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-5 – 5×10^-4 upper bound (footnote e)
     ),
     # IEC 62305-2:2024 Table C.2, row 4 (footnote d): Low-loss structures/risk zones
     "low": LossValues(
-        l_t=1e-2,  # Table C.2 row 4, col L_T: 10^-2
-        l_d=1e-1,  # Table C.2 row 4, col L_D: upper bound of 10^-2 – 10^-1
-        l_f1=2e-2,  # Table C.2 row 4, col L_F1: upper bound of 2×10^-3 – 2×10^-2
-        l_f2=2e-2,  # Table C.2 row 4, col L_F2: upper bound of 2×10^-3 – 2×10^-2
-        l_o1=1e-4,  # Table C.2 row 4, col L_O1: upper bound of 10^-5 – 10^-4 (footnote e)
-        l_o2=1e-4,  # Table C.2 row 4, col L_O2: upper bound of 10^-5 – 10^-4 (footnote e)
+        l_t=2e-3,  # RE-PINNED (D-019): L_T = 2×10^-3 (was 10^-2)
+        l_d=2e-3,  # RE-PINNED (D-019): L_D = 2×10^-3 (was 10^-1)
+        l_f1=2e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 2×10^-3 – 2×10^-2 upper bound
+        l_f2=2e-2,  # OCR NOT RE-PINNED (D-019): pre-existing 2×10^-3 – 2×10^-2 upper bound
+        l_o1=1e-4,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-5 – 10^-4 upper bound (footnote e)
+        l_o2=1e-4,  # OCR NOT RE-PINNED (D-019): pre-existing 10^-5 – 10^-4 upper bound (footnote e)
     ),
 }
 
@@ -630,7 +647,13 @@ def table_b9_line_factors(
 
 
 def loss(category: str) -> LossValues:
-    """Return upper-bound loss fractions from IEC 62305-2:2024 Table C.2 (p. 73)."""
+    """Return upper-bound loss fractions from IEC 62305-2:2024 Table C.2 (p. 73).
+
+    D-019 disclosure: several Table C.2 cells (row 3 L_T/L_D and all L_F/L_O
+    columns) could not be re-pinned from the bundled OCR text; those cells keep
+    pre-existing values flagged "OCR NOT RE-PINNED" in ``_TABLE_C2_UPPER_BOUND``
+    and require verification against a licensed copy before release.
+    """
     if not isinstance(category, str) or category not in _TABLE_C2_UPPER_BOUND:
         raise ValueError(
             f"Unknown or missing loss category {category!r}; expected one of {tuple(_TABLE_C2_UPPER_BOUND)}."

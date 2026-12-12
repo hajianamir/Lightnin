@@ -22,7 +22,8 @@ Tables:
 * H.1 q (kV/m^2 per LPL):  I = 10, II = 7,5, III/IV = 5; also q = 1/sqrt(P)
 * H.2 k_c from the number of down conductors (unshielded structure):
       1 -> 1,0 ; 2 -> 0,66 ; >=3 -> 0,44
-      (shielded structure: k_c = K_S1, the grid-like-shield coefficient)
+      (shielded structure: k_c = K_S1/2, half the grid-like-shield coefficient —
+      D-005: the pre-fix build used K_S1 without the /2, i.e. 2x conservative)
 * H.3 k_s1 = k_s2: no shield 1 ; mesh 0,12*w ; solid (>= 1 mm) 1e-4 ;
       for two or more shields the coefficient is the product.
 
@@ -54,14 +55,20 @@ TABLE_H2_KC_BY_DOWN_CONDUCTORS: dict[int, float] = {1: 1.0, 2: 0.66}
 VALID_LPS_CLASSES_H = ("I", "II", "III", "IV")
 VALID_SHIELD_TYPES_H = ("none", "mesh", "solid")
 
-# H.2/H.3: "It is possible to assume h = 0 in the following cases, where:"
+# H.2/H.4: "It is possible to assume h = 0 in the following cases, where:"
 #   - structure/zone shield with mesh width w <= 0,1 m
 #   - circuit shielded or in a closed metallic duct bonded at both ends
 #   - optical fibre cables without metallic elements
 #   - live and PE conductor are twisted
 #   - the risk assessment does not require an LPS
 # H.3: "It is possible to assume q = 0 in the following cases":
-#   (the same list, plus) the active conductors are in the same cable
+#   - structure/zone shield with mesh width w <= 0,1 m
+#   - circuit shielded or in a closed metallic duct bonded at both ends
+#   - optical fibre cables without metallic elements
+#   - live and PE conductor are twisted
+#   - the active conductors are in the same cable
+# D-006: the q = 0 list does NOT include "the risk assessment does not require
+# an LPS" — that condition appears only in the h = 0 list.
 _H_ZERO_MESH_LIMIT_M = 0.1
 
 
@@ -135,9 +142,20 @@ class InducedVoltageInput(BaseModel):
 
     # --- coefficients ---
     n_down_conductors: int = 1
+    # Legacy single-shield declaration used for BOTH k_s1 and k_s2 roles when
+    # the separate structure/circuit declarations below are omitted (disclosed
+    # in the result notes — D-007).
     shield_type: str = "none"
     shield_mesh_width_m: float | None = None
     n_shields: int = 1
+    # Explicit role-separated shields (D-007): k_s1 = grid-like shield on the
+    # structure (Table H.3, used in Eqs H.2/H.3); k_s2 = screening of shields
+    # internal to the structure (used in Eqs H.1/H.2/H.3).  None -> fall back
+    # to shield_type / shield_mesh_width_m above.
+    structure_shield_type: str | None = None
+    structure_shield_mesh_width_m: float | None = None
+    circuit_shield_type: str | None = None
+    circuit_shield_mesh_width_m: float | None = None
 
     # --- H.3 loop area factor (optional) ---
     environment_factor_ce: float = 1.0
@@ -185,6 +203,30 @@ class InducedVoltageInput(BaseModel):
             )
         if self.shield_type == "mesh" and self.shield_mesh_width_m is None:
             raise ValueError("shield_mesh_width_m is required when shield_type == 'mesh'.")
+        for role, rtype, rmesh in (
+            (
+                "structure_shield_type",
+                self.structure_shield_type,
+                self.structure_shield_mesh_width_m,
+            ),
+            ("circuit_shield_type", self.circuit_shield_type, self.circuit_shield_mesh_width_m),
+        ):
+            if rtype is None:
+                continue
+            if rtype not in VALID_SHIELD_TYPES_H:
+                raise ValueError(
+                    f"Unknown {role} {rtype!r}; expected one of {VALID_SHIELD_TYPES_H}."
+                )
+            if rtype == "mesh" and rmesh is None:
+                raise ValueError(
+                    f"{role.replace('_type', '_mesh_width_m')} is required when {role} == 'mesh'."
+                )
+            if rmesh is not None and (
+                isinstance(rmesh, bool) or not math.isfinite(rmesh) or rmesh <= 0.0
+            ):
+                raise ValueError(
+                    f"{role.replace('_type', '_mesh_width_m')} must be finite and > 0."
+                )
         if self.zone_mesh_width_m is not None and (
             not math.isfinite(self.zone_mesh_width_m) or self.zone_mesh_width_m <= 0.0
         ):
@@ -243,8 +285,23 @@ class InducedVoltageEngine:
         if not inp.lps_required_by_risk_assessment:
             h_zero_reasons.append("risk assessment does not require an LPS")
 
-        # q = 0 cases (H.3) = the h list plus "active conductors in the same cable"
-        q_zero_reasons = list(h_zero_reasons)
+        # q = 0 cases (H.3): the shielding conditions from the h list PLUS
+        # "active conductors in the same cable", but EXCLUDING the no-LPS
+        # condition (D-006 — that condition belongs to the h = 0 list only).
+        q_zero_reasons: list[str] = []
+        if inp.zone_mesh_width_m is not None and inp.zone_mesh_width_m <= _H_ZERO_MESH_LIMIT_M:
+            q_zero_reasons.append(
+                f"shielded structure/zone with mesh width {inp.zone_mesh_width_m:g} m "
+                f"<= {_H_ZERO_MESH_LIMIT_M:g} m"
+            )
+        if inp.circuit_shielded_bonded_both_ends:
+            q_zero_reasons.append(
+                "circuit shielded / in a closed metallic duct bonded at both ends"
+            )
+        if inp.fibre_without_metal:
+            q_zero_reasons.append("optical fibre cable without metallic elements")
+        if inp.live_and_pe_twisted:
+            q_zero_reasons.append("live and PE conductors twisted")
         if inp.active_conductors_same_cable:
             q_zero_reasons.append("active conductors in the same cable")
 
@@ -259,15 +316,37 @@ class InducedVoltageEngine:
         if inp.shield_type == "none":
             kc = kc_from_down_conductors(inp.n_down_conductors)
         else:
-            # Table H.2: for a shieldED structure k_c degenerates to K_S1 (the
-            # grid-like shield coefficient), which is the same Table H.3 value.
-            kc = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, 1)
+            # Table H.2: for a shieldED structure k_c = K_S1/2 (D-005: the
+            # pre-fix build omitted the /2, doubling k_c and thus U_i1).
+            kc = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, 1) / 2.0
             notes.append(
-                f"Annex H Table H.2: shielded structure -> k_c = K_S1 = {kc:.6g} (Table H.3)."
+                f"Annex H Table H.2: shielded structure -> k_c = K_S1/2 = {kc:.6g} "
+                "(Table H.3 K_S1 value halved)."
             )
 
-        ks1 = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, inp.n_shields)
-        ks2 = ks1  # Table H.3: k_s1 = k_s2 for the same shield
+        # D-007: k_s1 (grid-like shield on the structure, H.2/H.3 eqs) and k_s2
+        # (screening of shields internal to the structure) are distinct roles.
+        # The legacy single ``shield_type`` input serves both roles only when
+        # the caller does not declare them separately; that fallback is disclosed.
+        structure_shield_type = inp.structure_shield_type or inp.shield_type
+        structure_mesh = (
+            inp.structure_shield_mesh_width_m
+            if inp.structure_shield_type is not None
+            else inp.shield_mesh_width_m
+        )
+        circuit_shield_type = inp.circuit_shield_type or inp.shield_type
+        circuit_mesh = (
+            inp.circuit_shield_mesh_width_m
+            if inp.circuit_shield_type is not None
+            else inp.shield_mesh_width_m
+        )
+        if inp.structure_shield_type is None and inp.circuit_shield_type is None:
+            notes.append(
+                "D-007: no separate structure/circuit shield declared; the single "
+                "shield_type input is used for BOTH k_s1 and k_s2 roles."
+            )
+        ks1 = ks_coefficient(structure_shield_type, structure_mesh, inp.n_shields)
+        ks2 = ks_coefficient(circuit_shield_type, circuit_mesh, inp.n_shields)
 
         d = float(inp.distance_to_down_conductor_m)
         w = float(inp.mesh_width_m)

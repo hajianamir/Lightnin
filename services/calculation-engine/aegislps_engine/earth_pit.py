@@ -198,12 +198,19 @@ class EarthPitEngine:
         reduction_pct = float(max(0.0, (1.0 - r_cond / max(1e-3, r_uncond)) * 100.0))
 
         specs = [
-            f"Earth Inspection Pit: {pit_type} ({load_class}) per IEC 62561-5.",
-            f"Inner diameter: {pit_dia:.0f} mm, Depth: {pit_depth:.0f} mm with removable test disconnect clamp.",
+            f"Earth Inspection Pit: {pit_type} ({load_class}). Pit dimensions are "
+            "INDICATIVE sizing choices — IEC 62561-5 is NOT bundled in docs/, so "
+            "no 'per IEC 62561-5' claim is made (D-017).",
+            f"Inner diameter: {pit_dia:.0f} mm, Depth: {pit_depth:.0f} mm with removable "
+            "test disconnect clamp (inductive load-class label: EN 124 not bundled — "
+            "verify against the supplied product datasheet).",
             f"Backfill borehole: {inp.auger_hole_diameter_mm:.0f} mm diameter augered to depth {l_depth_m:.1f} m.",
             f"Required backfill material: {inp.enhancement_material} ({mat['curing']}).",
             f"Required volume: {v_backfill:.3f} m3 ({mass_kg:.1f} kg -> {bags_25kg} x 25kg bags).",
-            f"Electrode resistance improvement: {r_uncond:.2f} ohm -> {r_cond:.2f} ohm ({reduction_pct:.1f}% reduction).",
+            f"Electrode resistance improvement: {r_uncond:.2f} ohm -> {r_cond:.2f} ohm "
+            f"({reduction_pct:.1f}% reduction) — conditioned value depends on the "
+            "backfill rho_c, which is an indicative product value, NOT a bundled "
+            "standard value (D-017).",
         ]
 
         return EarthPitSizingResult(
@@ -219,6 +226,8 @@ class EarthPitEngine:
             unconditioned_resistance_single_rod_ohm=round(float(r_uncond), 2),
             conditioned_resistance_single_rod_ohm=round(float(r_cond), 2),
             resistance_reduction_percentage=round(reduction_pct, 1),
-            status="SIZED_AND_VERIFIED",
+            # D-017: no bundled IEC 62561-5/-7 tables exist in docs/, so this
+            # can never be "VERIFIED" — only indicative sizing.
+            status="SIZED_INDICATIVE_NOT_VERIFIED",
             engineering_specifications=specs,
         )

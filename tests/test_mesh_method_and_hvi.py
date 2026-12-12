@@ -28,7 +28,37 @@ def test_mesh_method_dimensions_class_one():
     assert res_ok.mesh_size_compliant is True
     assert res_ok.perimeter_conductor_compliant is True
     assert res_ok.is_fully_compliant is True
-    assert res_ok.status == "COMPLIANT"
+    # D-013: scoped status vocabulary + disclosed unevaluated §5.2.2.4 conditions
+    assert res_ok.status == "PASS"
+    assert any("§5.2.2.4 c)" in c for c in res_ok.unevaluated_criteria)
+
+    # Table 2 NOTE (+25 % on ONE dimension, cell perimeter not increased):
+    # Class I: one side up to 6.25 m, perimeter 2*(6.25+3.75) = 20 m = 4*5 m.
+    inp_25 = MeshMethodInput(
+        lps_class="I",
+        roof_length_m=30.0,
+        roof_width_m=20.0,
+        mesh_grid_dx_m=6.25,
+        mesh_grid_dy_m=3.75,
+        has_perimeter_conductor=True,
+        protrusions=[],
+    )
+    res_25 = engine.validate_mesh_design(inp_25)
+    assert res_25.mesh_size_compliant is True
+    assert any("+25 %" in w for w in res_25.warnings)
+
+    # Perimeter INCREASES with the +25 % side -> still fails (NOTE violated).
+    inp_25_bad = MeshMethodInput(
+        lps_class="I",
+        roof_length_m=30.0,
+        roof_width_m=20.0,
+        mesh_grid_dx_m=6.25,
+        mesh_grid_dy_m=5.0,
+        has_perimeter_conductor=True,
+        protrusions=[],
+    )
+    res_25_bad = engine.validate_mesh_design(inp_25_bad)
+    assert res_25_bad.mesh_size_compliant is False
 
     # Non-compliant 10x10m mesh for Class I (max 5x5m)
     inp_bad = MeshMethodInput(
@@ -44,7 +74,7 @@ def test_mesh_method_dimensions_class_one():
     assert res_bad.mesh_size_compliant is False
     assert res_bad.unprotected_protrusions_count == 1
     assert res_bad.is_fully_compliant is False
-    assert res_bad.status == "NON_COMPLIANT_VIOLATION"
+    assert res_bad.status == "FAIL"
 
 
 def test_hvi_conductor_selection_and_clearance():
@@ -119,5 +149,6 @@ def test_bom_takeoff_and_lifecycle_schedule():
     assert any(i.category == "earthing" for i in bom.items)
     assert any(i.category == "spd" for i in bom.items)
     # Class I inspection frequency is visual 1 yr, electrical 2 yr
+    # D-012: §D.7.2.2 defaults are 1 yr visual / 3 yr complete (all classes)
     assert bom.inspection_schedule[0].frequency_years == 1
-    assert bom.inspection_schedule[1].frequency_years == 2
+    assert bom.inspection_schedule[1].frequency_years == 3

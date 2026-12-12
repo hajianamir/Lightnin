@@ -187,8 +187,14 @@ class TouchStepEngine:
     """
     Advanced Touch & Step Potential Assessment Engine.
 
-    Implements:
-    - IEEE 80-2013 tolerable touch and step voltage limits U_touch,tol and U_step,tol
+    Implements (IEEE framework — kept explicitly SEPARATE from the IEC 62305
+    profile; results are labelled IEEE and never folded into an IEC "compliant"
+    verdict):
+    - Tolerable touch/step limits U_touch,tol / U_step,tol from IEEE 80-2013
+      Eqs (30)/(31) — the shock-duration form scaled by k = 0.116/sqrt(ts)
+      (50 kg) or 0.157/sqrt(ts) (70 kg).  These are NOT the IEEE 80 AC
+      50/60 Hz equations (E = (1000 + 6*C_s*rho_s)*kg), which must never be
+      applied to lightning-impulse exposures (brief standards-separation rule).
     - Closed-form surface layer derating factor C_s(h_s, rho, rho_s) (IEEE 80-2013 Eq. 27)
     - Hemispherical surface potential distribution V(x) = GPR * r_e / (r_e + x)
       for distance x >= 0 measured outward from the electrode surface
@@ -354,7 +360,10 @@ class TouchStepEngine:
         body_coeff = _BODY_WEIGHT_COEFFICIENTS[weight_f]
         k_t = float(body_coeff / np.sqrt(t_f))
 
-        u_touch_tol = float((1000.0 + 1.5 * cs * rho_surface) * k_t)
+        # IEEE Std 80-2013 Eqs (30)/(31): E_touch = (1000 + 5.1*C_s*rho_s)*k_t,
+        # E_step = (1000 + 6.0*C_s*rho_s)*k_t.  (D-001: the touch term was 1.5,
+        # which is not a coefficient appearing anywhere in IEEE Std 80-2013.)
+        u_touch_tol = float((1000.0 + 5.1 * cs * rho_surface) * k_t)
         u_step_tol = float((1000.0 + 6.0 * cs * rho_surface) * k_t)
 
         # Hemispherical potential at distance x from the electrode surface:
@@ -394,8 +403,8 @@ class TouchStepEngine:
             *([f"C_s guard: {cs_clamp_note}"] if cs_clamp_note else []),
             f"k_t = {body_coeff} / sqrt(t_f) = {body_coeff} / sqrt({t_f:.4f}) -> {k_t:.6f}",
             (
-                f"U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = "
-                f"(1000 + 1.5 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_touch_tol:.2f} V"
+                f"U_touch,tol = (1000 + 5.1 * C_s * rho_s) * k_t = "
+                f"(1000 + 5.1 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_touch_tol:.2f} V"
             ),
             (
                 f"U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = "

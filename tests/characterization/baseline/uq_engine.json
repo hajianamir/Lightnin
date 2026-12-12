@@ -6,7 +6,8 @@
     "Probability of separation-distance violation at physical clearance 1.00m is 0.0%.",
     "Sensitivity screening indicator (Option D2, plug-in conditional-mean variance ratios, unnormalized; not Saltelli/Jansen Sobol): primary driver 'current_sharing_kc' = 0.532 (raw clipped indicators: conductor_length_l=0.379, current_sharing_kc=0.532, insulation_medium_km=0.082; raw sum=0.993).",
     "Current-sharing distribution kc ~ Normal(0.5, 0.06) clipped to [0.15, 0.95] is a modelling assumption, not from IEC 62305-3:2024.",
-    "95% confidence upper bound for Type B ring earthing resistance (shared earthing.py Sunde equivalent-radius form) is 4.47 ohm."
+    "The 5 % screening threshold behind the PASS/WARNING status is a project modelling choice, NOT an IEC criterion (D-011).",
+    "95th percentile (aleatory quantile of the simulated distribution, NOT a confidence bound) for Type B ring earthing resistance (shared earthing.py Sunde equivalent-radius form) is 4.47 ohm."
   ],
   "histogram_bins": [
     0.379220621,
@@ -47,6 +48,6 @@
     "current_sharing_kc": 0.532,
     "insulation_medium_km": 0.082
   },
-  "status": "RELIABLE",
+  "status": "PASS_BELOW_5_PERCENT_SCREENING_THRESHOLD",
   "std_s_req_m": 0.106
 }

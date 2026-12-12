@@ -1,0 +1,367 @@
+{
+  "_comment": "D-016: default payloads for API endpoints not otherwise exposed in the GUI. Every payload is validated against the FastAPI TestClient by tests/test_gui_calc_presets.py — keep the two in sync. Values are illustrative inputs, NOT verified engineering answers.",
+  "presets": [
+    {
+      "id": "rolling-sphere",
+      "label": "Rolling sphere (IEC 62305-3 §5.2.2.2)",
+      "endpoint": "/api/v1/calculations/rolling-sphere",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "point_x": 5.0,
+        "point_y": 5.0,
+        "point_z": 0.0,
+        "rod_x": 0.0,
+        "rod_y": 0.0,
+        "rod_height_m": 3.0
+      }
+    },
+    {
+      "id": "protective-angle",
+      "label": "Protective angle (IEC 62305-3 §5.2.2.1)",
+      "endpoint": "/api/v1/calculations/protective-angle",
+      "method": "POST",
+      "query": {
+        "lps_class": "I",
+        "rod_tip_x": "0",
+        "rod_tip_y": "0",
+        "rod_tip_z": "18",
+        "ref_plane_z": "15",
+        "object_x": "5",
+        "object_y": "5",
+        "object_z": "15.5"
+      }
+    },
+    {
+      "id": "touch-step",
+      "label": "Touch & step (IEEE 80 Eqs 30/31 impulse form)",
+      "endpoint": "/api/v1/calculations/touch-step",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "soil_resistivity_ohm_m": 100.0,
+        "surface_layer_material": "bare_soil",
+        "fault_duration_s": 0.05,
+        "body_weight_kg": 70.0,
+        "peak_impulse_current_ka": 100.0,
+        "down_conductor_radius_m": 0.005,
+        "earth_potential_rise_v": 10000.0,
+        "electrode_equivalent_radius_m": 2.0
+      }
+    },
+    {
+      "id": "spd-coordination",
+      "label": "SPD coordination cascade",
+      "endpoint": "/api/v1/calculations/spd-coordination",
+      "method": "POST",
+      "payload": {
+        "spds": [
+          {
+            "id": "spd-1",
+            "spd_class": "Type 1",
+            "technology": "spark_gap",
+            "i_imp_ka": 25.0,
+            "up_kv": 1.5,
+            "cable_length_to_downstream_m": 15.0,
+            "lead_length_m": 0.5
+          },
+          {
+            "id": "spd-2",
+            "spd_class": "Type 2",
+            "technology": "varistor_mov",
+            "i_n_ka": 20.0,
+            "up_kv": 1.2,
+            "cable_length_to_downstream_m": 0.5,
+            "lead_length_m": 0.5
+          }
+        ],
+        "equipment": {
+          "category": "Cat II",
+          "uw_kv": 2.5,
+          "induced_voltage_kv": 0.0
+        }
+      }
+    },
+    {
+      "id": "spd-multiservice",
+      "label": "Multi-service SPD screening (62305-4 C.2.6)",
+      "endpoint": "/api/v1/calculations/spd-multiservice",
+      "method": "POST",
+      "payload": {
+        "equipment_id": "inv-1",
+        "ports": [
+          {
+            "port_id": "ac",
+            "service_type": "power",
+            "metallic": true,
+            "spd_installed": true,
+            "earthing_point_id": "bb-1"
+          },
+          {
+            "port_id": "com",
+            "service_type": "telecommunication",
+            "metallic": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "risk",
+      "label": "Risk R1 (62305-2 fast path)",
+      "endpoint": "/api/v1/calculations/risk",
+      "method": "POST",
+      "payload": {
+        "structure_length_m": 30.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 1.0,
+        "environmental_cd": 1.0,
+        "lps_class": "I",
+        "loss_category": "normal",
+        "has_coordinated_spd": false,
+        "fire_risk_rf": 0.01
+      }
+    },
+    {
+      "id": "comprehensive-risk-2024",
+      "label": "Comprehensive risk (8 components)",
+      "endpoint": "/api/v1/calculations/comprehensive-risk-2024",
+      "method": "POST",
+      "payload": {
+        "structure_length_m": 30.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 1.0,
+        "environmental_cd": 1.0,
+        "lps_class": "I",
+        "loss_category": "normal",
+        "has_coordinated_spd": false,
+        "has_tws_early_warning": false,
+        "fire_risk_rf": 0.01
+      }
+    },
+    {
+      "id": "pv-clearance",
+      "label": "PV array separation & bonding",
+      "endpoint": "/api/v1/calculations/pv-clearance",
+      "method": "POST",
+      "payload": {
+        "tilt_angle_deg": 15.0,
+        "panel_count": 24,
+        "array_length_m": 12.0,
+        "array_width_m": 6.0,
+        "separation_to_lps_m": 0.85,
+        "lps_class": "I",
+        "down_conductor_length_l_m": 15.0,
+        "insulation_medium": "air"
+      }
+    },
+    {
+      "id": "earth-pit-sizing",
+      "label": "Earth pit & backfill sizing",
+      "endpoint": "/api/v1/calculations/earth-pit-sizing",
+      "method": "POST",
+      "payload": {
+        "is_disconnect_testing_required": true,
+        "traffic_loading_area": "pedestrian",
+        "electrode_rod_diameter_mm": 16.0,
+        "auger_hole_diameter_mm": 100.0,
+        "treatment_depth_m": 3.0,
+        "enhancement_material": "carbon_gem",
+        "native_soil_resistivity_ohm_m": 150.0
+      }
+    },
+    {
+      "id": "earth-rod-sizing",
+      "label": "Earth rod array sizing (Dwight)",
+      "endpoint": "/api/v1/calculations/earth-rod-sizing",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "soil_resistivity_ohm_m": 120.0,
+        "target_resistance_ohm": 10.0,
+        "electrode_material": "copper_bonded_steel",
+        "rod_length_per_unit_m": 3.0,
+        "min_distance_to_building_foundation_m": 1.0,
+        "site_boundary_length_m": 40.0,
+        "site_boundary_width_m": 25.0
+      }
+    },
+    {
+      "id": "mesh-method",
+      "label": "Mesh method validation (§5.2.2.4)",
+      "endpoint": "/api/v1/calculations/mesh-method",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "roof_length_m": 30.0,
+        "roof_width_m": 20.0,
+        "mesh_grid_dx_m": 5.0,
+        "mesh_grid_dy_m": 5.0,
+        "has_perimeter_conductor": true
+      }
+    },
+    {
+      "id": "mesh-rolling-sphere",
+      "label": "Arbitrary-mesh rolling sphere screening",
+      "endpoint": "/api/v1/calculations/mesh-rolling-sphere",
+      "method": "POST",
+      "payload": {
+        "sphere_radius_m": 20.0,
+        "triangles": [
+          {
+            "id": "tri-near",
+            "v0": [
+              0,
+              0,
+              15
+            ],
+            "v1": [
+              2,
+              0,
+              15
+            ],
+            "v2": [
+              1,
+              2,
+              15
+            ]
+          },
+          {
+            "id": "tri-far",
+            "v0": [
+              40,
+              40,
+              15
+            ],
+            "v1": [
+              42,
+              40,
+              15
+            ],
+            "v2": [
+              41,
+              42,
+              15
+            ]
+          }
+        ],
+        "air_termination_tips": [
+          [
+            0.0,
+            0.0,
+            20.0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "hvi-selection",
+      "label": "HVI conductor screening",
+      "endpoint": "/api/v1/calculations/hvi-selection",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "required_equivalent_separation_s_air_m": 0.75,
+        "down_conductor_route_length_m": 18.0,
+        "hvi_conductor_model": "HVI_light_75",
+        "ambient_installation_type": "outdoor_façade",
+        "rated_equivalent_separation_s_air_m": 0.75,
+        "maximum_permitted_route_length_m": 25.0,
+        "rated_impulse_withstand_kv": null,
+        "required_lightning_impulse_current_ka": 200.0,
+        "rated_lightning_impulse_current_ka": 200.0,
+        "manufacturer_datasheet_source": "illustrative preset (GUI) — no vendor claim"
+      }
+    },
+    {
+      "id": "generate-bom",
+      "label": "Bill of materials takeoff",
+      "endpoint": "/api/v1/projects/generate-bom",
+      "method": "POST",
+      "payload": {
+        "project_name": "GUI Preset Project",
+        "lps_class": "I",
+        "building_length_m": 30.0,
+        "building_width_m": 20.0,
+        "building_height_m": 15.0,
+        "rod_count": 4,
+        "down_conductor_count": 4
+      }
+    },
+    {
+      "id": "peec-thermal",
+      "label": "PEEC thermal & electrodynamic stress",
+      "endpoint": "/api/v1/calculations/peec-thermal",
+      "method": "POST",
+      "payload": {
+        "props": {
+          "material": "copper",
+          "cross_section_mm2": 50.0,
+          "initial_temperature_c": 20.0
+        },
+        "lps_class": "I",
+        "parallel_conductor_spacing_m": 0.1
+      }
+    },
+    {
+      "id": "lemp-induced-voltage",
+      "label": "LEMP induced voltage (Annex H)",
+      "endpoint": "/api/v1/calculations/lemp-induced-voltage",
+      "method": "POST",
+      "payload": {
+        "waveform": {
+          "stroke_type": "first_positive_10_350",
+          "peak_current_ka": 100.0
+        },
+        "shield": {
+          "is_shielded": false
+        },
+        "loop": {
+          "center_distance_from_down_conductor_m": 2.0,
+          "equipment_withstand_uw_kv": 5.0,
+          "loop_area_m2": 4.0
+        }
+      }
+    },
+    {
+      "id": "optimize-rods",
+      "label": "Air-termination rod optimiser",
+      "endpoint": "/api/v1/optimization/optimize-rods",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "building_bounds": [
+          -15.0,
+          -10.0,
+          15.0,
+          10.0
+        ],
+        "roof_height_m": 15.0,
+        "targets_to_protect": [
+          {
+            "id": "t1",
+            "x": 0.0,
+            "y": 0.0,
+            "z": 15.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "compute-checksum",
+      "label": "Project HMAC checksum (keyed, fail-closed)",
+      "endpoint": "/api/v1/projects/compute-checksum",
+      "method": "POST",
+      "payload": {
+        "lps_class": "I",
+        "building": {
+          "length_m": 30.0,
+          "width_m": 20.0,
+          "height_m": 15.0,
+          "roof_type": "flat"
+        }
+      }
+    }
+  ]
+}

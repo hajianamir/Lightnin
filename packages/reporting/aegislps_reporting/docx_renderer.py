@@ -1,4 +1,6 @@
+import hashlib
 import io
+import json
 import math
 from typing import Any
 
@@ -25,8 +27,8 @@ class DOCXReportRenderer:
     - Touch and step potential hazard screening (IEEE 80 / IEC 62305-3)
     - Multi-stage SPD and LPZ coordination schedules
     - Itemized Bill of Materials (BOM) takeoff table
-    - IEC 62305-3 Table E.2 periodic maintenance & inspection checklist
-    - Cryptographic HMAC-SHA256 digital integrity checksum seal
+    - IEC 62305-3:2024 §D.7.2.2 periodic inspection schedule
+    - Optional keyed HMAC-SHA256 integrity checksum (FIPS 198-1; integrity check, not a signature)
     """
 
     @classmethod
@@ -43,8 +45,15 @@ class DOCXReportRenderer:
         nodal_result: dict[str, Any] | None = None,
         bom_items: list[dict[str, Any]] | None = None,
         inspection_schedule: list[dict[str, Any]] | None = None,
-        checksum: str = "3a0e5fd34a07fd3d21fbce074f84f612060e7174",
+        checksum: str | None = None,
+        # D-014: the pre-fix default was a HARDCODED fake digest
+        # (3a0e5fd3...) presented as the project checksum.  None means the
+        # caller did not supply a keyed HMAC; the report then states
+        # "NOT COMPUTED" instead of fabricating a value.
         optimization_result: dict[str, Any] | None = None,
+        # D-015: caller-supplied provenance (source revision, standards
+        # editions, reproduction command).  None -> stated as not supplied.
+        provenance: dict[str, str] | None = None,
     ) -> bytes:
         doc = docx.Document()
 
@@ -93,7 +102,11 @@ class DOCXReportRenderer:
         # Warning Badge Paragraph
         p_warn = doc.add_paragraph()
         r_warn = p_warn.add_run(
-            "NOTICE: Engineering Prototype Build. All standards parameters require independent project-specific validation prior to construction."
+            "SCOPE NOTICE: Product of the verified AegisLPS calculation core. "
+            "Parameters are traced to clause anchors in docs/vv/CALCULATION_REGISTER.md "
+            "and verified against the bundled clause texts; this software "
+            "verification is NOT a certification, and the licensed standards "
+            "editions must be checked before engineering use."
         )
         r_warn.bold = True
         r_warn.font.size = Pt(9.5)
@@ -409,6 +422,8 @@ class DOCXReportRenderer:
         h4 = doc.add_heading("4. Itemized Bill of Materials (BOM) Takeoff", level=1)
         h4.runs[0].font.color.rgb = RGBColor(14, 116, 144)
 
+        # Illustrative example takeoff when the caller supplies no BOM —
+        # quantities are EXAMPLES, not a project takeoff (D-015).
         default_bom = bom_items or [
             {
                 "category": "air_termination",
@@ -505,35 +520,38 @@ class DOCXReportRenderer:
         # SECTION 5: PERIODIC INSPECTION & MAINTENANCE SCHEDULE
         # ---------------------------------------------------------
         h5 = doc.add_heading(
-            "5. Periodic Maintenance & Inspection Schedule (IEC 62305-3 Table E.2)",
+            "5. Periodic Inspection Schedule (IEC 62305-3:2024 §D.7.2.2)",
             level=1,
         )
         h5.runs[0].font.color.rgb = RGBColor(14, 116, 144)
 
         default_schedule = inspection_schedule or [
             {
-                "clause": "IEC 62305-3 §E.7.2",
+                "clause": "IEC 62305-3:2024 §D.7.2.2",
                 "item": "Visual conductor inspection",
                 "criterion": "No mechanical detachment, corrosion, or flashover witness marks on conductors",
                 "frequency_years": 1,
                 "inspection_method": "visual",
             },
             {
-                "clause": "IEC 62305-3 §E.7.2",
-                "item": "Bonding continuity measurement",
-                "criterion": "Electrical resistance across all joints and bonding points <= 0.2 ohm",
-                "frequency_years": 2,
+                "clause": "IEC 62305-3:2024 §D.5.3.5.2.2",
+                "item": "Overall LPS conductor path resistance",
+                "criterion": "Overall resistance between the air-termination system and the "
+                "equipotential bonding bar <= 0,2 ohm (four-lead measurement, ~10 A)",
+                "frequency_years": 3,
                 "inspection_method": "electrical_continuity",
             },
             {
-                "clause": "IEC 62305-3 §E.7.2",
+                "clause": "IEC 62305-3:2024 §5.4.2.2",
                 "item": "Earthing resistance measurement",
-                "criterion": "Overall earth system resistance <= 10.0 ohm measured at test joints",
-                "frequency_years": 2,
+                "criterion": "Report measured resistance of the Type A arrangement; < 10 ohm "
+                "(measured off power frequency) permits disregarding the minimum electrode "
+                "lengths of Figure 5 — it is NOT a universal pass/fail limit",
+                "frequency_years": 3,
                 "inspection_method": "soil_resistance",
             },
             {
-                "clause": "IEC 62305-4 §E.7.3",
+                "clause": "IEC 62305-3:2024 §D.7.2.2 (frequency); IEC 62305-4:2024 (SPD requirements)",
                 "item": "SPD status indicator check",
                 "criterion": "Optical status flags green, no blown surge protection cartridges",
                 "frequency_years": 1,
@@ -645,15 +663,58 @@ class DOCXReportRenderer:
                     p_d.add_run(str(line)).font.size = Pt(8.5)
 
         # ---------------------------------------------------------
+        # PROVENANCE & REPRODUCTION (D-015)
+        # ---------------------------------------------------------
+        project_fingerprint = hashlib.sha256(
+            json.dumps(
+                project.model_dump(), sort_keys=True, separators=(",", ":"), default=str
+            ).encode("utf-8")
+        ).hexdigest()
+        p_prov_head = doc.add_paragraph()
+        r_prov_head = p_prov_head.add_run("Provenance & Reproduction")
+        r_prov_head.bold = True
+        r_prov_head.font.size = Pt(11)
+        r_prov_head.font.color.rgb = RGBColor(14, 116, 144)
+        prov_lines = [
+            f"Input fingerprint (SHA-256 of canonical project JSON): {project_fingerprint}",
+        ]
+        if provenance:
+            for key in sorted(provenance):
+                prov_lines.append(f"{key}: {provenance[key]}")
+        else:
+            prov_lines.append(
+                "Caller provenance: not supplied (source revision / standards editions omitted)"
+            )
+        prov_lines.append(
+            "Reproduction: POST the identical project payload to /api/v1/reports/docx; "
+            "the fingerprint must match, and every trace line re-derives from its "
+            "cited clause anchor."
+        )
+        p_prov = doc.add_paragraph()
+        for idx, line in enumerate(prov_lines):
+            r_line = p_prov.add_run(line + ("\n" if idx < len(prov_lines) - 1 else ""))
+            r_line.font.size = Pt(8.5)
+        doc.add_paragraph().paragraph_format.space_after = Pt(8)
+
+        # ---------------------------------------------------------
         # CRYPTOGRAPHIC INTEGRITY SEAL
         # ---------------------------------------------------------
         doc.add_paragraph().paragraph_format.space_after = Pt(16)
         p_seal = doc.add_paragraph()
-        r_seal = p_seal.add_run(
-            f"CRYPTOGRAPHIC INTEGRITY SEAL:\n"
-            f"SHA-256 HMAC Checksum: {checksum}\n"
-            f"Approved Revision Hash: {checksum[:32]}... | Verified Tamper-Evident"
-        )
+        if checksum:
+            seal_text = (
+                "PROJECT INTEGRITY CHECK (HMAC-SHA256, keyed per NIST FIPS 198-1):\n"
+                f"Checksum: {checksum}\n"
+                "Integrity check only — not a digital signature; verification "
+                "requires the shared secret key."
+            )
+        else:
+            seal_text = (
+                "PROJECT INTEGRITY CHECK: NOT COMPUTED — no keyed HMAC was "
+                "supplied by the caller; this report carries no integrity "
+                "checksum (D-014)."
+            )
+        r_seal = p_seal.add_run(seal_text)
         r_seal.font.size = Pt(8)
         r_seal.font.color.rgb = RGBColor(100, 116, 139)
         p_seal.alignment = WD_ALIGN_PARAGRAPH.CENTER

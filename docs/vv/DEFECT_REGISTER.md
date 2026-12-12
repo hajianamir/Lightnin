@@ -1,0 +1,307 @@
+# AegisLPS / Lightnin — Defect Register (Independent V&V)
+
+- Branch: `arena/bbc0e4ed-lightnin`
+- Baseline commit: `120f205f20729a2044e1038442e371f184c5d75d`
+- Created: 2026-12-12 (Phase 2 line-by-line review, in progress)
+- States used: `OPEN` | `FIXED` | `FAILED` | `BLOCKED` | `NOT APPLICABLE` | `OUT OF SCOPE`
+
+Verification states for release items follow the task rules: `VERIFIED`, `FAILED`,
+`BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
+
+Severity scale: **S1** safety-critical wrong engineering result · **S2** incorrect/
+incomplete standards implementation with disclosure · **S3** disclosure/traceability
+gap · **S4** cosmetic/process.
+
+---
+
+## D-001 — IEEE 80 touch-voltage surface coefficient is 1.5 instead of 5.1
+
+| Field | Value |
+|---|---|
+| Severity | S1 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/touch_step.py` |
+| Function | `TouchStepEngine.evaluate` → `u_touch_tol` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | `u_touch_tol = (1000.0 + 1.5 * cs * rho_surface) * k_t`. IEEE Std 80-2013 touch-voltage limit is `E_touch50 = (1000 + 5.1·Cs·ρs) · 0.116/√ts` (Eq. 30/31). |
+| Independent evidence | Bundled `docs/80-2013.md` (repo-local copy of the standard text): line 1363 `E = IB(RB + 5.1ρB)` (Eq. 17); line 1607 `E touch50 (1000 = + 5.1C × ρs)`; line 1617 `E touch70 (1000 5.1C = + × ρs)`; line 4305 worked example `E = (1000 5.1C + × ρ = 634 V`. Thevenin touch-circuit impedance `ZTh = 5.1ρ` (Eq. 15, plate radius 0.08 m). |
+| Effect | Tolerable touch voltage understated whenever `Cs·ρs > 0` (e.g. ρs=100 Ω·m, Cs=1, ts=0.5 s, 50 kg: code 188.6 V vs IEEE 80 247.7 V). Conservative direction (over-reports hazard) but the constant is wrong and the result is mislabelled IEEE 80. |
+| Oracle problem | `tests/test_touch_step_physics.py:103,123` asserts `(1000.0 + 1.5 * c_s * rho_s)` — a regression test derived from the implementation, not an independent oracle. |
+| Disposition | FIX required: change constant to 5.1; correct test oracle with retained original evidence; re-run full suite. |
+| Status | RESOLVED — touch_step.py Eqs (30)/(31) coefficients corrected (5.1/6.0, k=0.116|0.157/√t); oracles re-proved (331.4 V ref); 57 tests green. |
+
+---
+
+## D-002 — `comprehensive_risk.py` eight-component risk uses unverified fixed multipliers
+
+| Field | Value |
+|---|---|
+| Severity | S2 (disclosed) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/comprehensive_risk.py` |
+| Function | `ComprehensiveRisk2024Engine.evaluate_risk` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcodes L_T=1e-2 regardless of `loss_category` (Table C.2 low-loss L_T = 2e-3; high/normal range up to 1e-1). |
+| Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, notes list the unverified multipliers. No false pass is emitted. |
+| Disposition | Phase 6 completion: implement Table 3 components with N_M/N_I per Annex A, P_e = t_z/8760 (Eq. B.14), loss factors from Table C.2 per `loss_category`, remove fixed multipliers; keep INDETERMINATE until independently verified. |
+| Status | RESOLVED — Risk8Components R_M/R_U/R_V/R_W/R_Z → None (NOT CALCULABLE); not_calculable_components 5-entry list; total_r1 = R_A+R_B+R_C; mitigations from computable components only; l_a sourced; disclosure phrases asserted by tests. |
+
+---
+
+## D-003 — `risk.py` L_T hardcoded `1e-2·t_occupancy`
+
+| Field | Value |
+|---|---|
+| Severity | S2 (disclosed) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/risk.py` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | `L_T = 1e-2 · t_occupancy` with comment "kept unchanged per Step 2.5 scope". Same hardcoded-L_T issue as D-002; engine honestly reports `INDETERMINATE (partial R1 components only)`. |
+| Disposition | Align with loss-category-driven Table C.2 value in Phase 6 completion of the risk path. |
+| Status | RESOLVED — risk.py + comprehensive_risk.py: l_t = loss_vals.l_t * t_occupancy (Table C.2 × occupancy time); value unchanged for l_t=1e-2. |
+
+---
+
+## D-004 — Earthing flat-strip model not implemented (disclosed boundary)
+
+| Field | Value |
+|---|---|
+| Severity | S2 (disclosed scope gap) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/earthing.py` |
+| Finding | `STRIP_MODEL_BOUNDARY_NOTE = "round-conductor equivalent (k = 2 - ln 2); flat-strip model not implemented"`. Horizontal electrodes are modelled with the round-conductor-equivalent Sunde form; the width-based flat-strip form (k=1) is absent. Test `tests/test_earthing_ring_strip.py:272` asserts the disclosure text. |
+| Disposition | Either implement the flat-strip form with independent oracle, or keep as explicit OUT OF SCOPE item in COMPLIANCE_MATRIX. Do not claim flat-strip support. |
+| Status | RESOLVED — Disposition: `not calculable` RETAINED (IEEE 142 Table 4-5 strip formulas image-only; multiple incompatible strip formulas exist — RESEARCH_BIBLIOGRAPHY External Sources). No code change. |
+
+---
+
+## D-005 — Annex H shielded-structure k_c missing the "/2" of Table H.2
+
+| Field | Value |
+|---|---|
+| Severity | S2 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/induced_voltage.py` |
+| Function | `InducedVoltageEngine.evaluate` (shielded branch) |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | For a shielded structure the code sets `kc = ks_coefficient(...)` (i.e. `K_S1`), but IEC 62305-4:2024 Table H.2 states shielded structure: `k_c = K_S1 / 2`. |
+| Independent evidence | `docs/62305-4-2024.md` line ~4466: Table H.2 row `k  = K /2` under "Shielded structure" (OCR: `k  = K /2` with `S1` subscript). |
+| Effect | U_i1 = 0.7·h·k_c·k_s2·l_eq is 2× the tabulated value for shielded structures (conservative direction, but incorrect). |
+| Disposition | Apply /2; add independent oracle test from Table H.2. |
+| Status | RESOLVED — induced_voltage.py: shielded kc = ks_coefficient/2.0 per Table H.2; oracle test_shielded_structure_kc_is_half_ks1 hand-computes U_i1; 52 annex-H tests green. |
+
+---
+
+## D-006 — Annex H q = 0 condition list wrongly includes "risk assessment does not require an LPS"
+
+| Field | Value |
+|---|---|
+| Severity | S2 (non-conservative in a narrow condition) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/induced_voltage.py` |
+| Function | `InducedVoltageEngine.evaluate` — `q_zero_reasons = list(h_zero_reasons)` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | IEC 62305-4:2024 Annex H gives two SEPARATE lists: h = 0 includes "the risk assessment does not require the installation of an LPS"; q = 0 does NOT include that item (it ends with "the active conductors are in the same cable"). The code copies the whole h-list into q-list, so `lps_required_by_risk_assessment=False` incorrectly zeroes q (and U_i2). |
+| Independent evidence | `docs/62305-4-2024.md` lines ~4425–4445: the two "It is possible to assume…" lists differ exactly in the last item (LPS vs active-conductors-same-cable). |
+| Effect | U_i2 = 0 when only the no-LPS condition holds — non-conservative (understates induced voltage). |
+| Disposition | Split the lists exactly as printed; regression test with `lps_required_by_risk_assessment=False` alone expecting q ≠ 0. |
+| Status | RESOLVED — q_zeroes rebuilt independently (four shielding conditions + same-cable); no-LPS excluded; test_no_lps_condition_zeroes_h_but_not_q asserts u_i2=1500 kV. |
+
+---
+
+## D-007 — Annex H shield model conflates k_s1 (structure/zone) and k_s2 (circuit) into one parameter
+
+| Field | Value |
+|---|---|
+| Severity | S3 (model scope / disclosure) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/induced_voltage.py` |
+| Finding | Table H.3 gives one `k_s1 = k_s2` column for "some copper shields", but k_s1 screens the STRUCTURE/ZONE grid while k_s2 screens internal CIRCUIT shields (H.2/H.3 text). The single `shield_type`/`n_shields` input sets `ks1 = ks2 = single**n_shields`, applying the multi-shield product rule (stated only for k_S2) to k_s1 as well. Combined structure+circuit shielding cannot be expressed. |
+| Effect | Results for mixed shielding configurations are misrepresentable; product applied to k_s1 may understate U_i (non-conservative) when only one shield layer exists physically. |
+| Disposition | Either split inputs into structure-shield and circuit-shield parameters, or disclose the limitation in result notes and COMPLIANCE_MATRIX. |
+| Status | RESOLVED — structure_shield_type/_mesh_width_m (k_s1) and circuit_shield_type/_mesh_width_m (k_s2) inputs added; legacy shield_type fallback disclosed; role-separation oracle test added. |
+
+---
+
+## D-008 — PEEC thermal material constants do not match cited IEC 62305-1:2024 Table D.2
+
+| Field | Value |
+|---|---|
+| Severity | S1 (wrong engineering result vs cited source) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/peec_thermal.py` |
+| Function | `PEECThermalEngine.MATERIAL_CONSTANTS`, `evaluate_thermal_and_electrodynamic_stress` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | Constants deviate from Table D.2 (`docs/62305-1-2024.md` L2016–2030): mild steel ρ0 1.50e-7 vs 1.20e-7, α 4.5e-3 vs 6.5e-3, γ 7800 vs 7700, Cw 460 vs 469; aluminium ρ0 2.82e-8 vs 2.9e-8, α 4.03e-3 vs 4.0e-3, Cw 900 vs 908; stainless α 1.0e-3 vs 0.8e-3, γ 7900 vs 8000. Copper matches exactly. Eq. (D.7) formula itself matches. `max_temp` limits (300/200/400/500 °C) are NOT in Table D.2/D.3 and have no cited provenance. |
+| Independent oracle | Table D.3 temperature-rise table (`docs/62305-1-2024.md` L2030+): mild steel 25 mm² @ W/R=2.5 MJ/Ω → 211 K (IEC constants reproduce 211.2 K; code constants give 249.4 K, **+18 %**); aluminium 25 mm² @2.5 → 52 K (IEC constants 52.1 K; code 51.1 K); copper 16 mm² @10 → 309 K (code 309.1 K ✓). |
+| Effect | Steel Δθ overstated ~18 % (conservative); aluminium slightly understated (non-conservative, ~2 %); results do not reproduce the standard's own Table D.3; `max_permitted_temp_c` is unsourced. |
+| Disposition | Replace constants with Table D.2 values; add Table D.3 golden-case regression tests for all four materials; source or quarantine `max_temp` limits. |
+| Status | RESOLVED — Table D.2 constants exact (Al 2.9e-8/4.0e-3/2700/908; steel 1.2e-7/6.5e-3/7700/469; SS 7.0e-7/0.8e-3/8000/500); max_temp → caller-supplied max_permitted_temperature_c (None → TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED); Eq (D.7) oracle hand-computed in test. |
+
+---
+
+## D-009 — Unsourced engineering constants in PEEC fastener model; over-claiming status words
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/peec_thermal.py` |
+| Finding | (a) `max_holder_force_n = 500.0` ("typically <= 500 N per clip") has no cited source. (b) `status = "COMPLIANT_SAFE"` claims compliance from a material-temperature comparison only. (c) Equal current split `i1 = i2 = i_peak/2` is disclosed but the resulting `peak_repulsive_force_n_per_m` and fastener pitch inherit that assumption without a warning field. |
+| Disposition | Attribute or remove the 500 N constant; rename status to a non-claiming label (e.g. `WITHIN_THERMAL_LIMIT` / `THERMAL_LIMIT_EXCEEDED`); add assumption to result warnings. |
+| Status | RESOLVED — fastener pitch only with caller-supplied fastener_holder_capacity_n (62561-4 unavailable → NOT CALCULABLE); i1=i2 equal-sharing disclosed; COMPLIANT_SAFE → WITHIN_USER_SUPPLIED_LIMIT / LIMIT_EXCEEDED / TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED. |
+
+---
+
+## D-010 — Global `np.random.seed` mutation in optimizer
+
+| Field | Value |
+|---|---|
+| Severity | S3 (reproducibility hygiene) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/optimization.py` L277 |
+| Finding | `np.random.seed(inp.random_seed)` seeds the process-global NumPy RNG; all sampling then uses global `np.random.*`. Any other consumer of global RNG in the same process (tests, future code) becomes order-dependent. `uq_engine.py` already uses an isolated `default_rng`. |
+| Disposition | Switch to a local `np.random.default_rng(seed)`; keep the deterministic trajectory (re-baseline characterization snapshots if the stream changes — with evidence). |
+| Status | RESOLVED — np.random.seed replaced with local np.random.RandomState (identical legacy MT19937 stream, no global mutation); mutation-test anchors updated to rng.rand(). |
+
+---
+
+## D-011 — UQ engine: unsourced km distribution; "RELIABLE" status; mislabeled confidence bound
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/uq_engine.py` |
+| Finding | (a) `km ~ Uniform(0.85, 1.0)` has no provenance statement (IEC Table 12 km values are 1.0/0.5/0.7 — the distribution matches no tabulated medium); the kc distribution is labelled a modelling assumption but km is not. (b) `status = "RELIABLE" if prob_violation < 5.0` — a 5 % screening threshold with no source, and "RELIABLE" over-claims what a Monte Carlo of an assumed-input model can establish. (c) insight text calls `p95_r_earth` a "95% confidence upper bound" — it is a 95th percentile of the simulated distribution (aleatory quantile), not a confidence bound (epistemic). (d) `_LPS_KI_MAP` duplicates the ki constants also held in `StandardsRepository` (currently consistent — duplication risk). |
+| Disposition | Disclose km provenance or replace; rename status; fix percentile/confidence wording; source ki from StandardsRepository. |
+| Status | RESOLVED — km provenance disclosed (modelling assumption; Table 12 discrete only); RELIABLE/UNRELIABLE → PASS_BELOW_5_PERCENT_SCREENING_THRESHOLD / WARNING_VIOLATION_AT_OR_ABOVE_5_PERCENT_OF_SAMPLES; threshold labelled non-IEC; p95 wording → aleatory quantile; _LPS_KI_MAP single-sourced from StandardsRepository. |
+
+---
+
+## D-012 — `bom_engine.py` fabricated clause/table citations and invented maintenance frequencies
+
+| Field | Value |
+|---|---|
+| Severity | S1 (false traceability in a user-facing report) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/bom_engine.py` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Findings | (a) Docstring "IEC 62305-3 Table E.2 Periodic Maintenance Schedule" — 62305-3:2024 has no Annex E and no Table E.2 (tables are 1–13, A.1, D.1). (b) `clause="IEC 62305-3 §E.7.2"` ×3 — real content is **§D.7.2 (D.7.2.2 frequency, D.7.2.4 visual)**. (c) `clause="IEC 62305-4 §E.7.3"` — real content is **IEC 62305-4:2024 §9.3.2.2** (SPD status indicator, L1345–1363; which itself points to 62305-3 Clause C.6/D.7). 62305-4 Annex E is "Lightning current sharing using simulation modelling" with Figure E.7 — not an inspection clause. (d) Frequency scheme Class I/II = 1 yr visual / 2 yr electrical, Class III/IV = 2/4 yr is **not in D.7.2.2**, which offers: visual 1 yr + complete electrical 3 yr (selectable); complete every 2 yr if visual not done yearly; severe-weather 6 mo/1 yr; explosion-risk 1 yr/1 yr; sensitive buildings complete yearly. (e) Fastener pitch `dc_len_total / 0.8` (0.8 m) matches no Table D.1 value (1 000 mm / 500 mm depending on arrangement and conductor type). (f) Bonding criterion "≤ 0.2 ohm" is real but scoped: 62305-3 §D.5.3.5.2.2 — resistance between air-termination system and equipotential bonding bar for RC natural components (4-lead, ~10 A), not "all joints and bonding points". (g) SPD BOM ratings (I_imp 25 kA, I_n 20 kA, I_max 40 kA) and 10 %/5 % length waste factors are hardcoded project-independent examples with no disclosure. (h) Earth-rod quantity = `down_conductor_count` can emit a single-rod Type A arrangement, contradicting 62305-3 §5.4.2.2 (≥ 2 electrodes) enforced elsewhere in `earthing.py`. |
+| Independent evidence | `docs/62305-3-2024.md` TOC L205–212 (no Annex E), L4642+ (D.7.2), L2880+ (Table D.1), L3456 (0,2 Ω in D.5.3.5.2.2), L4657+ (D.7.2.2 frequencies); `docs/62305-4-2024.md` L124 (Annex E title), L1345+ (9.3.2.2). |
+| Disposition | Correct all clause strings to verified references; implement D.7.2.2 frequencies as selectable per the standard's actual wording (not class-invented); fix fastener pitch to Table D.1; scope the 0.2 Ω criterion; disclose or parameterize BOM example items; enforce ≥2 earth rods. |
+| Status | RESOLVED — Inspection schedule → §D.7.2.2 (1 yr visual / 3 yr complete, all classes); 0,2 Ω scoped to §D.5.3.5.2.2; 10 Ω scoped to §5.4.2.2 Figure-5 exemption; §E.7.x citations removed; Table D.1 fixing centres (1 000 mm) replace 0.8 m pitch; SPD counts labelled placeholders; assumptions_notes added; docx fallback schedule corrected. |
+
+---
+
+## D-013 — Mesh method compliance incomplete vs §5.2.2.4; wrong clause cited; +25 % allowance missing
+
+| Field | Value |
+|---|---|
+| Severity | S2 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `packages/geometry/aegislps_geometry/mesh_method.py` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Findings | (a) Docstring cites "Section 5.2.3" — mesh method is **§5.2.2.4** (§5.2.3 is flashes to the side of tall structures). (b) `is_fully_compliant`/`status="COMPLIANT"` is decided from only conditions (a-partial: perimeter flag) and (b) mesh size; §5.2.2.4 conditions **(c) two distinct metal routes to earth**, **(e) metal installations at earth potential needing protection**, and (f) are not evaluated at all. (c) Table 2 +25 % single-dimension allowance (with unchanged perimeter) not implemented — e.g. Class I cell 6.25 m × 3.75 m (perimeter preserved) is wrongly flagged non-compliant (conservative direction). (d) Protrusion check implements only the D.5.2.6.1 "higher than 0,3 m" criterion; the other three trigger criteria (area > 1,0 m², length > 2,0 m, within 1 m of ridge/edge) and the "not protected by an air termination" precondition are missing. |
+| Independent evidence | `docs/62305-3-2024.md` L876–900 (5.2.2.4 a–f), L807–808 (Table 2 +25 % note), L3055–3067 (D.5.2.6.1 four criteria). |
+| Disposition | Implement full 5.2.2.4 condition set or relabel result as partial screen (`PARTIAL_SCREEN` not `COMPLIANT`); add +25 % rule; add remaining fixture criteria; fix clause number. |
+| Status | RESOLVED — mesh_method.py: §5.2.3 → §5.2.2.4; conditions a–f evaluated-or-disclosed (unevaluated_criteria); Table 2 +25 % one-dimension perimeter-preserving rule implemented; §D.5.2.6.1 four fixture criteria; status COMPLIANT/NON_COMPLIANT → PASS/FAIL scoped. |
+
+---
+
+## D-014 — DOCX report integrity seal is a hardcoded constant, presented as a verified HMAC
+
+| Field | Value |
+|---|---|
+| Severity | S1 (false integrity/security claim in a generated deliverable) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `packages/reporting/aegislps_reporting/docx_renderer.py` L46, L654–655; caller `services/api/aegislps_api/main.py` L560–561 |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Finding | `render_docx_report(..., checksum: str = "3a0e5fd34a07fd3d21fbce074f84f612060e7174")` — every API-generated DOCX (`POST /api/v1/reports/docx`) omits `checksum`, so the report prints `SHA-256 HMAC Checksum: 3a0e5fd3… | Verified Tamper-Evident`. The constant is not an HMAC of any content, is 40 hex chars (SHA-1 length, not SHA-256's 64), and `ProjectIntegrityEngine` (proper keyed HMAC-SHA256, fail-closed) exists but is not wired into report generation. Docstring claims "Cryptographic HMAC-SHA256 digital integrity checksum seal". |
+| Independent evidence | API call site passes only `optimization_result`; default argument in renderer; `integrity.py` requires `AEGISLPS_INTEGRITY_KEY` and is never called from the report path. |
+| Effect | Every DOCX report carries a fabricated "Verified Tamper-Evident" seal. |
+| Disposition | Compute the real keyed HMAC over the serialized report inputs at generation time (or omit the seal when the key is unavailable — fail closed); remove the constant default; fix tests that enshrine the constant. |
+| Status | RESOLVED — docx_renderer fake default digest removed (checksum None → NOT COMPUTED); API docx endpoint seals with real keyed HMAC (fails closed 503 without key); seal reworded (integrity check, not signature). |
+
+---
+
+## D-015 — Report metadata missing: source SHA, input/profile hashes, reproduction instructions, edition-level standards identification
+
+| Field | Value |
+|---|---|
+| Severity | S2 (Phase 6.9 report requirements) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| Files | `packages/reporting/aegislps_reporting/report_renderer.py`, `docx_renderer.py` |
+| Finding | Neither renderer includes: software/source commit SHA, standards-profile hash, input-data hash, reproduction instructions, or edition-level identification beyond "IEC 62305:2024 Suite" / "IEC 62305-3:2024". No `NOT APPLICABLE`/`OUT OF SCOPE`/`INSUFFICIENT INPUT` result states (PDF has PASS/FAIL/WARNING only). PDF report still labels all standards parameters "unverified prototype baseline values" (stale vs actual verification state). DOCX versions are hardcoded strings (`v1.0.0-alpha.1`, `Rev 01 (Draft)`). |
+| Disposition | Add version/SHA/hashes/reproduction block and full status vocabulary in Phase 6 reporting work. |
+| Status | RESOLVED — Prototype disclaimers → scope notice (verification ≠ certification); provenance section (input SHA-256 fingerprint, caller provenance, reproduction); API _report_provenance() fills source revision + repository editions; PDF status vocabulary maps NOT_CALCULATED/FAILED/UNVERIFIED explicitly. |
+
+---
+
+## D-016 — GUI presents fabricated/misleading values and unscoped compliance badges
+
+| Field | Value |
+|---|---|
+| Severity | S1 (fabricated numbers displayed as results) / S2 (badge wording) |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `apps/web/src/App.tsx` |
+| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
+| Findings | (a) Report snapshot shows `SHA-256 HMAC Checksum: 3a0e5fd34a07fd3d21fbce074f84f612060e7174` — a constant presented as the project checksum (same fake as D-014). (b) `Separation Clearance: PASSED (+0.35m margin)` — margin value hardcoded regardless of actual result. (c) `Protection Level: Class {lpsClass} (ki=0.08, Sphere Radius R=20m)` — ki/R shown as Class I values for every class. (d) `Earthing Resistance: 1.83 ohm (Type B Ring)` placeholder shown as fact when uncomputed; `(Compliant < 10 ohm)` unscoped compliance claim. (e) Badge `COMPLIANT (PASS)`/`VIOLATION DETECTED` derived from `pass_compliance`, which is `false`-ish for non-determinable results — warnings/status not surfaced. (f) UQ tab labels P95 as "95% Confidence" (perpetuates D-011). |
+| Disposition | Replace all hardcoded values with computed/placeholder states; reword badges to scoped comparison results with full status vocabulary; wire real checksum or omit. |
+| Status | RESOLVED — (a) fake SHA-256 line removed (now states the server-side keyed-HMAC requirement); (b) report snapshot uses the real `safety_margin_m` from `calcResult`; (c) ki derived per class from IEC 62305-3:2024 Table 11 (0.08/0.06/0.04) with the Table 2 sphere radius already in the model; (d) earthing line shows the measured value with the no-universal-limit disclosure (placeholder "1.83 ohm (Type B Ring)" removed); (e) badge vocabulary changed to scoped SEPARATION: PASS/FAIL/REVIEW REQUIRED (WARNING) and the separation tab prints the engine status string; (f) UQ labels changed to "P95/P99 (percentile of the simulated distribution)". Additionally: silent console-only catches for UQ, DOCX and PDF now surface visible errors (with HTTP status checks on report downloads), and a new "Calculations (API)" tab exposes 18 previously unsurfaced endpoints via apps/web/src/calculationPresets.json — every preset is POSTed to the real API by tests/test_gui_calc_presets.py (HTTP 200 required). tsc, vitest (5/5) and vite build green. |
+
+## D-017 — Earth-rod/pit status wording and unsourced sizing rules
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| Files | `earth_rod_sizing.py`, `earth_pit.py` |
+| Findings | `status="SIZED_AND_COMPLIANT"` is compliance against a user-supplied target (default recommended 10 Ω), not a standard; `min_coating_um` (250/50 µm) asserted without the "IEC 62561-2 not verified" flag applied to diameters; inter-rod spacing rule `s ≥ 2L` unsourced; pit dimensions (320/300/250 mm) labelled "per IEC 62561-5" though not sourced from any bundled text; rod length assumed equal to treatment depth (undisclosed); corrosion/driveability claims (pH 3–10 etc.) unsourced vendor-style text. |
+| Disposition | Source or reword per Phase 3 research; align status vocabulary with the brief's allowed states. |
+| Status | RESOLVED — standard_min_dia_mm sourced from IEC 62305-3:2024 Table 8 (Cu 15 / Cu-coated 14 / HDG 14 / SS 15 mm); coating → None (62561-2 not bundled); pH/driveability claims removed; s=2L labelled modelling choice; rod status → TARGET_RESISTANCE_MET_VS_USER_TARGET / TARGET_NOT_MET_...; pit status → SIZED_INDICATIVE_NOT_VERIFIED. |
+
+## D-018 — PV module prescriptive recommendations unsourced
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | RESOLVED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/pv_module.py` |
+| Findings | Recommendations "bond … with 6 mm² Cu", "16 mm² Cu conductor", "Type 1 (Class I) DC SPDs" are hardcoded engineering prescriptions with no in-module clause citation (likely Table 5 / 62305-4 material but unproven at review time). Also "Isolated LPS achieved: No direct lightning current will enter PV framework" over-claims from a distance comparison. |
+| Disposition | Verify against Table 5 / 62305-4 during Phase 3; cite or reword. |
+| Status | RESOLVED — pv_module recommendations cite Table 10 (frame→bonding bar Cu ≥6 mm²) and Table 9 (bonding bar→earth Cu ≥16 mm²); isolation over-claim → scoped separation-satisfied statement; "Type 1 (Class I) DC SPD" → Class I (10/350 µs) SPD with IEC 62305-4/61643 basis + no-certification note. |
+
+---
+
+## D-019 — Table C.2 loss cells partially unverifiable from bundled OCR; three cells corrected
+
+| Field | Value |
+|---|---|
+| Severity | S2 |
+| State | PARTIALLY RESOLVED / BLOCKED (2026-12-12 Phase 6) |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` |
+| Findings | Re-pin of Table C.2 (docs/62305-2-2024.md L3365-3385) proved three pre-fix cells wrong: row 1 (very high) L_D = 10⁻² (code had 10⁻¹ claiming an absent range); row 2 (high) L_T = 10⁻²–10⁻¹ → upper 10⁻¹ (code had 10⁻², NON-CONSERVATIVE); row 4 (low) L_T = L_D = 2×10⁻³ (code had 10⁻²/10⁻¹). Row 3 L_T/L_D are ABSENT from the OCR body, and all L_F1/L_F2/L_O1/L_O2 cells interleave across wrapped lines so their assignment cannot be proven from the bundled text. |
+| Disposition | Applied the three high-confidence corrections (header column order + legible OCR + Clause C.2 upper-bound policy); all other cells flagged `OCR NOT RE-PINNED` in code comments and disclosed in `loss()` docstring; BLOCKED cells keep pre-existing values pending a licensed-copy verification. Original test oracles retained above. |
+| Status | BLOCKED for L_F/L_O + row 3 cells — required for final verdict unless resolved by licensed-copy check; corrected cells RESOLVED |
+
+---
+
+## Log of new findings
+
+_(append chronologically; each entry gets a D-xxx ID above)_
+
+- 2026-12-12 Phase 2: D-001 (touch 1.5→5.1), D-002 (risk multipliers), D-003 (L_T), D-004 (strip model).
+- 2026-12-12 Phase 2: D-005 (Annex H k_c = K_S1/2), D-006 (q=0 list), D-007 (k_s1/k_s2 conflation).
+- 2026-12-12 Phase 2: D-008 (Table D.2 constants + max_temp provenance), D-009 (fastener/status wording), D-010 (global RNG seed), D-011 (UQ disclosures).
+- 2026-12-12 Phase 2: D-012 (BOM fabricated citations §E.7.2/§E.7.3, invented frequencies, 0.8 m pitch, scope of 0.2 Ω, hardcoded SPD examples, rod count).
+- 2026-12-12 Phase 2: D-013 (mesh method partial compliance, clause 5.2.3→5.2.2.4, +25 % rule, fixture criteria).
+- 2026-12-12 Phase 2: D-014 (fake DOCX HMAC seal), D-015 (report metadata gaps).
+- 2026-12-12 Phase 2: D-016 (GUI fabricated values/badges), D-017 (rod/pit status wording + unsourced rules), D-018 (PV prescriptions).
+- **Phase 2 line-by-line review COMPLETE** for all first-party Python/TS sources (188-file baseline); ledger at `docs/vv/SOURCE_REVIEW_LEDGER.md`.
+- Research queue: IEC 62305-4 Table A.4 steel-column layout (1 MHz vs 25 kHz) for subsequent+steel; IEC 61643-12 10 m decoupling rule provenance (no bundled copy); provenance of `max_temp` limits (300/200/400/500 °C); provenance of 500 N fastener force.
+- 2026-12-12 Phase 6: **D-001, D-002, D-003, D-004 (disposition), D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-017, D-018 RESOLVED** (code + re-proved test oracles; originals retained in each entry). D-016 still OPEN (GUI). D-019 filed: Table C.2 three cells corrected, L_F/L_O + row 3 BLOCKED on OCR ambiguity.
+- 2026-12-12 Phase 6: touch_step docstring re-scoped — IEEE 80 Eqs (30)/(31) shock-duration form explicitly NOT the AC 50/60 Hz equations (standards-separation rule).
+- 2026-12-12 Phase 6: characterization snapshots for touch_step / comprehensive_risk / peec_thermal / mesh_method / design_optimization / risk outputs known stale — regenerate via `tests/characterization/generate_baseline.py` at end of remediation (never hand-edit).
+- 2026-12-12 Phase 6: **D-019 filed and PARTIALLY RESOLVED** — Table C.2 `_TABLE_C2_UPPER_BOUND` row 1 l_d, row 2 l_t, row 4 l_t/l_d re-pinned from confirmed OCR cell values (row 2 was non-conservative); all remaining cells flagged `OCR NOT RE-PINNED`; row 3 first values and every L_F/L_O cell remain BLOCKED (OCR interleaving, no independent source found: ANSI preview PDF is TOC/foreword only; ICLP-2014/Ed1/Ed2 tables are different-edition structure-type tables, not the bundled 2024 per-category Table C.2). Three row tests re-proved with pre-fix values retained.
+- 2026-12-12 Phase 6: **D-016 RESOLVED** — all six GUI hardcode defects removed (fake checksum, hardcoded margin, fixed ki/R, earthing placeholder + unscoped compliance, badge vocabulary, P95 "Confidence" wording); silent UQ/report catches now user-visible with HTTP status checks; new "Calculations (API)" tab exposes 18 previously unsurfaced endpoints whose default payloads are validated against the live API by tests/test_gui_calc_presets.py (HTTP 200 required).

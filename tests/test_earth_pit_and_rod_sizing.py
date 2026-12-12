@@ -28,7 +28,9 @@ def test_earth_pit_sizing_and_gem_backfill():
     assert res.conditioned_resistance_single_rod_ohm < res.unconditioned_resistance_single_rod_ohm
     # Sanity check only (conditioned resistance reduction depends on unsourced rho_c; see M6):
     assert res.resistance_reduction_percentage > 20.0
-    assert res.status == "SIZED_AND_VERIFIED"
+    # D-017: no bundled 62561-5 tables -> indicative only (original
+    # "SIZED_AND_VERIFIED" assertion retained in DEFECT_REGISTER D-017).
+    assert res.status == "SIZED_INDICATIVE_NOT_VERIFIED"
 
 
 def test_earth_rod_sizing_multi_material():
@@ -45,8 +47,11 @@ def test_earth_rod_sizing_multi_material():
     )
     res_cu = engine.size_earth_rod_system(inp_cu_bond)
     assert res_cu.nominal_diameter_mm == 16.0
-    # IEC 62561-2 Table 1 minimum copper coating thickness for copper-bonded steel is 250 um:
-    assert res_cu.coating_thickness_um == 250.0
+    # D-017: coating thickness is NOT VERIFIED (IEC 62561-2 not bundled);
+    # the pre-fix assertion of 250 um is retained in DEFECT_REGISTER D-017.
+    assert res_cu.coating_thickness_um is None
+    # Table 8 (IEC 62305-3:2024) minimum solid-round rod diameter = 14 mm:
+    assert res_cu.nominal_diameter_mm >= 14.0
     assert res_cu.inter_rod_spacing_rule_m == 6.0  # 2 * 3m = 6m rule
     # Dwight single rod: R_1 = (120 / (6*pi)) * (ln(12/0.008) - 1) = 40.1912 ohm;
     # even with zero mutual resistance, R_1 / 4 = 10.0478 > 10.0 ohm requires N >= 5 rods:

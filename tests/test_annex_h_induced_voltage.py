@@ -169,6 +169,53 @@ def test_shielding_reduces_all_three_components():
     assert shielded.u_i1_kv < open_r.u_i1_kv
 
 
+def test_shielded_structure_kc_is_half_ks1():
+    """D-005 oracle: Table H.2 gives k_c = K_S1/2 for a shielded structure.
+
+    docs/62305-4-2024.md L4456-4468: shielded-structure column is 'k_c = K_S1/2'.
+    The pre-fix build used K_S1 (no /2) — original assertion retained in
+    DEFECT_REGISTER D-005.
+    """
+    res = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(**BASE, shield_type="mesh", shield_mesh_width_m=0.5)
+    )
+    ks1_single = 0.12 * 0.5
+    assert res.kc == pytest.approx(ks1_single / 2.0, rel=1e-12)
+    # Hand calculation: U_i1 = 0.7 * h * (K_S1/2) * k_s2 * l_eq
+    d, w, l_o, l_p, i_ka = 1.0, 5.0, 20.0, 10.0, 50.0
+    h = 0.8 * math.log((d + w) / d) * i_ka
+    l_eq = l_p + w * math.log((d + l_o) / d) / math.log((d + w) / d)
+    assert res.u_i1_kv == pytest.approx(0.7 * h * (ks1_single / 2.0) * ks1_single * l_eq, rel=1e-12)
+
+
+def test_structure_and_circuit_shields_are_independent():
+    """D-007 oracle: k_s1 (structure shield) and k_s2 (circuit shield) are
+    distinct roles — Eqs (H.2)/(H.3) multiply BOTH, Eq. (H.1) uses k_s2 only.
+
+    A solid circuit shield (1e-4) with NO structure shield must give
+    ks1=1, ks2=1e-4: U_i2 scaled by 1e-4, U_i1 by 1e-4, kc unchanged (unshielded
+    structure keeps its down-conductor value).
+    """
+    open_r = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE))
+    split = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(
+            **BASE,
+            structure_shield_type="none",
+            circuit_shield_type="solid",
+        )
+    )
+    assert split.ks1 == 1.0
+    assert split.ks2 == pytest.approx(1e-4)
+    assert split.kc == open_r.kc  # structure unshielded -> Table H.2 n-value
+    assert split.u_i2_kv == pytest.approx(open_r.u_i2_kv * 1e-4, rel=1e-12)
+    assert split.u_i1_kv == pytest.approx(open_r.u_i1_kv * 1e-4, rel=1e-12)
+    assert split.u_i3_kv == pytest.approx(open_r.u_i3_kv * 1e-4, rel=1e-12)
+    # Legacy fallback disclosure when no separate roles declared:
+    assert any("BOTH k_s1 and k_s2" in n for n in split.notes) is False
+    legacy = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE, shield_type="solid"))
+    assert any("BOTH k_s1 and k_s2" in n for n in legacy.notes)
+
+
 def test_environment_factor_applies_to_h2_only():
     """Annex H NOTE: U_i2 may be multiplied by the environment factor C_e."""
     base = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE))
@@ -191,11 +238,14 @@ def test_environment_factor_applies_to_h2_only():
         {"circuit_shielded_bonded_both_ends": True},
         {"fibre_without_metal": True},
         {"live_and_pe_twisted": True},
-        {"lps_required_by_risk_assessment": False},
     ],
 )
 def test_h_zero_conditions_zero_all_components(kwargs):
-    """'It is possible to assume h = 0 ...' -> U_i1 = U_i3 = 0, and q = 0 -> U_i2 = 0."""
+    """'It is possible to assume h = 0 ...' -> U_i1 = U_i3 = 0, and q = 0 -> U_i2 = 0.
+
+    All five shielding conditions appear in BOTH the h = 0 list (H.2/H.4) and
+    the q = 0 list (H.3).
+    """
     res = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE, **kwargs))
     assert res.h_zeroed is True
     assert res.q_zeroed is True
@@ -204,6 +254,24 @@ def test_h_zero_conditions_zero_all_components(kwargs):
     assert res.u_i2_kv == 0.0
     assert res.u_i3_kv == 0.0
     assert any("taken as 0" in n for n in res.notes)
+
+
+def test_no_lps_condition_zeroes_h_but_not_q():
+    """D-006 oracle: 'the risk assessment does not require an LPS' appears ONLY
+    in the h = 0 list of Annex H, not in the q = 0 list (docs/62305-4-2024.md
+    L4405-4425).  Therefore U_i1 = U_i3 = 0 but U_i2 must still be computed.
+
+    (The pre-fix test asserted q_zeroed=True here — original assertion retained
+    in DEFECT_REGISTER D-006.)
+    """
+    res = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(**BASE, lps_required_by_risk_assessment=False)
+    )
+    assert res.h_zeroed is True
+    assert res.q_zeroed is False
+    assert res.u_i1_kv == 0.0
+    assert res.u_i3_kv == 0.0
+    assert res.u_i2_kv == pytest.approx(1500.0)  # k_s1*k_s2*S*q = 1*1*150*10
 
 
 def test_zone_mesh_above_limit_does_not_zero():

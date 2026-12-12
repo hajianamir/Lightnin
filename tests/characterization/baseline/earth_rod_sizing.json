@@ -1,13 +1,16 @@
 {
-  "coating_thickness_um": 250.0,
+  "coating_thickness_um": null,
   "inter_rod_spacing_rule_m": 6.0,
   "material_compliance_notes": [
     "Electrode material: Copper Bonded Steel.",
-    "Applied rod diameter: 16.0 mm (commercial size; IEC 62561-2 Table 1 minimum not verified in this build).",
-    "Coating: Electroplated copper coating (250.0 um).",
-    "Single rod resistance: 40.19 ohm.",
+    "Applied rod diameter: 16.0 mm, not less than the IEC 62305-3:2024 Table 8 minimum of 14.0 mm (solid round earth rod).",
+    "Coating: Electroplated copper coating (thickness NOT VERIFIED).",
+    "Coating thickness NOT VERIFIED: IEC 62561-2 is not bundled in docs/, so no standard coating minimum is asserted (D-017).",
+    "Single rod resistance: 40.19 ohm (Dwight).",
     "Total array: 5 rods x 3.0 m spaced at 6.0 m achieves R_tot = 9.60 ohm (Target <= 10.0 ohm).",
-    "Foundation setback clearance: 1.0 m verified."
+    "Inter-rod spacing s = 2 x L = 6.0 m is a MODELLING CHOICE for the mutual-coupling array, not an IEC requirement (IEC 62305-3 §5.4.2.2 requires >= 2 electrodes only).",
+    "Foundation setback: caller input 1.0 m (validated >= 0).",
+    "Target resistance 10.0 ohm is a CALLER-SUPPLIED target, not a standard limit; the pass/fail status below is scoped to that target only."
   ],
   "nominal_diameter_mm": 16.0,
   "recommended_rod_coordinates": [
@@ -35,7 +38,7 @@
   "required_number_of_rods": 5,
   "selected_material": "copper_bonded_steel",
   "single_rod_resistance_ohm": 40.19,
-  "status": "SIZED_AND_COMPLIANT",
+  "status": "TARGET_RESISTANCE_MET_VS_USER_TARGET",
   "target_achieved": true,
   "total_array_resistance_ohm": 9.6,
   "unit_rod_length_m": 3.0

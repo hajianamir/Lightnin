@@ -14,11 +14,12 @@ _VALID_THERMAL_MATERIALS = (
 )
 
 _ALUMINIUM_CONSTANTS: dict[str, float] = {
-    "rho_0": 2.82e-8,
-    "alpha": 4.03e-3,
+    # IEC 62305-1:2024 Table D.2 (D-008: pre-fix values were rho 2.82e-8,
+    # alpha 4.03e-3, c_w 900 — none of which match the table).
+    "rho_0": 2.9e-8,
+    "alpha": 4.0e-3,
     "gamma": 2700.0,
-    "c_w": 900.0,
-    "max_temp": 200.0,
+    "c_w": 908.0,
 }
 
 
@@ -95,10 +96,16 @@ class ConductorStressResult(BaseModel):
     action_integral_w_over_r_mj_per_ohm: float
     adiabatic_temp_rise_delta_theta_k: float
     final_temperature_c: float
-    max_permitted_temp_c: float
-    thermal_stress_safe: bool
+    max_permitted_temp_c: float | None = None
+    """Caller-supplied absolute limit; None = no limit supplied (IEC 62305-1
+    Table D.2 has no maximum-temperature column — D-008)."""
+    thermal_stress_safe: bool | None = None
+    """None when no absolute limit was supplied: only the temperature RISE is
+    established (Eq. D.7), which is not a pass/fail verdict."""
     peak_repulsive_force_n_per_m: float
-    recommended_fastener_spacing_m: float
+    recommended_fastener_spacing_m: float | None = None
+    """None when no fastener holder capacity was supplied (IEC 62561-4 is not
+    available to this build — D-009)."""
     status: str
     engineering_insights: list[str] = Field(default_factory=list)
 
@@ -131,30 +138,31 @@ class PEECThermalEngine:
 
     MU_0 = 4.0 * np.pi * 1e-7
 
-    # Material constants ("aluminum" and "aluminium" mapped explicitly to identical constants)
+    # Material constants — IEC 62305-1:2024 Table D.2 exactly (D-008: the
+    # pre-fix steel/aluminium/stainless values did not match the table).
+    # NOTE: Table D.2 has NO maximum-temperature column; Eq. (D.7) yields a
+    # temperature RISE only.  Absolute-limit verdicts therefore require an
+    # explicit caller-supplied limit (see max_permitted_temperature_c).
     MATERIAL_CONSTANTS: dict[str, dict[str, float]] = {
         "copper": {
-            "rho_0": 1.78e-8,  # Resistivity ohm.m at 20C
-            "alpha": 3.92e-3,  # Temp coefficient 1/K
-            "gamma": 8920.0,  # Density kg/m3
-            "c_w": 385.0,  # Specific heat J/(kg.K)
-            "max_temp": 300.0,  # Max allowed temperature C
+            "rho_0": 1.78e-8,  # Table D.2: 17,8e-9 ohm.m
+            "alpha": 3.92e-3,  # Table D.2: 3,92e-3 1/K
+            "gamma": 8920.0,  # Table D.2: 8 920 kg/m3
+            "c_w": 385.0,  # Table D.2: 385 J/(kg.K)
         },
         "aluminum": _ALUMINIUM_CONSTANTS,
         "aluminium": _ALUMINIUM_CONSTANTS,
         "steel": {
-            "rho_0": 1.50e-7,
-            "alpha": 4.50e-3,
-            "gamma": 7800.0,
-            "c_w": 460.0,
-            "max_temp": 400.0,
+            "rho_0": 1.20e-7,  # Table D.2: 120e-9 ohm.m (was 1.50e-7)
+            "alpha": 6.50e-3,  # Table D.2: 6,5e-3 1/K (was 4.50e-3)
+            "gamma": 7700.0,  # Table D.2: 7 700 kg/m3 (was 7800)
+            "c_w": 469.0,  # Table D.2: 469 J/(kg.K) (was 460)
         },
         "stainless_steel": {
-            "rho_0": 7.00e-7,
-            "alpha": 1.00e-3,
-            "gamma": 7900.0,
-            "c_w": 500.0,
-            "max_temp": 500.0,
+            "rho_0": 7.00e-7,  # Table D.2: 700e-9 ohm.m
+            "alpha": 0.80e-3,  # Table D.2: 0,8e-3 1/K (was 1.00e-3)
+            "gamma": 8000.0,  # Table D.2: 8 000 kg/m3 (was 7900)
+            "c_w": 500.0,  # Table D.2: 500 J/(kg.K)
         },
     }
 
@@ -386,9 +394,21 @@ class PEECThermalEngine:
         props: ConductorThermalProperties,
         lps_class: str,
         parallel_conductor_spacing_m: float,
+        *,
+        max_permitted_temperature_c: float | None = None,
+        fastener_holder_capacity_n: float | None = None,
     ) -> ConductorStressResult:
         """
         Calculates adiabatic temperature rise and Lorentz peak magnetic forces under lightning impulse.
+
+        ``max_permitted_temperature_c``: optional ABSOLUTE temperature limit supplied
+        by the caller (IEC 62305-1 Table D.2 provides no temperature limit, so no
+        default is assumed — D-008).  When omitted, no pass/fail thermal verdict
+        is produced.
+
+        ``fastener_holder_capacity_n``: optional holder pull-out capacity of the
+        actual fastener product (IEC 62561-4 is not available to this build, so no
+        default is assumed — D-009).  When omitted, no fastener pitch is produced.
         """
         if not isinstance(props.material, str) or props.material not in cls.MATERIAL_CONSTANTS:
             raise ValueError(
@@ -419,24 +439,74 @@ class PEECThermalEngine:
         )
         delta_theta = float((1.0 / mat["alpha"]) * (np.exp(exponent) - 1.0))
         final_temp = float(init_temp_c + delta_theta)
-        is_safe = final_temp <= mat["max_temp"]
 
-        # Electrodynamic repulsion force F/L = (mu_0 / 2pi) * (i_1 * i_2 / d)
-        # Assuming current divides into parallel paths i1 = i2 = i_peak / 2
+        # D-008: absolute-limit verdict only when the caller supplies a limit.
+        # IEC 62305-1 Eq. (D.7) establishes the temperature RISE; Table D.2
+        # contains no maximum-temperature column, so no default limit exists.
+        if max_permitted_temperature_c is None:
+            is_safe: bool | None = None
+            status = "TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED"
+        else:
+            if (
+                isinstance(max_permitted_temperature_c, bool)
+                or not isinstance(max_permitted_temperature_c, (int, float))
+                or not math.isfinite(float(max_permitted_temperature_c))
+            ):
+                raise ValueError(
+                    "max_permitted_temperature_c must be a finite number when supplied."
+                )
+            limit_c = float(max_permitted_temperature_c)
+            is_safe = final_temp <= limit_c
+            status = "WITHIN_USER_SUPPLIED_LIMIT" if is_safe else "LIMIT_EXCEEDED"
+
+        # Electrodynamic repulsion force F/L = (mu_0 / 2pi) * (i_1 * i_2 / d).
+        # D-009 disclosure: the split i1 = i2 = i_peak / 2 assumes EQUAL current
+        # sharing between two parallel conductors (symmetric arrangement like the
+        # IEC 62305-1:2024 D.4.2.2 corner example); unequal sharing is not
+        # evaluated by this engine.
         i_branch = i_peak / 2.0
         f_per_m = float((cls.MU_0 / (2.0 * np.pi)) * (i_branch**2) / d_m)
 
-        # Fastener spacing pitch ensuring holder anchor holds under dynamic load (typically <= 500 N per clip)
-        max_holder_force_n = 500.0
-        fastener_pitch_m = float(min(1.0, max(0.2, max_holder_force_n / max(1.0, f_per_m))))
-
-        status = "COMPLIANT_SAFE" if is_safe else "THERMAL_OVERHEATING_HAZARD"
+        # D-009: fastener pitch only when the caller supplies the holder
+        # capacity of the actual product (IEC 62561-4 governs fasteners but is
+        # not available to this build; the pre-fix 500 N default was unsourced).
+        if fastener_holder_capacity_n is None:
+            fastener_pitch_m: float | None = None
+        else:
+            if (
+                isinstance(fastener_holder_capacity_n, bool)
+                or not isinstance(fastener_holder_capacity_n, (int, float))
+                or not math.isfinite(float(fastener_holder_capacity_n))
+                or float(fastener_holder_capacity_n) <= 0.0
+            ):
+                raise ValueError(
+                    "fastener_holder_capacity_n must be a finite number > 0 when supplied."
+                )
+            fastener_pitch_m = float(
+                min(1.0, max(0.2, float(fastener_holder_capacity_n) / max(1.0, f_per_m)))
+            )
 
         insights = [
-            f"Action integral W/R: {w_over_r * 1e-6:.2f} MJ/ohm for LPS Class {lps_class}.",
-            f"Adiabatic heating: Delta_theta = +{delta_theta:.1f} K -> Final Temp = {final_temp:.1f} °C (Permitted limit: {mat['max_temp']:.0f} °C).",
-            f"Peak electrodynamic repulsion force: {f_per_m:.1f} N/m at spacing {d_m * 100:.1f} cm.",
-            f"Recommended mechanical support clip spacing: <= {fastener_pitch_m:.2f} m to withstand electrodynamic surge forces.",
+            f"Action integral W/R: {w_over_r * 1e-6:.2f} MJ/ohm for LPS Class {lps_class} "
+            "(IEC 62305-1:2024 Table C.1).",
+            f"Adiabatic heating per Eq. (D.7): Delta_theta = +{delta_theta:.1f} K -> "
+            f"Final Temp = {final_temp:.1f} °C."
+            + (
+                f" (Caller-supplied limit: {max_permitted_temperature_c:.0f} °C.)"
+                if max_permitted_temperature_c is not None
+                else " (No absolute limit supplied; Table D.2 provides none — "
+                "pass/fail NOT CALCULABLE.)"
+            ),
+            f"Peak electrodynamic repulsion force: {f_per_m:.1f} N/m at spacing {d_m * 100:.1f} cm "
+            "(Eq. D.10 form, equal i1 = i2 = i_peak/2 sharing assumed; unequal "
+            "sharing not evaluated).",
+            (
+                f"Recommended mechanical support clip spacing: <= {fastener_pitch_m:.2f} m "
+                "for the supplied holder capacity."
+                if fastener_pitch_m is not None
+                else "Fastener pitch NOT CALCULABLE: holder capacity not supplied "
+                "(IEC 62561-4 unavailable to this build)."
+            ),
         ]
 
         return ConductorStressResult(
@@ -445,10 +515,16 @@ class PEECThermalEngine:
             action_integral_w_over_r_mj_per_ohm=round(w_over_r * 1e-6, 2),
             adiabatic_temp_rise_delta_theta_k=round(delta_theta, 1),
             final_temperature_c=round(final_temp, 1),
-            max_permitted_temp_c=mat["max_temp"],
+            max_permitted_temp_c=(
+                float(max_permitted_temperature_c)
+                if max_permitted_temperature_c is not None
+                else None
+            ),
             thermal_stress_safe=is_safe,
             peak_repulsive_force_n_per_m=round(f_per_m, 1),
-            recommended_fastener_spacing_m=round(fastener_pitch_m, 2),
+            recommended_fastener_spacing_m=(
+                round(fastener_pitch_m, 2) if fastener_pitch_m is not None else None
+            ),
             status=status,
             engineering_insights=insights,
         )

@@ -9,7 +9,13 @@
   "mesh_size_compliant": true,
   "perimeter_conductor_compliant": true,
   "recommendations": [],
-  "status": "COMPLIANT",
+  "status": "PASS",
+  "unevaluated_criteria": [
+    "§5.2.2.4 a): conductor routing on roof edge lines, overhangs and ridge lines (slope > 1/10) — requires the conductor layout drawing.",
+    "§5.2.2.4 c): >= 2 distinct metal routes from any strike point to the earth termination — requires the full LPS topology.",
+    "§5.2.2.4 e): whether roof-surface metal installations qualify as natural air terminations (5.2.5) — requires installation data.",
+    "§5.2.2.4 f): shortest/most-direct conductor routing — requires the conductor layout drawing."
+  ],
   "unprotected_protrusions_count": 0,
   "warnings": []
 }

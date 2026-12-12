@@ -119,3 +119,8 @@ class StandardsRepository:
         if part:
             return part.parameters.get(param_id)
         return None
+
+    def list_parts(self) -> list[StandardPart]:
+        """Public read-only view of the loaded standard parts (D-015: report
+        provenance needs standard_id/edition without touching privates)."""
+        return list(self._parts.values())

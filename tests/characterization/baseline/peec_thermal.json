@@ -5,17 +5,17 @@
     "adiabatic_temp_rise_delta_theta_k": 21.6,
     "cross_section_mm2": 50.0,
     "engineering_insights": [
-      "Action integral W/R: 10.00 MJ/ohm for LPS Class I.",
-      "Adiabatic heating: Delta_theta = +21.6 K -> Final Temp = 41.6 °C (Permitted limit: 300 °C).",
-      "Peak electrodynamic repulsion force: 20000.0 N/m at spacing 10.0 cm.",
-      "Recommended mechanical support clip spacing: <= 0.20 m to withstand electrodynamic surge forces."
+      "Action integral W/R: 10.00 MJ/ohm for LPS Class I (IEC 62305-1:2024 Table C.1).",
+      "Adiabatic heating per Eq. (D.7): Delta_theta = +21.6 K -> Final Temp = 41.6 °C. (No absolute limit supplied; Table D.2 provides none — pass/fail NOT CALCULABLE.)",
+      "Peak electrodynamic repulsion force: 20000.0 N/m at spacing 10.0 cm (Eq. D.10 form, equal i1 = i2 = i_peak/2 sharing assumed; unequal sharing not evaluated).",
+      "Fastener pitch NOT CALCULABLE: holder capacity not supplied (IEC 62561-4 unavailable to this build)."
     ],
     "final_temperature_c": 41.6,
     "material": "copper",
-    "max_permitted_temp_c": 300.0,
+    "max_permitted_temp_c": null,
     "peak_repulsive_force_n_per_m": 20000.0,
-    "recommended_fastener_spacing_m": 0.2,
-    "status": "COMPLIANT_SAFE",
-    "thermal_stress_safe": true
+    "recommended_fastener_spacing_m": null,
+    "status": "TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED",
+    "thermal_stress_safe": null
   }
 }

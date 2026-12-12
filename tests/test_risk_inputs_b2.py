@@ -396,15 +396,21 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert comp_body["risk_acceptance_status"] == "INDETERMINATE"
     assert comp_body["mitigations_required"] == []
     assert "preliminary_mitigation_considerations" in comp_body
+    # D-002: R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE (None) in this build; the
+    # total is the sum of the calculable components only.
+    for _k in (
+        "r_m_magnetic_pulse",
+        "r_u_touch_voltage_service",
+        "r_v_physical_damage_service",
+        "r_w_internal_surges_service",
+        "r_z_incoming_telecom",
+    ):
+        assert _components[_k] is None, _k
+    assert len(_components["not_calculable_components"]) == 5
     _sum = (
         _components["r_a_touch_step"]
         + _components["r_b_physical_damage"]
         + _components["r_c_internal_surges"]
-        + _components["r_m_magnetic_pulse"]
-        + _components["r_u_touch_voltage_service"]
-        + _components["r_v_physical_damage_service"]
-        + _components["r_w_internal_surges_service"]
-        + _components["r_z_incoming_telecom"]
     )
     assert _components["total_risk_r1"] == pytest.approx(_sum, rel=1e-12)
     # R_A uses P_AT from Eq. (B.2), not an independent C_TWS multiplier on L_T.

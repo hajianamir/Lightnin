@@ -69,7 +69,10 @@ def test_uq_violation_probability_boundary():
     )
     res_safe = engine.run_monte_carlo(cfg_safe)
     assert res_safe.probability_of_violation_pct == 0.0
-    assert res_safe.status == "RELIABLE"
+    # D-011: status vocabulary no longer over-claims ("RELIABLE"); original
+    # assertion retained in DEFECT_REGISTER D-011.
+    assert res_safe.status == "PASS_BELOW_5_PERCENT_SCREENING_THRESHOLD"
+    assert any("NOT an IEC criterion" in i for i in res_safe.engineering_insights)
 
     # Very low clearance 0.1m -> violation probability ~ 100%
     cfg_risk = UQSimulationConfig(
@@ -82,7 +85,7 @@ def test_uq_violation_probability_boundary():
     )
     res_risk = engine.run_monte_carlo(cfg_risk)
     assert res_risk.probability_of_violation_pct >= 99.0
-    assert res_risk.status == "UNRELIABLE_HIGH_RISK"
+    assert res_risk.status == "WARNING_VIOLATION_AT_OR_ABOVE_5_PERCENT_OF_SAMPLES"
 
 
 def test_uq_seed_reproducibility_and_distinct_seeds():

@@ -1,7 +1,7 @@
 import math
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
 
@@ -45,11 +45,14 @@ class ProjectBOMResult(BaseModel):
     items: list[BOMItem]
     inspection_schedule: list[InspectionChecklistItem]
     total_components_count: int
+    assumptions_notes: list[str] = Field(default_factory=list)
+    """Disclosures of every heuristic/placeholder quantity in this takeoff
+    (D-012: SPD counts, waste allowances, fastener pitch basis)."""
 
 
 class BOMAndLifecycleEngine:
     """
-    Automated Bill of Materials (BOM) Takeoff & IEC 62305-3 Table E.2 Periodic Maintenance Checklist Engine.
+    Automated Bill of Materials (BOM) Takeoff & IEC 62305-3:2024 §D.7.2.2 Periodic Inspection Checklist Engine.
     """
 
     def generate_project_bom(
@@ -112,8 +115,9 @@ class BOMAndLifecycleEngine:
             BOMItem(
                 category="fasteners",
                 item_code="CLAMP-DC-SCREW",
-                description="Heavy duty conductor fasteners with expansion anchors",
-                quantity=float(int(dc_len_total / 0.8)),
+                description="Heavy duty conductor fasteners with expansion anchors "
+                "(Table D.1 fixing centres, 1 000 mm round solid)",
+                quantity=float(int(dc_len_total / 1.0)),
                 unit="pcs",
             )
         )
@@ -153,12 +157,15 @@ class BOMAndLifecycleEngine:
             )
         )
 
-        # 4. SPDs
+        # 4. SPDs — PLACEHOLDER quantities (D-012): spd_engine.py is the
+        # standards authority for SPD selection/coordination; these takeoff
+        # counts are indicative only until wired to a real SPD assessment.
         items.append(
             BOMItem(
                 category="spd",
                 item_code="SPD-T1-25KA",
-                description="Type 1 Spark Gap SPD (I_imp=25kA 10/350us) for main switchboard",
+                description="Type 1 Spark Gap SPD (I_imp=25kA 10/350us) for main switchboard "
+                "[PLACEHOLDER quantity — coordinate via spd_engine.py]",
                 quantity=1.0,
                 unit="sets",
             )
@@ -167,51 +174,68 @@ class BOMAndLifecycleEngine:
             BOMItem(
                 category="spd",
                 item_code="SPD-T2-40KA",
-                description="Type 2 Varistor SPD (I_n=20kA, I_max=40kA 8/20us) for sub-boards",
+                description="Type 2 Varistor SPD (I_n=20kA, I_max=40kA 8/20us) for sub-boards "
+                "[PLACEHOLDER quantity — coordinate via spd_engine.py]",
                 quantity=2.0,
                 unit="sets",
             )
         )
 
-        # IEC 62305-3 Table E.2 Periodic Maintenance Schedule
-        # Class I/II: Visual 1 year, Complete electrical 2 years
-        # Class III/IV: Visual 2 years, Complete electrical 4 years
-        if lps_class in ("I", "II"):
-            vis_freq = 1
-            elec_freq = 2
-        else:  # ("III", "IV") validated above
-            vis_freq = 2
-            elec_freq = 4
+        # Periodic inspection — IEC 62305-3:2024 §D.7.2.2 (D-012: the pre-fix
+        # build cited a fabricated "Table E.2" with class-dependent 1/2 and 2/4
+        # year frequencies; the standard's selectable default is 1 year visual
+        # and 3 years complete, independent of LPS class).
+        #   - visual inspection: 1 year
+        #   - complete inspection incl. electrical testing: 3 years
+        #   - (if visual is NOT performed at least every year -> complete every 2 years)
+        #   - severe-weather/exposure: visual 6 months, complete+testing 1 year
+        #   - explosion-risk structures: visual 1 year AND electrical testing 1 year
+        vis_freq = 1
+        elec_freq = 3
 
         checklist = [
             InspectionChecklistItem(
-                clause="IEC 62305-3 §E.7.2",
+                clause="IEC 62305-3:2024 §D.7.2.2",
                 item="Visual conductor inspection",
                 criterion="No mechanical detachment, corrosion, or flashover witness marks on conductors",
                 frequency_years=vis_freq,
                 inspection_method="visual",
             ),
             InspectionChecklistItem(
-                clause="IEC 62305-3 §E.7.2",
-                item="Bonding continuity measurement",
-                criterion="Electrical resistance across all joints and bonding points <= 0.2 ohm",
+                clause="IEC 62305-3:2024 §D.5.3.5.2.2",
+                item="Overall LPS conductor path resistance",
+                criterion="Overall resistance between the air-termination system and the "
+                "equipotential bonding bar <= 0,2 ohm (four-lead measurement, ~10 A)",
                 frequency_years=elec_freq,
                 inspection_method="electrical_continuity",
             ),
             InspectionChecklistItem(
-                clause="IEC 62305-3 §E.7.2",
+                clause="IEC 62305-3:2024 §5.4.2.2",
                 item="Earthing resistance measurement",
-                criterion="Overall earth system resistance <= 10.0 ohm measured at test joints",
+                criterion="Report measured resistance of the Type A arrangement; < 10 ohm "
+                "(measured off power frequency) permits disregarding the minimum electrode "
+                "lengths of Figure 5 — it is NOT a universal pass/fail limit",
                 frequency_years=elec_freq,
                 inspection_method="soil_resistance",
             ),
             InspectionChecklistItem(
-                clause="IEC 62305-4 §E.7.3",
+                clause="IEC 62305-3:2024 §D.7.2.2 (frequency); IEC 62305-4:2024 (SPD requirements)",
                 item="SPD status indicator check",
                 criterion="Optical status flags green, no blown surge protection cartridges",
                 frequency_years=vis_freq,
                 inspection_method="visual",
             ),
+        ]
+
+        assumptions_notes = [
+            "Inspection frequencies follow IEC 62305-3:2024 §D.7.2.2 selectable defaults "
+            "(1 yr visual / 3 yr complete); severe-weather (6 mo / 1 yr) and explosion-risk "
+            "(1 yr / 1 yr) variants are NOT modelled — select them per the clause.",
+            "SPD quantities are placeholders pending a real spd_engine.py assessment (D-012).",
+            "Conductor quantities include a 10 % (roof/down conductor) and 5 % (earth ring) "
+            "waste allowance — an engineering practice heuristic, not an IEC requirement.",
+            "Fastener quantities use Table D.1 fixing centres (1 000 mm for round solid "
+            "conductors) (D-012: pre-fix 0.8 m pitch was unsourced).",
         ]
 
         return ProjectBOMResult(
@@ -220,4 +244,5 @@ class BOMAndLifecycleEngine:
             items=items,
             inspection_schedule=checklist,
             total_components_count=len(items),
+            assumptions_notes=assumptions_notes,
         )

@@ -1,4 +1,7 @@
 import math
+import os
+import shutil
+import subprocess
 
 from aegislps_domain.integrity import IntegrityKeyNotConfigured, ProjectIntegrityEngine
 from aegislps_domain.models import Project, SeparationCalculationResult
@@ -526,6 +529,44 @@ def compute_checksum(project: Project):
     return {"project_id": project.project_id, "checksum": checksum}
 
 
+def _report_provenance() -> dict[str, str]:
+    """D-015: provenance block embedded in generated reports — source revision,
+    standards editions loaded by the repository, and reproduction hint.
+    Never fails the request: unavailable facts are reported as 'unavailable'."""
+    prov: dict[str, str] = {}
+    rev = os.environ.get("AEGISLPS_SOURCE_REVISION", "").strip()
+    if not rev:
+        git_bin = shutil.which("git")
+        if git_bin:
+            try:
+                # Fixed argv from a resolved binary path; no user input reaches
+                # this call (provenance helper only).
+                rev = subprocess.run(  # noqa: S603
+                    [git_bin, "rev-parse", "HEAD"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                ).stdout.strip()
+            except Exception:
+                rev = ""
+        else:
+            rev = ""
+    prov["Source revision"] = rev or "unavailable in this deployment"
+    try:
+        parts = StandardsRepository().list_parts()
+        prov["Standards editions (repository parameters)"] = (
+            "; ".join(f"{p.standard_id} edition {p.edition}" for p in parts) or "none loaded"
+        )
+    except Exception:
+        prov["Standards editions (repository parameters)"] = "unavailable"
+    prov["Clause verification basis"] = (
+        "docs/62305-*-2024.md and docs/80-2013.md clause anchors recorded in "
+        "docs/vv/CALCULATION_REGISTER.md (bundled reference copies)"
+    )
+    return prov
+
+
 @app.post("/api/v1/reports/docx")
 def generate_docx_report(project: Project):
     results = calc_engine.calculate_project(project)
@@ -557,8 +598,16 @@ def generate_docx_report(project: Project):
             ],
         }
 
+    # D-014: seal the report with the real keyed HMAC-SHA256 checksum.
+    # Fails closed with IntegrityKeyNotConfigured -> HTTP 503 when the shared
+    # secret is not configured (never a fabricated digest).
+    project_checksum = ProjectIntegrityEngine.compute_project_checksum(project.model_dump())
     docx_bytes = DOCXReportRenderer.render_docx_report(
-        project, results, optimization_result=optimization_payload
+        project,
+        results,
+        optimization_result=optimization_payload,
+        checksum=project_checksum,
+        provenance=_report_provenance(),
     )
     return Response(
         content=docx_bytes,
@@ -572,7 +621,7 @@ def generate_docx_report(project: Project):
 @app.post("/api/v1/reports/pdf")
 def generate_pdf_report(project: Project):
     results = calc_engine.calculate_project(project)
-    pdf_bytes = ReportRenderer.render_pdf_report(project, results)
+    pdf_bytes = ReportRenderer.render_pdf_report(project, results, provenance=_report_provenance())
 
     return Response(
         content=pdf_bytes,
