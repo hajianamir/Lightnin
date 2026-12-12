@@ -45,6 +45,10 @@ export default function App() {
   const [uqResult, setUqResult] = useState<any>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const [uqError, setUqError] = useState<string | null>(null)
+  const [sepError, setSepError] = useState<string | null>(null)
+  const [nodalError, setNodalError] = useState<string | null>(null)
+  const [earthError, setEarthError] = useState<string | null>(null)
+  const solverError = [sepError, nodalError, earthError].filter(Boolean).join('  •  ') || null
 
   // D-016: generic runner for API endpoints not otherwise exposed in the GUI
   const [calcPresetId, setCalcPresetId] = useState<string>(calcPresets.presets[0].id)
@@ -135,7 +139,13 @@ export default function App() {
         body: JSON.stringify(sepPayload)
       })
       const sepData = await sepRes.json()
-      setCalcResult(sepData[0])
+      if (!sepRes.ok || !Array.isArray(sepData) || sepData.length === 0) {
+        setCalcResult(null)
+        setSepError(`Separation calculation failed: ${typeof sepData?.detail === 'string' ? sepData.detail : JSON.stringify(sepData?.detail ?? sepData)}`)
+      } else {
+        setSepError(null)
+        setCalcResult(sepData[0])
+      }
 
       // 2. Nodal Current Sharing
       const nodalRes = await fetch('/api/v1/calculations/nodal-kc', {
@@ -143,21 +153,37 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nodes: [
-            { id: "c1", x: downConductors[0].x, y: downConductors[0].z, z: buildingHeight },
-            { id: "c2", x: downConductors[1].x, y: downConductors[1].z, z: buildingHeight },
-            { id: "e1", x: downConductors[0].x, y: downConductors[0].z, z: 0 },
-            { id: "e2", x: downConductors[1].x, y: downConductors[1].z, z: 0 }
+            { id: "c1", x: downConductors[0].x, y: downConductors[0].z, z: buildingHeight, node_type: "conductor" },
+            { id: "c2", x: downConductors[1].x, y: downConductors[1].z, z: buildingHeight, node_type: "conductor" },
+            { id: "e1", x: downConductors[0].x, y: downConductors[0].z, z: 0, node_type: "earth_point" },
+            { id: "e2", x: downConductors[1].x, y: downConductors[1].z, z: 0, node_type: "earth_point" }
           ],
           segments: [
-            {"id": "seg-dc1", "start_node_id": "c1", "end_node_id": "e1"},
-            {"id": "seg-dc2", "start_node_id": "c2", "end_node_id": "e2"}
+            // D-020: cross_section_mm2/resistivity_ohm_m are required segment
+            // properties (Cu 50 mm2 per IEC 62305-3:2024 Table 7).
+            {"id": "seg-dc1", "start_node_id": "c1", "end_node_id": "e1", "cross_section_mm2": 50.0, "resistivity_ohm_m": 1.78e-8},
+            {"id": "seg-dc2", "start_node_id": "c2", "end_node_id": "e2", "cross_section_mm2": 50.0, "resistivity_ohm_m": 1.78e-8},
+            // D-020: the two down-conductors must be interconnected (roof
+            // conductor + earth ring); unconnected branches form a singular
+            // admittance matrix and the solver fails closed.
+            {"id": "seg-roof", "start_node_id": "c1", "end_node_id": "c2", "cross_section_mm2": 50.0, "resistivity_ohm_m": 1.78e-8},
+            {"id": "seg-earth", "start_node_id": "e1", "end_node_id": "e2", "cross_section_mm2": 50.0, "resistivity_ohm_m": 1.78e-8}
           ],
           injection_node: "c1",
-          earth_nodes: ["e1", "e2"]
+          earth_nodes: ["e1", "e2"],
+          // D-020: total_injection_current_a is required; use the IEC 62305-1:2024
+          // Table 3 first-positive peak current for the selected LPS class [A].
+          total_injection_current_a: lpsClass === 'I' ? 200000 : lpsClass === 'II' ? 150000 : 100000
         })
       })
       const nData = await nodalRes.json()
-      setNodalResult(nData)
+      if (!nodalRes.ok) {
+        setNodalResult(null)
+        setNodalError(`Nodal kc calculation failed: ${typeof nData?.detail === 'string' ? nData.detail : JSON.stringify(nData?.detail ?? nData)}`)
+      } else {
+        setNodalError(null)
+        setNodalResult(nData)
+      }
 
       // 3. Earthing Analysis (Dwight Ring)
       const earthRes = await fetch('/api/v1/calculations/earthing', {
@@ -167,11 +193,20 @@ export default function App() {
           lps_class: lpsClass,
           soil: { is_two_layer: false, rho_upper_ohm_m: soilResistivity },
           electrode_type: "type_b_ring",
-          ring_radius_m: 15.0
+          // D-020: conductor_diameter_m is required; 10 mm ring conductor is the
+          // default input (project earthing design may override).
+          conductor_diameter_m: 0.01,
+          ring_radius_m: Math.min(buildingLength, buildingWidth) / 2
         })
       })
       const eData = await earthRes.json()
-      setEarthingResult(eData)
+      if (!earthRes.ok) {
+        setEarthingResult(null)
+        setEarthError(`Earthing calculation failed: ${typeof eData?.detail === 'string' ? eData.detail : JSON.stringify(eData?.detail ?? eData)}`)
+      } else {
+        setEarthError(null)
+        setEarthingResult(eData)
+      }
 
       // 4. Uncertainty Quantification (UQ Monte Carlo)
       const uqRes = await fetch('/api/v1/calculations/uq-monte-carlo', {
@@ -182,7 +217,10 @@ export default function App() {
           lps_class: lpsClass,
           target_clearance_d_m: physicalClearance,
           nominal_path_length_m: buildingHeight,
-          nominal_soil_rho_ohm_m: soilResistivity
+          nominal_soil_rho_ohm_m: soilResistivity,
+          // D-020: ring_radius_m is required by UQSimulationConfig; derive the
+          // inscribed earthing-ring radius from the building footprint.
+          ring_radius_m: Math.min(buildingLength, buildingWidth) / 2
         })
       })
       const uData = await uqRes.json()
@@ -526,6 +564,12 @@ export default function App() {
           Compute All Solvers
         </button>
       </header>
+
+      {solverError && (
+        <div style={{ padding: '8px 20px', background: 'rgba(239, 68, 68, 0.15)', borderBottom: '1px solid #ef4444', color: '#f87171', fontSize: '12px' }}>
+          {solverError}
+        </div>
+      )}
 
       {/* Main Workspace Body */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>

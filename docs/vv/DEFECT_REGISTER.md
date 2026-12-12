@@ -287,6 +287,19 @@ gap · **S4** cosmetic/process.
 
 ---
 
+## D-020 — GUI solver payloads rejected by the API (422/500), discovered by Phase 9 e2e
+
+| Field | Value |
+|---|---|
+| Severity | S1 (Compute All Solvers silently produced no results for nodal/earthing/UQ) |
+| State | RESOLVED (2026-12-12 Phase 9) |
+| File | `apps/web/src/App.tsx` |
+| Commit | found after `b5e47c9` |
+| Findings | Real-browser e2e (`tests/e2e/gui_e2e.mjs`) against the live API exposed five GUI/API contract defects that the old console-only catches had hidden: (1) UQ payload missing required `ring_radius_m` → HTTP 422 every run; (2) nodal payload missing per-node `node_type` → 422; (3) nodal payload missing required `total_injection_current_a` → 422; (4) nodal segments missing required `cross_section_mm2`/`resistivity_ohm_m` → 422; (5) even with all fields, the GUI's two unconnected down-conductor branches form a singular admittance matrix → solver NaN → HTTP 500 "Out of range float values are not JSON compliant". Earthing payload also missing required `conductor_diameter_m` → 422. Additionally, the single shared error state meant a later successful call cleared an earlier failure, so errors could still vanish from the UI. |
+| Disposition | Fix every payload to satisfy the API models; interconnect the nodal network (roof conductor + earth ring segments, Cu 50 mm² per IEC 62305-3:2024 Table 7); per-solver error states so one success cannot clear another solver's failure; visible banner under the header; e2e asserts zero solver-error banners and a CONVERGED nodal result. |
+| Status | RESOLVED — UQ `ring_radius_m` derived from footprint; nodal nodes typed (`conductor`/`earth_point`), `total_injection_current_a` = Table 3 first-positive peak (200/150/100 kA by class), segments given Cu 50 mm² / 1.78e-8 Ω·m plus roof+earth interconnects (solver now CONVERGED, residual 2.7e-15 A); earthing given `conductor_diameter_m=0.01` and footprint-derived ring radius; `sepError`/`nodalError`/`earthError` states + header banner; all payload fixes validated by the 22-check real-browser e2e run (ALL PASSED) and HTTP-422 detection is asserted by check "no solver error banner". |
+
+
 ## Log of new findings
 
 _(append chronologically; each entry gets a D-xxx ID above)_
@@ -305,3 +318,4 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-12 Phase 6: characterization snapshots for touch_step / comprehensive_risk / peec_thermal / mesh_method / design_optimization / risk outputs known stale — regenerate via `tests/characterization/generate_baseline.py` at end of remediation (never hand-edit).
 - 2026-12-12 Phase 6: **D-019 filed and PARTIALLY RESOLVED** — Table C.2 `_TABLE_C2_UPPER_BOUND` row 1 l_d, row 2 l_t, row 4 l_t/l_d re-pinned from confirmed OCR cell values (row 2 was non-conservative); all remaining cells flagged `OCR NOT RE-PINNED`; row 3 first values and every L_F/L_O cell remain BLOCKED (OCR interleaving, no independent source found: ANSI preview PDF is TOC/foreword only; ICLP-2014/Ed1/Ed2 tables are different-edition structure-type tables, not the bundled 2024 per-category Table C.2). Three row tests re-proved with pre-fix values retained.
 - 2026-12-12 Phase 6: **D-016 RESOLVED** — all six GUI hardcode defects removed (fake checksum, hardcoded margin, fixed ki/R, earthing placeholder + unscoped compliance, badge vocabulary, P95 "Confidence" wording); silent UQ/report catches now user-visible with HTTP status checks; new "Calculations (API)" tab exposes 18 previously unsurfaced endpoints whose default payloads are validated against the live API by tests/test_gui_calc_presets.py (HTTP 200 required).
+- 2026-12-12 Phase 9: **D-020 filed and RESOLVED** — real-browser GUI e2e found six API-contract breaks in the GUI solver payloads (UQ ring_radius_m, nodal node_type/total_injection_current_a/segment properties, singular nodal network, earthing conductor_diameter_m) plus a shared-error-state race; all fixed and re-proven by `node tests/e2e/gui_e2e.mjs` → ALL 22 CHECKS PASSED.
