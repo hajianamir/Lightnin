@@ -1,7 +1,7 @@
 # Release Report (Deliverable 15)
 
 **Recorded:** 2026-12-12 · **Branch:** `arena/bbc0e4ed-lightnin` · **Baseline:** `120f205f20729a2044e1038442e371f184c5d75d`
-**Release-candidate commit:** recorded in git (the commit that adds this file; see `git log` — remediation commits `b5e47c9`, `23beafe`, then the deliverables commit).
+**Release-candidate commit:** `91dde94bdd06ef5ee5c728e474a469f54c17e416` (deliverables; preceded by remediation commits `b5e47c9`, `23beafe`; baseline `120f205f20729a2044e1038442e371f184c5d75d`).
 
 ---
 

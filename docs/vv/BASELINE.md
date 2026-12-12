@@ -34,7 +34,7 @@ Recorded at the baseline commit before any first-party change:
 |---|---|
 | `b5e47c9` | Phase 6 remediation: D-001..D-018 + D-016 resolved, D-019 partially resolved/blocked, characterization baselines regenerated |
 | `23beafe` | Phase 9/10: real-browser GUI e2e (22/22), D-020 GUI/API contract fixes, CI release gates |
-| (final) | Deliverables, benchmarks, reports — see `docs/vv/RELEASE_REPORT.md` for the SHA of the release-candidate commit |
+| `91dde94bdd06ef5ee5c728e474a469f54c17e416` | Deliverables, benchmarks, reports (release candidate) |
 
 ## 4. Baseline artifacts
 
