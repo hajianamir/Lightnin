@@ -1,0 +1,45 @@
+# Traceability Matrix (Deliverable 6)
+
+**Status:** VERIFIED (every implemented requirement traced clause → code → test; gaps carry explicit states)
+**Recorded:** 2026-12-12 · Oracle anchors: `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A and the Workspace anchor list.
+
+State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
+
+| Req ID | Clause (oracle anchor) | Requirement (paraphrased, no standards text reproduced) | Implementation | Verification (tests) | State |
+|---|---|---|---|---|---|
+| T-01 | IEC 62305-3:2024 §6.3, Tables 11–13 | Separation distance from k_i, k_c, k_m, route length | `separation.py`, `StandardsRepository` params | `tests/test_distribution.py`, separation suite, SystemDiagnostics self-test (1.200 m) | VERIFIED |
+| T-02 | IEC 62305-3:2024 Table 2 | Sphere radii 20/30/45/60 m by class | `rolling_sphere.py`, `mesh_method.py`, `optimization.py` (shared constants) | Cross-engine agreement + mutation anchors | VERIFIED |
+| T-03 | IEC 62305-3:2024 §5.2.2.1 | Protective angle method | `protective_angle.py` | Cone-geometry tests (disclosed digitization) | VERIFIED |
+| T-04 | IEC 62305-3:2024 §5.2.2.4 a–f | Mesh-method conditions incl. Table 2 +25 % rule | `mesh_method.py` | `tests/test_mesh_method_and_hvi.py` (D-013 oracles) | VERIFIED |
+| T-05 | IEC 62305-3:2024 §5.2.2.2 | Rolling-sphere protection zones | `rolling_sphere.py` | Tangency-point oracles | VERIFIED |
+| T-06 | IEC 62305-3:2024 §5.4.2.2 (Fig-5), §D.5.3.5.2.2 | <10 Ω exemption scope; 0,2 Ω four-lead ~10 A test scope | `bom_engine.py`, `earth_rod_sizing.py` | Clause-scoped assertions (D-012/D-017) | VERIFIED |
+| T-07 | IEC 62305-3:2024 Table 7 | Minimum cross-sections (Cu 50 mm² configurations) | `bom_engine.py`, GUI nodal segments | BOM tests + e2e nodal payload | VERIFIED |
+| T-08 | IEC 62305-3:2024 Table 8 | Rod minimum diameters by material | `earth_rod_sizing.py` | `test_earth_pit_and_rod_sizing.py` (applied 16/15/20/16 mm pass) | VERIFIED |
+| T-09 | IEC 62305-3:2024 Tables 9/10 | Bonding-bar cross-sections (16/6 mm²) | `pv_module.py` | `test_bom_pv_hvi_opt_peec_nodal_b6.py` (D-018) | VERIFIED |
+| T-10 | IEC 62305-3:2024 §D.7.2.2 | Inspection: 1 yr visual / 3 yr complete; severe 6 mo / 1 yr | `bom_engine.py` | BOM schedule assertions | VERIFIED |
+| T-11 | IEC 62305-3:2024 Table 11 | k_i = 0.08/0.06/0.04 by class | `StandardsRepository`, GUI `kiForClass` | Repository tests + e2e "Table 11" assertion | VERIFIED |
+| T-12 | IEC 62305-1:2024 Table 3 | Class peak currents 200/150/100 kA (first positive) | `risk.py` defaults, GUI UQ/nodal injections | Risk tests; GUI nodal payload comment + e2e | VERIFIED |
+| T-13 | IEC 62305-1:2024 Table D.2 | Material constants (ρ, α, c, density) for Al/steel/Cu/SS | `peec_thermal.py` | Exact-constant assertions +21.598 K oracle | VERIFIED |
+| T-14 | IEC 62305-1:2024 Table C.1 | W/R energy class values (10/5, 6/2, 5 MJ/Ω) | risk/thermal references | Bibliography §A values asserted where consumed | VERIFIED |
+| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test (fire_risk_level or fire_risk_rf) | VERIFIED |
+| T-16 | IEC 62305-2:2024 Table C.2 | Typical mean loss factors | `risk_factors.py` | Row 1/2/4 l_t/l_d re-pinned tests; **row 3 l_t/l_d + all F/O cells unverifiable** | **BLOCKED (D-019)** |
+| T-17 | IEC 62305-4:2024 Annex H Eqs (H.1)–(H.3), Tables H.1–H.3 | Induced voltage, k_c = K_S1/2 | `induced_voltage.py` | `test_annex_h_induced_voltage.py` (52 tests) | VERIFIED |
+| T-18 | IEC 62305-4:2024 §9.3.2.2 / Annex E | LEMP SPD/coordination context | `spd_coordination.py`, `spd_multiservice.py` | Coordination cascade + C.2.6 topology tests | VERIFIED |
+| T-19 | IEC 62305-4:2024 C.2.6 | Multi-service metallic-port screening | `spd_multiservice.py` | `test_spd_multiservice_c26.py` | VERIFIED |
+| T-20 | IEEE Std 80-2013 Eqs (30)/(31) | Touch/step tolerable voltages (AC form) | `touch_step.py` impulse-labelled adaptation | 331.38 V audit oracle; IEEE-AC-not-for-lightning docstring ban | VERIFIED |
+| T-21 | IEEE Std 80-2013 Cl. 16.5.2 | Prospective step = max 1 m difference | `touch_step.py` | Monotonic-decay oracle test | VERIFIED |
+| T-22 | IEEE Std 142-2007 rod formula | Rod resistance context | `earth_rod_sizing.py` | Dwight self-test | VERIFIED |
+| T-23 | IEEE Std 142-2007 Table 4-5 (strip) | Flat-strip earth resistance | — (explicit gap) | None possible (image-only) | NOT CALCULABLE (D-004) |
+| T-24 | IEC 62561-4 / 62561-2 / 62561-5 / 62561-7 | Fastener force, coating µm, pit/backfill tables | Caller-supplied / indicative only | No fabricated defaults; statuses `LIMIT_EXCEEDED`/`SIZED_INDICATIVE_NOT_VERIFIED` | OUT OF SCOPE (tables unbundled) |
+| T-25 | NFPA 780 | Lightning protection system (NFPA framework) | Profile registered only | No calculations sourced | OUT OF SCOPE |
+| T-26 | IEC 62305-3:2024 Table 5 | Down-conductor spacing | spacing inputs in separation/BOM | Spacing tests | VERIFIED |
+| T-27 | Report integrity/reproducibility | Keyed HMAC seal + provenance | `docx_renderer.py`, `main.py` | `test_docx_report.py` seal/provenance tests | VERIFIED |
+
+## Gaps register
+
+| Gap | State | Effect |
+|---|---|---|
+| Table C.2 row 3 l_t/l_d + all L_F/L_O cells (D-019) | BLOCKED | Risk loss-factor data partially unverified; disclosed in `loss()` and in every report via provenance/scope notice |
+| Flat-strip electrode formulas (D-004) | NOT CALCULABLE | Returns "not calculable" per standing constraint |
+| 62561-4/2/5/7 numeric tables | OUT OF SCOPE (unbundled) | Caller-supplied inputs or indicative-only statuses |
+| NFPA 780 calculations | OUT OF SCOPE | Profile separation only |
