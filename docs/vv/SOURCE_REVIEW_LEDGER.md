@@ -1,5 +1,11 @@
 # Source Review Ledger — AegisLPS / Lightnin (Phase 2, line-by-line)
 
+> **Cleanup note (2026-12-13):** rows citing `docs/audits/` and `docs/32`–`docs/38`
+> record files that were reviewed at the time; those audit-cycle documents have since
+> been removed as superseded by this `docs/vv/` package. The review records remain
+> historically accurate.
+
+
 - Branch: `arena/bbc0e4ed-lightnin`
 - Baseline commit: `120f205f20729a2044e1038442e371f184c5d75d`
 - Reviewer: independent V&V pass (agent)

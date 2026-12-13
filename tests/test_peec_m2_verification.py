@@ -12,9 +12,10 @@ independent closed-form double-integral evaluations:
    clamping.
 
 Primary-source disclosure (Step 5.1 Part C.2):
-`docs/` (`docs/35_THREE_PASS_MATHEMATICAL_VERIFICATION_AUDIT.md` §3.2) states
-the filament double integral M_ij = (mu_0 / (4*pi)) * iint (dl_i . dl_j) / |r_i - r_j|
-without a primary source text in `docs/`. The elementary antiderivative used
+No primary source text for the filament double integral
+M_ij = (mu_0 / (4*pi)) * iint (dl_i . dl_j) / |r_i - r_j| is bundled in `docs/`
+(superseded audit notes carrying this disclosure were removed in the
+audit-cycle cleanup; see `docs/vv/`). The elementary antiderivative used
 below is derived directly by integrating 1 / sqrt((x_1 - x_2)^2 + d^2) over
 [0, L]^2; formula and source to be confirmed by owner.
 """

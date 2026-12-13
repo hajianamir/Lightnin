@@ -321,11 +321,12 @@ class PEECThermalEngine:
                    * int_0^1 int_0^1 ds dt / ||(p1 + s*(p2 - p1)) - (q1 + t*(q2 - q1))||
 
         Source note:
-            `docs/35_THREE_PASS_MATHEMATICAL_VERIFICATION_AUDIT.md` (Section 3.2)
-            records this Neumann integral in the repository audit notes, and `docs/`
-            (`docs/62305-1..-4-2024.md`, `docs/80-2013.md`, `docs/81-2025.md`,
-            `docs/142-2007.md`) does not contain the primary source for Neumann's
-            mutual-inductance formula.
+            No primary source text for Neumann's mutual-inductance formula is
+            bundled in `docs/` (`docs/62305-1..-4-2024.md`, `docs/80-2013.md`,
+            `docs/81-2025.md`, `docs/142-2007.md`); the formula is verified
+            against an independent closed form in
+            `tests/test_peec_m2_verification.py` (superseded audit notes were
+            removed with the audit-cycle cleanup; see `docs/vv/`).
 
         Singularity handling:
             - Touching or overlapping collinear filament segments have a non-integrable
