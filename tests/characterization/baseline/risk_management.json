@@ -8,6 +8,7 @@
   ],
   "collection_area_ad_m2": 11461.7,
   "mitigation_recommendations": [],
+  "not_calculable_components": [],
   "p_at_touch_step": 0.0002,
   "risk_acceptable": null,
   "risk_assessment_complete": false,

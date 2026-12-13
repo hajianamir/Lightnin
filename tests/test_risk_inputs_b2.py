@@ -394,6 +394,13 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert risk_body["risk_assessment_complete"] is False
     assert risk_body["status"] == "INDETERMINATE (partial R1 components only)"
 
+    low_loss_kwargs = {**_valid_risk_kwargs(), "loss_category": "low"}
+    resp_low_loss = client.post("/api/v1/calculations/risk", json=low_loss_kwargs)
+    assert resp_low_loss.status_code == 200
+    low_loss_body = resp_low_loss.json()
+    assert low_loss_body["risk_ra_touch_step"] is not None
+    assert not any(item.startswith("R_A") for item in low_loss_body["not_calculable_components"])
+
     resp_comp_ok = client.post(
         "/api/v1/calculations/comprehensive-risk-2024",
         json=_valid_comp_kwargs(),

@@ -408,7 +408,7 @@ class Risk8Components(BaseModel):
     pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers).
     """
 
-    r_a_touch_step: float
+    r_a_touch_step: float | None
     r_b_physical_damage: float
     r_c_internal_surges: float
     r_m_magnetic_pulse: float | None = None
@@ -603,13 +603,13 @@ class ComprehensiveRisk2024Engine:
         # Table C.2 L_T (via loss category) and L_F1/L_O1; occupancy per Clause
         # B.11 Eq. (B.14).  TWS probability credit is already included in P_AT
         # via Annex B Eq. (B.2).  (D-003: L_T is no longer hardcoded.)
-        l_a = loss_vals.l_t * t_occupancy
+        l_a = None if loss_vals.l_t is None else loss_vals.l_t * t_occupancy
         l_b = loss_vals.l_f1 * t_occupancy
         l_c = loss_vals.l_o1 * t_occupancy
 
-        # Calculable components per IEC 62305-2:2024 Table 3 with implemented
-        # Annex A frequencies and Annex B probabilities.
-        r_a = float(nd * p_at_value * l_a)
+        # Calculable components per IEC 62305-2:2024 Table 3. An unavailable Table C.2 L_T
+        # leaves R_A not calculable; do not infer a value from another row.
+        r_a = None if l_a is None else float(nd * p_at_value * l_a)
         r_b = float(nd * pb_val * l_b)
         r_c = float(nd * pspd_s1 * l_c)
 
@@ -629,8 +629,13 @@ class ComprehensiveRisk2024Engine:
             "R_W (needs P_W, P_I per Table 3)",
             "R_Z (needs P_Z, P_I per Table 3)",
         ]
+        if r_a is None:
+            not_calculable.append("R_A (Table C.2 has no L_T value for this loss category)")
 
-        total_r1 = float(r_a + r_b + r_c)
+        computable_components = [r_b, r_c]
+        if r_a is not None:
+            computable_components.append(r_a)
+        total_r1 = float(sum(computable_components))
         rt = 1e-5
         acceptable = total_r1 <= rt
 
@@ -646,7 +651,7 @@ class ComprehensiveRisk2024Engine:
                 mitigations.append(
                     "Install coordinated Type 1 + Type 2 SPDs at line entrance and distribution boards."
                 )
-            if r_a > 0.2 * rt:
+            if r_a is not None and r_a > 0.2 * rt:
                 mitigations.append(
                     "Apply 5cm asphalt or gravel surface layer around down conductors."
                 )
@@ -676,6 +681,11 @@ class ComprehensiveRisk2024Engine:
             "Mitigation suggestions are preliminary because the displayed R1 component "
             "sum is partial and not a complete standards-verified assessment.",
         ]
+        if r_a is None:
+            assessment_limitations.append(
+                "R_A is not calculable because Table C.2 has no L_T value for "
+                f"loss_category={inp.loss_category!r}; the displayed sum excludes R_A."
+            )
 
         return ComprehensiveRiskResult(
             collection_area_ad_structure_m2=round(float(ad), 1),
