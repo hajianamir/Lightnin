@@ -11,7 +11,7 @@
 
 | Source | Local extract | Research question(s) resolved | Result |
 |---|---|---|---|
-| IEEE Std 80-2013 | `docs/80-2013.md` (7315 ln) | D-001: tolerable touch/step coefficients; C_s constants | Eqs (30)/(31): touch term **5.1·C_s·ρ_s** (50 kg factor 0.116/√t_s; 70 kg 0.157/√t_s); step term **6·C_s·ρ_s**; Eq. (27)/(B.5) C_s = 1 − 0.09(1−ρ_s/ρ)/(2h_s+0.09) — constants **0.09** correct in code (0.009 occurrences are Dalziel mA conversion, unrelated). Evidence: L1600–1635, L5290–5320 |
+| IEEE Std 80-2013 | `docs/80-2013.md` (7315 ln; OCR-corrupted) | D-001: tolerable touch/step coefficients; C_s constants | Touch limit coefficient is 1.5 (two 3·C_s·ρ_s foot resistances in parallel); step coefficient is 6. The visible 5.1 belongs to a separate Thevenin touch-circuit impedance expression. The extracted formula layout is garbled and is not accepted as sole authority; licensed primary-text confirmation and lightning-impulse applicability remain BLOCKED. |
 | IEC 62305-2:2024 | `docs/62305-2-2024.md` (6383 ln) | D-002/D-003: loss factors and risk-component formulas | Table 3 (L1560–1615): components use Annex-B P-products × Table-C losses — no fixed 0.1/0.5/0.2 constants exist. Table C.1 (L3313): L_C1=L_M1=L_W1=L_Z1=L_O1 etc. Table C.2 (L3365): L_T/L_D/L_F1/L_F2/L_O1/L_O2 by loss category (very-high…low; upper-bound default rule). Eq. (B.14) (L3225): P_t = t_z/8760 occupancy factor ✓ implemented |
 | IEC 62305-4:2024 | `docs/62305-4-2024.md` (4572 ln) | D-005/D-006/D-007: Annex H induced voltage | L4331–4490: (H.1) U_i1 = 0,7·h·k_c·k_s2·l_eq; (H.2) U_i2 = k_s1·k_s2·S·q; (H.3) U_i3 = 0,7·k_s1·k_s2·h·l_eq. Table H.1: q = 10/7,5/5 V/m² for LPL I/II/III-IV (q=1/√P). Table H.2: unshielded k_c = 1/0,66/0,44; **shielded structure k_c = K_S1/2**. Table H.3: k_s1=k_s2: no shield 1, mesh 0,12·w, solid (≥1 mm) 10⁻⁴; multi-shield product rule. **q=0 case list does NOT include "no LPS required"** (that condition belongs to the h=0 list only) |
 | IEC 62305-1:2024 | `docs/62305-1-2024.md` (2893 ln) | D-008/D-009: material constants, temperature, fasteners | Table D.2 (L2016): ρ₀ Al 29 nΩm / steel 120 / Cu 17,8 / SS 700; α 4,0 / 6,5 / 3,92 / 0,8 ×10⁻³; γ 2700 / 7700 / 8920 / 8000; C_w 908 / 469 / 385 / 500. Eq. (D.7) gives temperature **rise** only; no maximum-temperature table exists in the part (unsourced `max_temp` confirmed). Eq. (D.10) electrodynamic force F = 2×10⁻⁷·i²·l/d (D.4.2.2). Fastener force: **no 500 N anywhere**; 62305-3 L1441 defers fasteners to IEC 62561-4 (not bundled) |
@@ -38,7 +38,7 @@
 
 ## D. Research → defect map
 
-- D-001 → IEEE 80-2013 Eqs (30)/(31) (5.1) ✔ research done
+- D-001 → prior OCR-based conclusion was disproved; 1.5 restored from the touch-circuit equivalent-resistance derivation. Primary-text and lightning-impulse applicability checks remain BLOCKED.
 - D-002/D-003 → 62305-2 Table 3 + Table C.1/C.2 + (B.14) ✔ research done
 - D-004 → strip not text-verifiable anywhere accessible ✔ decision: keep not-calculable
 - D-005/D-006/D-007 → 62305-4 Annex H Tables H.1–H.3 ✔ research done

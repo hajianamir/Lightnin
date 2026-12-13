@@ -1,5 +1,5 @@
 {
-  "annual_strikes_nd": 0.0286543128,
+  "annual_strikes_nd": 0.0573086256,
   "calculation_notes": [
     "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
     "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
@@ -11,10 +11,10 @@
   "p_at_touch_step": 0.0002,
   "risk_acceptable": null,
   "risk_assessment_complete": false,
-  "risk_r1_loss_of_life": 1.21780829e-07,
-  "risk_ra_touch_step": 1.43271564e-08,
-  "risk_rb_physical_damage": 7.1635782e-08,
-  "risk_rc_internal_systems": 3.5817891e-08,
+  "risk_r1_loss_of_life": 2.43561659e-07,
+  "risk_ra_touch_step": 2.86543128e-08,
+  "risk_rb_physical_damage": 1.43271564e-07,
+  "risk_rc_internal_systems": 7.1635782e-08,
   "status": "INDETERMINATE (partial R1 components only)",
   "tolerable_risk_rt": 1e-05
 }

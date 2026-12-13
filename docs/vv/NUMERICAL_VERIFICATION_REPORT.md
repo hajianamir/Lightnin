@@ -1,6 +1,6 @@
 # Numerical Verification Report (Deliverable 11)
 
-**Status:** VERIFIED for implemented formulas; one data-table item BLOCKED (D-019, Table C.2 cells) — see §6.
+**Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md`; IEEE 80 lightning-impulse applicability and IEC Table C.2 remain BLOCKED.
 **Recorded:** 2026-12-12 · **Commits:** baseline `120f205f20729a2044e1038442e371f184c5d75d`; remediation `b5e47c9`, `23beafe`, plus the release-candidate commit recorded in `RELEASE_REPORT.md`.
 
 ## 1. Method
@@ -8,13 +8,13 @@
 1. **Independent oracles first.** Every numerical claim is checked against a value derived from the bundled standards text or from hand/analytic computation — never against the program's own prior output. Oracle values are recorded in `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A.
 2. **Regression ≠ verification.** Characterization snapshots (`tests/characterization/`) are regression baselines only; they were regenerated after remediation (`generate_baseline.py`, 20 files) and are never used as oracles.
 3. **Fail-closed.** Unsupported inputs raise or return `not calculable` / `None`; no plausible-number fallbacks (D-004, D-009, D-012).
-4. **No oracle edits to match output.** Where an oracle was wrong (D-001 213.3 → 331.4 V), the pre-fix value and its evidence are preserved in the defect register and test comments.
+4. **No oracle edits to match output.** The old D-001 oracle was wrong: it treated the garbled OCR-derived 5.1 coefficient as the touch limit. It has been corrected to the independently derived 1.5 term; the historical mistake is preserved in the defect register.
 
 ## 2. Headline oracles (all independently computed)
 
 | Oracle | Expected (independent) | Actual (engine) | Result |
 |---|---|---|---|
-| Touch tolerance audit case (IEEE 80 Eq 30/31 impulse form): GPR 1000 V, ρ 200 Ω·m, t_f 0.5 s, 50 kg | (1000 + 5.1·1·200)·0.116/√0.5 = **331.38 V** | 331.4 V | PASS |
+| Touch tolerance equation-only check (IEEE 80 Eq. 30; not validated for lightning impulse): ρ 200 Ω·m, t_f 0.5 s, 50 kg | (1000 + 1.5·1·200)·0.116/√0.5 = **213.26 V** | 213.3 V after coefficient correction | PASS (equation only; application BLOCKED) |
 | Separation Class I, air, l = 6 m equivalent (self-test) | s = (0.08/1.0)·k_c·l = **1.200 m** | 1.200 m | PASS |
 | Dwight ring rod set (self-test, ρ 180 Ω·m class case) | hand-computed **2.51 Ω** | 2.51 Ω | PASS |
 | Nodal conservation (GUI e2e default network) | residual < 1e-9 A | 2.7e-15 A, CONVERGED | PASS |
@@ -26,7 +26,7 @@
 
 Benchmark capture: `docs/vv/BENCHMARKS.md` (script `benchmarks/bench_core.py`, exit code requires all oracle matches).
 
-## 3. Test-suite results (release candidate)
+## 3. Test-suite results (historical release candidate; not current follow-up gates)
 
 | Gate | Result |
 |---|---|
@@ -43,7 +43,7 @@ Benchmark capture: `docs/vv/BENCHMARKS.md` (script `benchmarks/bench_core.py`, e
 
 | Defect | Pre-fix (evidence in DEFECT_REGISTER) | Post-fix (oracle) |
 |---|---|---|
-| D-001 | 1.5 coefficient → 213.3 V | 5.1/6.0 + k_t → 331.38 V |
+| D-001 | Correct touch threshold = 213.26 V for ρ_s=200, C_s=1, t=0.5 s, 50 kg | Prior 5.1 OCR-based result 331.38 V was incorrect; implementation restored to 1.5. |
 | D-002 | fabricated multipliers on R_M..R_Z | `None` + 5-entry `not_calculable_components`; total = 3-sum |
 | D-003 | L_T without occupancy time | `l_t = L_T·t_occupancy` (value unchanged for t = 1) |
 | D-005 | k_c missing /2 | k_c = K_S1/2 |

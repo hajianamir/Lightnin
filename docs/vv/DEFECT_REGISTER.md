@@ -14,21 +14,21 @@ gap · **S4** cosmetic/process.
 
 ---
 
-## D-001 — IEEE 80 touch-voltage surface coefficient is 1.5 instead of 5.1
+## D-001 — IEEE 80 touch-voltage coefficient was incorrectly changed from 1.5 to 5.1
 
 | Field | Value |
 |---|---|
 | Severity | S1 |
-| State | RESOLVED (2026-12-12 Phase 6) |
-| File | `services/calculation-engine/aegislps_engine/touch_step.py` |
+| State | CORRECTED in working tree (2026-12-12); full release verification pending |
+| File | `services/calculation-engine/aegislps_engine/touch_step.py`; `tests/test_touch_step_physics.py`; `tests/test_touch_lemp_uq_b4.py` |
 | Function | `TouchStepEngine.evaluate` → `u_touch_tol` |
-| Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
-| Finding | `u_touch_tol = (1000.0 + 1.5 * cs * rho_surface) * k_t`. IEEE Std 80-2013 touch-voltage limit is `E_touch50 = (1000 + 5.1·Cs·ρs) · 0.116/√ts` (Eq. 30/31). |
-| Independent evidence | Bundled `docs/80-2013.md` (repo-local copy of the standard text): line 1363 `E = IB(RB + 5.1ρB)` (Eq. 17); line 1607 `E touch50 (1000 = + 5.1C × ρs)`; line 1617 `E touch70 (1000 5.1C = + × ρs)`; line 4305 worked example `E = (1000 5.1C + × ρ = 634 V`. Thevenin touch-circuit impedance `ZTh = 5.1ρ` (Eq. 15, plate radius 0.08 m). |
-| Effect | Tolerable touch voltage understated whenever `Cs·ρs > 0` (e.g. ρs=100 Ω·m, Cs=1, ts=0.5 s, 50 kg: code 188.6 V vs IEEE 80 247.7 V). Conservative direction (over-reports hazard) but the constant is wrong and the result is mislabelled IEEE 80. |
-| Oracle problem | `tests/test_touch_step_physics.py:103,123` asserts `(1000.0 + 1.5 * c_s * rho_s)` — a regression test derived from the implementation, not an independent oracle. |
-| Disposition | FIX required: change constant to 5.1; correct test oracle with retained original evidence; re-run full suite. |
-| Status | RESOLVED — touch_step.py Eqs (30)/(31) coefficients corrected (5.1/6.0, k=0.116|0.157/√t); oracles re-proved (331.4 V ref); 57 tests green. |
+| Re-audit revision | `a43b2890595b470b9b399112ebde0a230b34dd83` |
+| Incorrect prior claim | The earlier Phase 6 entry declared 5.1 the tolerable-touch coefficient and changed the implementation and tests from 1.5 to 5.1. That claim was based on a garbled OCR line and was wrong. Preserve this row as historical evidence, not as a valid oracle. |
+| Correct equation | IEEE 80 shock-duration touch limit: `E_touch = (1000 + 1.5·C_s·ρ_s)·k_t`; step limit remains `(1000 + 6·C_s·ρ_s)·k_t`. Two foot resistances of `3·C_s·ρ_s` in parallel produce `1.5·C_s·ρ_s`; 5.1 occurs in a distinct Thevenin touch-circuit impedance expression and is not the tolerable-limit coefficient. |
+| Extract limitation | `docs/80-2013.md` is OCR-corrupted at the equation lines (1607/1617); the nearby 5.1 Thevenin term is not interchangeable with the tolerable-voltage equation. The bundled extract is not accepted as sole proof where its equation layout is garbled. |
+| Independent regression case | `C_s=0.7`, `ρ_s=3000 Ω·m`, `t_s=0.5 s`, 50 kg gives `E_touch=680.80 V`; the hemispherical screen with `GPR=5000 V`, `r_e=2 m` gives prospective touch `1666.67 V`, hence `touch_hazard_controlled=False`. The previous 5.1 implementation returned 1921.0 V and incorrectly reported the case controlled. |
+| Disposition | Restored coefficient 1.5 in implementation, trace text, independent analytical tests, and low-resistivity surface-material tests. Added a hazard-decision regression test. The numerical correction does not by itself validate the model's application to lightning impulses; see C-06 and the audit addendum. |
+| Status | FIXED in current working tree; targeted tests pass. Full suite / static gates are recorded in `docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`; final release remains NOT VERIFIED. |
 
 ---
 
@@ -300,11 +300,26 @@ gap · **S4** cosmetic/process.
 | Status | RESOLVED — UQ `ring_radius_m` derived from footprint; nodal nodes typed (`conductor`/`earth_point`), `total_injection_current_a` = Table 3 first-positive peak (200/150/100 kA by class), segments given Cu 50 mm² / 1.78e-8 Ω·m plus roof+earth interconnects (solver now CONVERGED, residual 2.7e-15 A); earthing given `conductor_diameter_m=0.01` and footprint-derived ring radius; `sepError`/`nodalError`/`earthError` states + header banner; all payload fixes validated by the 22-check real-browser e2e run (ALL PASSED) and HTTP-422 detection is asserted by check "no solver error banner". |
 
 
+## D-021 — Simple risk engine omitted N_G-to-N_SG conversion in N_D
+
+| Field | Value |
+|---|---|
+| Severity | S1 (non-conservative event-frequency input to a risk calculation) |
+| State | FIXED in current working tree (2026-12-12); full release verification pending |
+| File | `services/calculation-engine/aegislps_engine/risk.py` |
+| Finding | `RiskManagementEngine` computed `N_D = N_G·A_D·C_D·10⁻⁶`, while IEC 62305-2:2024 Eq. (A.5) uses strike-point density `N_SG`. Annex A.1 derives `N_SG=k·N_G`; where the location-system factor is unavailable, the bundled extract states `k=2` can be assumed. The comprehensive engine already supported this conversion, but defaulted simple-engine results were half the comparable 2024 event frequency. |
+| Independent reproduction | For `L=30 m`, `W=20 m`, `H=15 m`, `N_G=2.5 km⁻²·yr⁻¹`, `C_D=1`, `A_D=11,461.725 m²`; using default `k=2`, `N_D=5·11,461.725·10⁻⁶=0.0573086256 yr⁻¹`. The previous simple path returned 0.0286543128 yr⁻¹. |
+| Disposition | Added validated `ng_to_nsg_factor` (default 2.0, explicit override for provider-supplied k), computes `N_SG=k·N_G`, and uses `N_SG` in Eq. (A.5). Independent unit and API assertions cover the default and explicit-factor cases; cross-engine default consistency is tested. |
+| Limit | This fixes the event-frequency inconsistency only. The simple risk engine remains partial / indeterminate, and its other factors—including D-019—are not thereby verified. |
+| Status | FIXED in current working tree; targeted tests pass. Full release remains NOT VERIFIED. |
+
+---
+
 ## Log of new findings
 
 _(append chronologically; each entry gets a D-xxx ID above)_
 
-- 2026-12-12 Phase 2: D-001 (touch 1.5→5.1), D-002 (risk multipliers), D-003 (L_T), D-004 (strip model).
+- 2026-12-12 Phase 2: D-001 was initially misdiagnosed as touch 1.5→5.1 (corrected by the 2026-12-12 independent audit); D-002 (risk multipliers), D-003 (L_T), D-004 (strip model).
 - 2026-12-12 Phase 2: D-005 (Annex H k_c = K_S1/2), D-006 (q=0 list), D-007 (k_s1/k_s2 conflation).
 - 2026-12-12 Phase 2: D-008 (Table D.2 constants + max_temp provenance), D-009 (fastener/status wording), D-010 (global RNG seed), D-011 (UQ disclosures).
 - 2026-12-12 Phase 2: D-012 (BOM fabricated citations §E.7.2/§E.7.3, invented frequencies, 0.8 m pitch, scope of 0.2 Ω, hardcoded SPD examples, rod count).
@@ -313,9 +328,11 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-12 Phase 2: D-016 (GUI fabricated values/badges), D-017 (rod/pit status wording + unsourced rules), D-018 (PV prescriptions).
 - **Phase 2 line-by-line review COMPLETE** for all first-party Python/TS sources (188-file baseline); ledger at `docs/vv/SOURCE_REVIEW_LEDGER.md`.
 - Research queue: IEC 62305-4 Table A.4 steel-column layout (1 MHz vs 25 kHz) for subsequent+steel; IEC 61643-12 10 m decoupling rule provenance (no bundled copy); provenance of `max_temp` limits (300/200/400/500 °C); provenance of 500 N fastener force.
-- 2026-12-12 Phase 6: **D-001, D-002, D-003, D-004 (disposition), D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-017, D-018 RESOLVED** (code + re-proved test oracles; originals retained in each entry). D-016 still OPEN (GUI). D-019 filed: Table C.2 three cells corrected, L_F/L_O + row 3 BLOCKED on OCR ambiguity.
+- 2026-12-12 Phase 6 (historical): D-002, D-003, D-004 (disposition), D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-017, D-018 were marked RESOLVED; D-016 was later closed; D-019 remains partly BLOCKED. D-001 was also marked RESOLVED at that time, but the 5.1 coefficient conclusion was incorrect and has been superseded by the independent follow-up recorded above.
 - 2026-12-12 Phase 6: touch_step docstring re-scoped — IEEE 80 Eqs (30)/(31) shock-duration form explicitly NOT the AC 50/60 Hz equations (standards-separation rule).
 - 2026-12-12 Phase 6: characterization snapshots for touch_step / comprehensive_risk / peec_thermal / mesh_method / design_optimization / risk outputs known stale — regenerate via `tests/characterization/generate_baseline.py` at end of remediation (never hand-edit).
 - 2026-12-12 Phase 6: **D-019 filed and PARTIALLY RESOLVED** — Table C.2 `_TABLE_C2_UPPER_BOUND` row 1 l_d, row 2 l_t, row 4 l_t/l_d re-pinned from confirmed OCR cell values (row 2 was non-conservative); all remaining cells flagged `OCR NOT RE-PINNED`; row 3 first values and every L_F/L_O cell remain BLOCKED (OCR interleaving, no independent source found: ANSI preview PDF is TOC/foreword only; ICLP-2014/Ed1/Ed2 tables are different-edition structure-type tables, not the bundled 2024 per-category Table C.2). Three row tests re-proved with pre-fix values retained.
 - 2026-12-12 Phase 6: **D-016 RESOLVED** — all six GUI hardcode defects removed (fake checksum, hardcoded margin, fixed ki/R, earthing placeholder + unscoped compliance, badge vocabulary, P95 "Confidence" wording); silent UQ/report catches now user-visible with HTTP status checks; new "Calculations (API)" tab exposes 18 previously unsurfaced endpoints whose default payloads are validated against the live API by tests/test_gui_calc_presets.py (HTTP 200 required).
 - 2026-12-12 Phase 9: **D-020 filed and RESOLVED** — real-browser GUI e2e found six API-contract breaks in the GUI solver payloads (UQ ring_radius_m, nodal node_type/total_injection_current_a/segment properties, singular nodal network, earthing conductor_diameter_m) plus a shared-error-state race; all fixed and re-proven by `node tests/e2e/gui_e2e.mjs` → ALL 22 CHECKS PASSED.
+
+- 2026-12-12 independent audit of merged revision `a43b289`: D-001 corrected (5.1→1.5) and D-021 filed/fixed (N_G→N_SG conversion); see `INDEPENDENT_AUDIT_2026-12-12.md`.

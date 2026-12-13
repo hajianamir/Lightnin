@@ -8,11 +8,13 @@
 
 > ### ⚠️ Verification status
 > **Current verdict: `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`**
-> One required item remains `BLOCKED`: IEC 62305-2:2024 Table C.2 loss-factor cells
-> could not be verified from the bundled sources (defect **D-019**). All other gates
-> are green — see [`docs/vv/RELEASE_REPORT.md`](docs/vv/RELEASE_REPORT.md) for the
-> full verdict, evidence, and the exact remediation needed to reach
-> `VERIFIED FOR THE EXPLICITLY DEFINED SCOPE`.
+> Release blockers include IEC 62305-2:2024 Table C.2 loss-factor cells (**D-019**)
+> and the unverified application of IEEE 80 grounding-fault equations as a lightning-
+> impulse touch/step limit (**D-001 scope**). The 2026-12-12 follow-up audit corrected
+> the IEEE 80 coefficient and N_G-to-N_SG risk-frequency conversion (**D-021**), but
+> did not verify all engineering models or rerun GUI e2e/remote CI. See the
+> [`follow-up audit`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md) and
+> [`release report`](docs/vv/RELEASE_REPORT.md).
 > This software is a **verification tool, not a certification**. It must never be
 > presented as legal certification, standards conformance, or approval of an
 > installation.
@@ -128,6 +130,7 @@ CI (`.github/workflows/ci.yml`) runs `python-tests`, `frontend-build`, and `gui-
 | Start here | Path |
 |---|---|
 | **Release verdict & outstanding work** | [`docs/vv/RELEASE_REPORT.md`](docs/vv/RELEASE_REPORT.md) |
+| **Independent audit follow-up** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md) |
 | Deliverables index (15/15) | [`docs/vv/README.md`](docs/vv/README.md) |
 | Defect register (D-001…D-020) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
 | Calculation register (every formula + oracle) | [`docs/vv/CALCULATION_REGISTER.md`](docs/vv/CALCULATION_REGISTER.md) |

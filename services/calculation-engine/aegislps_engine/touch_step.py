@@ -360,10 +360,11 @@ class TouchStepEngine:
         body_coeff = _BODY_WEIGHT_COEFFICIENTS[weight_f]
         k_t = float(body_coeff / np.sqrt(t_f))
 
-        # IEEE Std 80-2013 Eqs (30)/(31): E_touch = (1000 + 5.1*C_s*rho_s)*k_t,
-        # E_step = (1000 + 6.0*C_s*rho_s)*k_t.  (D-001: the touch term was 1.5,
-        # which is not a coefficient appearing anywhere in IEEE Std 80-2013.)
-        u_touch_tol = float((1000.0 + 5.1 * cs * rho_surface) * k_t)
+        # IEEE Std 80-2013 Eqs. (30)/(31): E_touch = (1000 + 1.5*C_s*rho_s)*k_t,
+        # E_step = (1000 + 6.0*C_s*rho_s)*k_t. The touch coefficient follows
+        # from two foot resistances (3*C_s*rho_s each) in parallel; 5.1 belongs
+        # to the separate Thevenin touch-circuit impedance expression, not this limit.
+        u_touch_tol = float((1000.0 + 1.5 * cs * rho_surface) * k_t)
         u_step_tol = float((1000.0 + 6.0 * cs * rho_surface) * k_t)
 
         # Hemispherical potential at distance x from the electrode surface:
@@ -403,8 +404,8 @@ class TouchStepEngine:
             *([f"C_s guard: {cs_clamp_note}"] if cs_clamp_note else []),
             f"k_t = {body_coeff} / sqrt(t_f) = {body_coeff} / sqrt({t_f:.4f}) -> {k_t:.6f}",
             (
-                f"U_touch,tol = (1000 + 5.1 * C_s * rho_s) * k_t = "
-                f"(1000 + 5.1 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_touch_tol:.2f} V"
+                f"U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = "
+                f"(1000 + 1.5 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_touch_tol:.2f} V"
             ),
             (
                 f"U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = "

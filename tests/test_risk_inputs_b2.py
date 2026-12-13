@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from aegislps_api.main import app
 from aegislps_engine.comprehensive_risk import (
@@ -166,6 +168,25 @@ def test_a5_risk_positive_numeric_fields_required_and_validated(field_name: str)
     for cd_val in (0.25, 0.5, 1.0, 2.0):
         kw = {**_valid_risk_kwargs(), "environmental_cd": cd_val}
         assert RiskAssessmentInput(**kw).environmental_cd == cd_val
+
+
+def test_a5_risk_ng_to_nsg_factor_default_and_independent_event_frequency():
+    """Annex A.1 conversion k=2 feeds N_D per Eq. (A.5); explicit k remains supported."""
+    default_input = RiskAssessmentInput(**_valid_risk_kwargs())
+    assert default_input.ng_to_nsg_factor == 2.0
+
+    default_result = RiskManagementEngine().evaluate_r1_risk(default_input)
+    area = 30.0 * 20.0 + 6.0 * 15.0 * (30.0 + 20.0) + 9.0 * math.pi * 15.0**2
+    expected_nd = 2.0 * 2.5 * area * 1.0e-6
+    assert default_result.annual_strikes_nd == pytest.approx(expected_nd, rel=1e-14)
+
+    explicit_input = RiskAssessmentInput(**_valid_risk_kwargs(), ng_to_nsg_factor=1.0)
+    explicit_result = RiskManagementEngine().evaluate_r1_risk(explicit_input)
+    assert explicit_result.annual_strikes_nd == pytest.approx(expected_nd / 2.0, rel=1e-14)
+
+    for bad_factor in (0.0, -1.0, float("nan"), float("inf"), True, False):
+        with pytest.raises(ValueError, match="ng_to_nsg_factor"):
+            RiskAssessmentInput(**_valid_risk_kwargs(), ng_to_nsg_factor=bad_factor)
 
 
 # ---------------------------------------------------------------------------
@@ -345,10 +366,12 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     resp_risk_ok = client.post("/api/v1/calculations/risk", json=_valid_risk_kwargs())
     assert resp_risk_ok.status_code == 200
     risk_body = resp_risk_ok.json()
-    # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (30x20x15, Ng=2.5, Cd=1, Class I, normal, t_z=8760):
-    # A_D = 11461.7251 m^2, N_D = 0.028654312809 /yr, R_B = N_D * 2e-4 * 5e-2 = 2.8654312809e-7
+    # IEC 62305-2:2024 Annex A & Tables B.3-B.6, C.2 (30x20x15, N_G=2.5, k=2, C_D=1):
+    # A_D = 11461.7251 m^2, N_SG = k*N_G = 5, N_D = 0.057308625618 /yr,
+    # R_B = N_D * 2e-4 * 5e-2 = 5.7308625618e-7.
     assert risk_body["collection_area_ad_m2"] == pytest.approx(11461.7, abs=0.1)
-    assert risk_body["risk_rb_physical_damage"] == pytest.approx(2.8654312809e-7, rel=1e-6)
+    assert risk_body["annual_strikes_nd"] == pytest.approx(0.057308625618, rel=1e-12)
+    assert risk_body["risk_rb_physical_damage"] == pytest.approx(5.7308625618e-7, rel=1e-6)
     # R1 = R_A + R_B + R_C recomputed here independently from IEC 62305-2:2024 formulas:
     #   R_A = N_D * P_AT * L_T, with P_AT = P_LPS(0.02) * P_am(1.0) * r_t(0.01)
     #         * P_TWS(1.0) = 2e-4 (Tables B.1-B.3, Eq. B.2; default concrete surface),
