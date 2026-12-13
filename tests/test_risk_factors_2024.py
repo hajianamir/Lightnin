@@ -207,71 +207,72 @@ def test_p_spd_equal_across_sources_at_every_lpl_row():
 # ---------------------------------------------------------------------------
 
 
-def test_table_c2_row1_very_high_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 1 (p. 73): Very high loss defaults.
-
-    D-019 re-pin: the bundled OCR (docs/62305-2-2024.md L3370) shows L_T and
-    L_D both as the single value 10^-2 — the pre-fix l_d=1e-1 (claiming a
-    10^-2 – 10^-1 range) is retained in DEFECT_REGISTER D-019.  L_F*/L_O*
-    cells are NOT re-pinned (OCR interleaving) and keep pre-existing values.
-    """
-    lv = loss("very_high")
-    assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        1e-2,
-        1e-2,  # was 1e-1 pre-D-019
+def test_table_c2_populated_cells_match_provided_primary_copy():
+    """Table C.2 category/factor values checked against the supplied copy; range upper-bound policy applied."""
+    very_high = loss("very_high")
+    assert (very_high.l_t, very_high.l_d) == (1e-2, 1e-1)
+    assert (very_high.l_f1, very_high.l_f2, very_high.l_o1, very_high.l_o2) == (
         2e-1,
         2e-1,
         1e-2,
         1e-2,
     )
 
+    high = loss("high")
+    assert (high.l_t, high.l_d) == (1e-2, 1e-1)
+    assert (high.l_f1, high.l_f2, high.l_o1, high.l_o2) == (1e-1, 1e-1, 1e-3, 1e-3)
 
-def test_table_c2_row2_high_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 2 (p. 73): High loss defaults.
-
-    D-019 re-pin: OCR (L3373) shows L_T = 10^-2 – 10^-1 -> upper bound 10^-1;
-    the pre-fix single 10^-2 was NON-CONSERVATIVE (original retained in
-    DEFECT_REGISTER D-019).
-    """
-    lv = loss("high")
-    assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        1e-1,  # was 1e-2 pre-D-019
-        1e-1,
-        1e-1,
-        1e-1,
-        1e-3,
-        1e-3,
-    )
-
-
-def test_table_c2_row3_normal_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 3 (p. 73): Normal loss upper-bound defaults."""
-    lv = loss("normal")
-    assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        1e-2,
-        1e-1,
+    normal = loss("normal")
+    assert (normal.l_t, normal.l_d) == (1e-2, 1e-1)
+    assert (normal.l_f1, normal.l_f2, normal.l_o1, normal.l_o2) == (
         5e-2,
         5e-2,
         5e-4,
         5e-4,
     )
 
+    low = loss("low")
+    assert (low.l_t, low.l_d) == (2e-2, 2e-2)
+    assert (low.l_f1, low.l_f2, low.l_o1, low.l_o2) == (2e-2, 2e-2, 1e-4, 1e-4)
 
-def test_table_c2_row4_low_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 4 (p. 73): Low loss defaults.
 
-    D-019 re-pin: OCR (L3383) shows L_T = L_D = 2×10^-3; pre-fix values
-    1e-2/1e-1 retained in DEFECT_REGISTER D-019.
-    """
-    lv = loss("low")
-    assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        2e-3,  # was 1e-2 pre-D-019
-        2e-3,  # was 1e-1 pre-D-019
-        2e-2,
-        2e-2,
-        1e-4,
-        1e-4,
-    )
+def test_table_c2_populated_touch_loss_values_flow_through_both_engines():
+    """Every Table C.2 category has a populated L_T cell used for R_A."""
+    risk_input = {
+        "structure_length_m": 30.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 15.0,
+        "ng_flashes_per_km2_year": 2.5,
+        "environmental_cd": 1.0,
+        "lps_class": "I",
+        "fire_risk_rf": 0.01,
+        "has_coordinated_spd": True,
+    }
+    for category in ("very_high", "high", "normal", "low"):
+        fast = RiskManagementEngine().evaluate_r1_risk(
+            RiskAssessmentInput(**risk_input, loss_category=category)
+        )
+        full = ComprehensiveRisk2024Engine().evaluate_risk(
+            ComprehensiveRiskInput(
+                **risk_input,
+                loss_category=category,
+                has_tws_early_warning=True,
+            )
+        )
+        assert fast.risk_ra_touch_step is not None
+        assert fast.risk_r1_loss_of_life == pytest.approx(
+            fast.risk_ra_touch_step + fast.risk_rb_physical_damage + fast.risk_rc_internal_systems
+        )
+        assert "R_A" not in " ".join(fast.not_calculable_components)
+        assert full.risk_components.r_a_touch_step is not None
+        assert full.risk_components.total_risk_r1 == pytest.approx(
+            full.risk_components.r_a_touch_step
+            + full.risk_components.r_b_physical_damage
+            + full.risk_components.r_c_internal_surges
+        )
+        assert not any(
+            item.startswith("R_A") for item in full.risk_components.not_calculable_components
+        )
 
 
 # ---------------------------------------------------------------------------

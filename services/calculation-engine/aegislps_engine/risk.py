@@ -227,12 +227,13 @@ class RiskAssessmentResult(BaseModel):
     annual_strikes_nd: float
     p_at_touch_step: float
     calculation_notes: list[str] = Field(default_factory=list)
-    risk_ra_touch_step: float  # Risk due to touch and step potential
+    risk_ra_touch_step: float | None  # None when Table C.2 has no L_T for this category
     risk_rb_physical_damage: float  # Risk due to physical fire/destruction
     risk_rc_internal_systems: float  # Risk due to electronic overvoltage surges
     risk_r1_loss_of_life: float  # Total R1 risk
     tolerable_risk_rt: float = 1e-5  # Tolerable threshold for loss of human life
     risk_acceptable: bool | None
+    not_calculable_components: list[str] = Field(default_factory=list)
     risk_assessment_complete: bool = False
     status: str
     mitigation_recommendations: list[str] = Field(default_factory=list)
@@ -331,18 +332,26 @@ class RiskManagementEngine:
 
         loss_vals = loss(inputs.loss_category)
         t_occupancy = inputs.time_in_structure_hours_per_year / 8760.0
-        # D-003: L_T must come from Table C.2 via the loss category, not a
-        # hardcoded 1e-2 (same source as L_F1/L_O1 below).
-        l_t = loss_vals.l_t * t_occupancy
+        # Table C.2 values are shared by loss category. An unavailable L_T value
+        # leaves R_A not calculable; no value is inferred in that case.
+        l_t = None if loss_vals.l_t is None else loss_vals.l_t * t_occupancy
         l_f = loss_vals.l_f1 * t_occupancy
         l_o = loss_vals.l_o1 * t_occupancy
 
-        # Risk components
-        r_a = float(nd * p_at_value * l_t)
+        # Risk components; preserve missing R_A instead of inventing a default.
+        r_a = None if l_t is None else float(nd * p_at_value * l_t)
         r_b = float(nd * pb_val * l_f)
         r_c = float(nd * pspd_s1 * l_o)
+        computable_components = [r_b, r_c]
+        not_calculable_components = []
+        if r_a is None:
+            not_calculable_components.append(
+                "R_A (Table C.2 has no L_T value for this loss category)"
+            )
+        else:
+            computable_components.append(r_a)
 
-        total_r1 = float(r_a + r_b + r_c)
+        total_r1 = float(sum(computable_components))
         rt = 1e-5
         acceptable = total_r1 <= rt
 
@@ -359,7 +368,7 @@ class RiskManagementEngine:
                 mitigations.append(
                     "Install coordinated Type 1 + Type 2 SPDs at LPZ 0/1/2 boundaries to minimize R_C"
                 )
-            if r_a > 0.3 * rt:
+            if r_a is not None and r_a > 0.3 * rt:
                 mitigations.append(
                     "Apply 5cm asphalt or gravel surface layer around down conductors to reduce R_A"
                 )
@@ -379,13 +388,22 @@ class RiskManagementEngine:
                 "the remaining IEC 62305-2 Table 3 risk components are not included. "
                 "The reported component sum is not a complete whole-structure R1 assessment; "
                 "mitigation suggestions are preliminary."
-            ],
-            risk_ra_touch_step=float(r_a),
+            ]
+            + (
+                [
+                    "R_A is not calculable because Table C.2 has no L_T value for "
+                    f"loss_category={inputs.loss_category!r}; the displayed sum excludes R_A."
+                ]
+                if r_a is None
+                else []
+            ),
+            risk_ra_touch_step=r_a,
             risk_rb_physical_damage=float(r_b),
             risk_rc_internal_systems=float(r_c),
             risk_r1_loss_of_life=float(total_r1),
             tolerable_risk_rt=rt,
             risk_acceptable=None,
+            not_calculable_components=not_calculable_components,
             risk_assessment_complete=False,
             status=status,
             mitigation_recommendations=mitigations,

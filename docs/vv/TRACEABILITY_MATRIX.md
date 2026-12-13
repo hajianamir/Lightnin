@@ -1,6 +1,6 @@
 # Traceability Matrix (Deliverable 6)
 
-**Status:** NOT VERIFIED. D-001 touch/step lightning-impulse applicability and risk-loss traceability remain BLOCKED; see latest audit addendum.
+**Status:** NOT VERIFIED. D-001 touch/step lightning-impulse applicability and partial-risk scope remain BLOCKED; Table C.2 cell mapping is verified as recorded in `TABLE_C2_SOURCE_VERIFICATION.md`.
 **Recorded:** 2026-12-12 · Oracle anchors: `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A and the Workspace anchor list.
 
 State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -21,8 +21,8 @@ State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCO
 | T-12 | IEC 62305-1:2024 Table 3 | Class peak currents 200/150/100 kA (first positive) | `risk.py` defaults, GUI UQ/nodal injections | Risk tests; GUI nodal payload comment + e2e | VERIFIED |
 | T-13 | IEC 62305-1:2024 Table D.2 | Material constants (ρ, α, c, density) for Al/steel/Cu/SS | `peec_thermal.py` | Exact-constant assertions +21.598 K oracle | VERIFIED |
 | T-14 | IEC 62305-1:2024 Table C.1 | W/R energy class values (10/5, 6/2, 5 MJ/Ω) | risk/thermal references | Bibliography §A values asserted where consumed | VERIFIED |
-| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Partial risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test; risk remains incomplete and loss data partly blocked | BLOCKED (D-019 / partial scope) |
-| T-16 | IEC 62305-2:2024 Table C.2 | Typical mean loss factors | `risk_factors.py` | Row 1/2/4 l_t/l_d re-pinned tests; **row 3 l_t/l_d + all F/O cells unverifiable** | **BLOCKED (D-019)** |
+| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Partial risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test; risk engines remain incomplete/provisional | BLOCKED (partial scope) |
+| T-16 | IEC 62305-2:2024 Table C.2 | Typical mean loss factors and range upper-value default | `risk_factors.py` | All category/factor cells checked against supplied copy; high/normal merged cells and all-category engine propagation tested | VERIFIED (D-019; source record) |
 | T-17 | IEC 62305-4:2024 Annex H Eqs (H.1)–(H.3), Tables H.1–H.3 | Induced voltage, k_c = K_S1/2 | `induced_voltage.py` | `test_annex_h_induced_voltage.py` (52 tests) | VERIFIED |
 | T-18 | IEC 62305-4:2024 §9.3.2.2 / Annex E | LEMP SPD/coordination context | `spd_coordination.py`, `spd_multiservice.py` | Coordination cascade + C.2.6 topology tests | VERIFIED |
 | T-19 | IEC 62305-4:2024 C.2.6 | Multi-service metallic-port screening | `spd_multiservice.py` | `test_spd_multiservice_c26.py` | VERIFIED |
@@ -40,7 +40,7 @@ State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCO
 
 | Gap | State | Effect |
 |---|---|---|
-| Table C.2 row 3 l_t/l_d + all L_F/L_O cells (D-019) | BLOCKED | Risk loss-factor data partially unverified; disclosed in `loss()` and in every report via provenance/scope notice |
+| Table C.2 populated cells and range default policy (D-019) | VERIFIED (limited to the supplied copy and implemented default policy) | See `TABLE_C2_SOURCE_VERIFICATION.md`; risk engines remain partial and cannot establish total R1 acceptability |
 | Flat-strip electrode formulas (D-004) | NOT CALCULABLE | Returns "not calculable" per standing constraint |
 | 62561-4/2/5/7 numeric tables | OUT OF SCOPE (unbundled) | Caller-supplied inputs or indicative-only statuses |
 | NFPA 780 calculations | OUT OF SCOPE | Profile separation only |
