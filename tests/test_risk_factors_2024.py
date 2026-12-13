@@ -406,9 +406,7 @@ def test_cross_engine_consistency_pb_pspd_and_loss(
     }
 
     res_r = risk_eng.evaluate_r1_risk(RiskAssessmentInput(**common))
-    res_c = comp_eng.evaluate_risk(
-        ComprehensiveRiskInput(**common, has_tws_early_warning=True, ng_to_nsg_factor=1.0)
-    )
+    res_c = comp_eng.evaluate_risk(ComprehensiveRiskInput(**common, has_tws_early_warning=True))
 
     assert res_r.annual_strikes_nd == pytest.approx(res_c.annual_strikes_nd_direct, rel=1e-15)
     assert res_r.risk_rb_physical_damage == pytest.approx(
@@ -468,7 +466,6 @@ def test_t_occupancy_consistency_at_8760_hours():
             structure_width_m=25.0,
             structure_height_m=15.0,
             ng_flashes_per_km2_year=2.5,
-            ng_to_nsg_factor=1.0,  # isolate comparison to shared factors; density conversion tested separately
             environmental_cd=1.0,
             lps_class="I",
             fire_risk_rf=0.01,

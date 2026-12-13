@@ -99,12 +99,12 @@ def test_tolerable_limit_formula_oracle():
     rho_s = 100.0
     c_s = 1.0
 
-    # Independent oracle: IEEE Std 80-2013 Eqs (30)/(31) — touch term is
-    # 5.1*C_s*rho_s, step term is 6.0*C_s*rho_s (docs/80-2013.md L1600-1635).
-    # D-001: the pre-fix oracle used 1.5 for touch; that value does not appear
-    # in IEEE Std 80-2013. Original wrong oracle retained in DEFECT_REGISTER D-001.
+    # Independent oracle: IEEE Std 80-2013 Eqs. (30)/(31): touch uses
+    # 1.5*C_s*rho_s and step uses 6.0*C_s*rho_s. The 1.5 term is the
+    # parallel combination of two 3*C_s*rho_s foot resistances; 5.1 is a
+    # different Thevenin-circuit coefficient in the OCR extract.
     k_t_70 = 0.157 / math.sqrt(t_f)
-    expected_touch_70 = (1000.0 + 5.1 * c_s * rho_s) * k_t_70
+    expected_touch_70 = (1000.0 + 1.5 * c_s * rho_s) * k_t_70
     expected_step_70 = (1000.0 + 6.0 * c_s * rho_s) * k_t_70
 
     res_70 = engine.evaluate(
@@ -124,7 +124,7 @@ def test_tolerable_limit_formula_oracle():
     assert res_70.tolerable_step_voltage_v == pytest.approx(expected_step_70, abs=0.1)
 
     k_t_50 = 0.116 / math.sqrt(t_f)
-    expected_touch_50 = (1000.0 + 5.1 * c_s * rho_s) * k_t_50
+    expected_touch_50 = (1000.0 + 1.5 * c_s * rho_s) * k_t_50
     res_50 = engine.evaluate(
         TouchStepAssessmentInput(
             lps_class="I",
@@ -139,6 +139,36 @@ def test_tolerable_limit_formula_oracle():
         )
     )
     assert res_50.tolerable_touch_voltage_v == pytest.approx(expected_touch_50, abs=0.1)
+
+
+def test_ieee80_gravel_touch_limit_nonconservative_regression():
+    """IEEE 80 touch threshold must use 1.5*C_s*rho_s; this case exceeds it."""
+    result = TouchStepEngine().evaluate(
+        TouchStepAssessmentInput(
+            lps_class="I",
+            soil_resistivity_ohm_m=100.0,
+            surface_layer_material="gravel_5cm",
+            surface_layer_thickness_m=0.1,
+            surface_layer_resistivity_ohm_m=3000.0,
+            fault_duration_s=0.5,
+            body_weight_kg=50.0,
+            peak_impulse_current_ka=200.0,
+            down_conductor_radius_m=0.005,
+            earth_potential_rise_v=5000.0,
+            electrode_equivalent_radius_m=2.0,
+        )
+    )
+
+    cs = 1.0 - 0.09 * (1.0 - 100.0 / 3000.0) / (2.0 * 0.1 + 0.09)
+    kt = 0.116 / math.sqrt(0.5)
+    expected_touch_limit_v = (1000.0 + 1.5 * cs * 3000.0) * kt
+    expected_prospective_touch_v = 5000.0 - 5000.0 * 2.0 / 3.0
+    assert cs == pytest.approx(0.7, abs=1e-12)
+    assert result.tolerable_touch_voltage_v == pytest.approx(expected_touch_limit_v, abs=0.1)
+    assert result.prospective_touch_voltage_v == pytest.approx(
+        expected_prospective_touch_v, abs=0.1
+    )
+    assert result.touch_hazard_controlled is False
 
 
 def test_mitigation_flags_do_not_change_voltages():
@@ -241,8 +271,8 @@ def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
     difference D(x) = V(x) - V(x+1) is strictly decreasing in x, so its maximum is
     at x = 0 (the electrode perimeter). The engine must return that maximum, not
     V(1) - V(2). Audit reference case: GPR=1000 V, r_e=0.5 m, bare soil rho=200,
-    t_f=0.5 s, 50 kg -> k_t=0.116/sqrt(0.5)=0.164049; U_touch,tol=(1000+5.1*1*200)*k_t=331.38 V
-    (IEEE 80-2013 Eqs 30/31; pre-D-001 oracle used bogus 1.5 coefficient -> 213.30 V),
+    t_f=0.5 s, 50 kg -> k_t=0.116/sqrt(0.5)=0.164049; U_touch,tol=(1000+1.5*1*200)*k_t=213.26 V
+    (IEEE 80-2013 Eq. 30; 5.1 is the distinct Thevenin touch-circuit coefficient),
     U_step,tol=(1000+6*1*200)*k_t=360.90 V,
     V(0)=1000, V(1)=333.33, V(2)=200 -> true max step 666.67 V > 360.90 V,
     so the step hazard must be reported NOT controlled (the old V(1)-V(2)=133.3 V
@@ -262,10 +292,9 @@ def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
             electrode_equivalent_radius_m=0.5,
         )
     )
-    # Correct per IEEE 80-2013 Eqs (30)/(31): (1000 + 5.1*Cs*rho_s)*k_t
-    # = (1000 + 1020) * 0.116/sqrt(0.5) = 331.38 V.  Pre-D-001 oracle was
-    # 213.3 V (bogus 1.5 coefficient); original evidence in DEFECT_REGISTER D-001.
-    assert res.tolerable_touch_voltage_v == pytest.approx(331.4, abs=0.1)
+    # IEEE 80-2013 Eq. (30): (1000 + 1.5*Cs*rho_s)*k_t
+    # = (1000 + 300) * 0.116/sqrt(0.5) = 213.26 V.
+    assert res.tolerable_touch_voltage_v == pytest.approx(213.3, abs=0.1)
     assert res.tolerable_step_voltage_v == pytest.approx(360.9, abs=0.1)
     assert res.prospective_step_voltage_v == pytest.approx(666.7, abs=0.1)
     assert res.prospective_touch_voltage_v == pytest.approx(666.7, abs=0.1)

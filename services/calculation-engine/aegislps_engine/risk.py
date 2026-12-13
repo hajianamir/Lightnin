@@ -25,6 +25,7 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
         "structure_width_m",
         "structure_height_m",
         "ng_flashes_per_km2_year",
+        "ng_to_nsg_factor",
         "environmental_cd",
     ):
         val = getattr(inputs, name)
@@ -110,6 +111,9 @@ class RiskAssessmentInput(BaseModel):
 
     Parameters
     ----------
+    ng_to_nsg_factor : float
+        Conversion factor ``k`` for ``N_SG = k * N_G``. Defaults to 2.0 when
+        no lightning-location-system-specific factor is available (Annex A.1).
     structure_type : {"wood_masonry", "continuous_rc_or_metal_framework"}
         Structure construction category for ``P_S`` (Table B.4 NOTE 1, p. 57, default ``"wood_masonry"``).
     protection_variant : {"standard", "framework_natural_downconductor", "metal_roof_full_protection"}
@@ -136,7 +140,10 @@ class RiskAssessmentInput(BaseModel):
     structure_length_m: float
     structure_width_m: float
     structure_height_m: float
-    ng_flashes_per_km2_year: float  # Ground flash density Ng (> 0)
+    ng_flashes_per_km2_year: float  # Ground flash density N_G (> 0)
+    ng_to_nsg_factor: float = (
+        2.0  # Annex A.1 NOTE 1 default when strike-point density is derived from N_G
+    )
     environmental_cd: (
         float  # Location factor C_D (> 0; e.g. 1.0 isolated, 0.5 suburban, 0.25 urban)
     )
@@ -171,6 +178,7 @@ class RiskAssessmentInput(BaseModel):
         "structure_width_m",
         "structure_height_m",
         "ng_flashes_per_km2_year",
+        "ng_to_nsg_factor",
         "environmental_cd",
         "fire_risk_rf",
         "number_of_occupants",
@@ -263,8 +271,10 @@ class RiskManagementEngine:
             + 9.0 * np.pi * (height_m**2)
         )
 
-        # Expected direct strikes per year N_D = N_g * A_D * C_D * 10^-6
-        nd = inputs.ng_flashes_per_km2_year * ad * inputs.environmental_cd * 1e-6
+        # Annex A.1: estimate strike-point density N_SG = k * N_G when the
+        # location-system value is not supplied directly; Eq. (A.5) uses N_SG.
+        n_sg = inputs.ng_flashes_per_km2_year * inputs.ng_to_nsg_factor
+        nd = n_sg * ad * inputs.environmental_cd * 1e-6
 
         # IEC 62305-2:2024 Annex B Eq. (B.2): complete touch/step probability product.
         p_at_value = p_at_touch_step(

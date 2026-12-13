@@ -95,8 +95,8 @@ def main() -> int:
 
     results["engines"]["separation_distance"] = _timeit(run_separation, args.iterations)
 
-    # --- Touch/step (IEEE 80 impulse form) ---------------------------------
-    # IEEE 80-2013 audit reference case (see tests/test_touch_step_physics.py):
+    # --- Touch/step (IEEE 80 grounding-fault equation screen) ---------------
+    # This equation check does not validate lightning-impulse applicability.
     # GPR=1000 V, r_e=0.5 m, rho=200 ohm.m, t_f=0.5 s, 50 kg body mass.
     ts_input = TouchStepAssessmentInput(
         lps_class="III",
@@ -154,10 +154,10 @@ def main() -> int:
 
     # --- Independent oracles (from RESEARCH_BIBLIOGRAPHY §A) ---------------
     ts = ts_engine.evaluate(ts_input)
-    results["oracles"]["touch_step_331v"] = {
-        "expected_v": 331.4,
+    results["oracles"]["touch_step_ieee80_equation_only"] = {
+        "expected_v": 213.3,
         "actual_v": float(ts.tolerable_touch_voltage_v),
-        "match": abs(float(ts.tolerable_touch_voltage_v) - 331.38) < 0.5,
+        "match": abs(float(ts.tolerable_touch_voltage_v) - 213.26) < 0.5,
     }
     sep = run_separation()
     results["oracles"]["separation_positive_margin"] = {

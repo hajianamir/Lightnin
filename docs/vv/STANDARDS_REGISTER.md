@@ -13,11 +13,11 @@ Rule enforced throughout: **IEC, IEEE, NFPA and EN frameworks are never blended 
 | `docs/62305-2-2024.md` | IEC 62305-2:2024 | Table C.1 (risk params), **Table C.2 (loss factors — PARTIAL, see D-019)**, Table 3, Annex B (fire RF) |
 | `docs/62305-3-2024.md` | IEC 62305-3:2024 | §5.2.2.1/§5.2.2.2 (angle/rolling sphere), §5.2.2.4 (mesh a–f), §5.4.2.2 (earth ≤10 Ω Fig-5), Tables 2/5/7/8/9/10/11/12/13, §D.5.3.5.2.2 (0,2 Ω), §D.7.2.2 (inspection), Annex D.5.2.6.1 |
 | `docs/62305-4-2024.md` | IEC 62305-4:2024 | Annex H (Eqs H.1–H.3, Tables H.1–H.3, k_c = K_S1/2), §9.3.2.2, Annex E, SPD coordination C.2.6 |
-| `docs/80-2013.md` | IEEE Std 80-2013 | Eqs (30)/(31) touch/step (with the D-001 impulse-form disclosure), Eq (27)/(B.5) |
+| `docs/80-2013.md` | IEEE Std 80-2013 | Eqs (30)/(31) touch/step grounding-fault equations (D-001; 1.5 touch coefficient; impulse application BLOCKED), Eq (27)/(B.5) |
 | `docs/81-2025.md` | IEEE Std 81-2025 | Grounding-system testing context (reference only; not an oracle for implemented formulas) |
 | `docs/142-2007.md` | IEEE Std 142-2007 (Green Book) | Rod formula context; **strip formulas image-only → D-004 stays `not calculable`** |
 
-No standards text from these files is copied into any deliverable; only clause identifiers, anchors, and independently computed values are cited.
+No standards text from these files is copied into any deliverable; only clause identifiers, anchors, and independently computed values are cited. The bundled IEEE 80 OCR is visibly corrupted in the tolerable-touch equation and is not treated as the authority for the corrected coefficient.
 
 ## 2. Engineered profiles (`packages/standards-data/aegislps_standards/profiles.py`)
 

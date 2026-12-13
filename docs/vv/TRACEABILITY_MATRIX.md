@@ -1,6 +1,6 @@
 # Traceability Matrix (Deliverable 6)
 
-**Status:** VERIFIED (every implemented requirement traced clause → code → test; gaps carry explicit states)
+**Status:** NOT VERIFIED. D-001 touch/step lightning-impulse applicability and risk-loss traceability remain BLOCKED; see latest audit addendum.
 **Recorded:** 2026-12-12 · Oracle anchors: `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A and the Workspace anchor list.
 
 State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -21,19 +21,20 @@ State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCO
 | T-12 | IEC 62305-1:2024 Table 3 | Class peak currents 200/150/100 kA (first positive) | `risk.py` defaults, GUI UQ/nodal injections | Risk tests; GUI nodal payload comment + e2e | VERIFIED |
 | T-13 | IEC 62305-1:2024 Table D.2 | Material constants (ρ, α, c, density) for Al/steel/Cu/SS | `peec_thermal.py` | Exact-constant assertions +21.598 K oracle | VERIFIED |
 | T-14 | IEC 62305-1:2024 Table C.1 | W/R energy class values (10/5, 6/2, 5 MJ/Ω) | risk/thermal references | Bibliography §A values asserted where consumed | VERIFIED |
-| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test (fire_risk_level or fire_risk_rf) | VERIFIED |
+| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Partial risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test; risk remains incomplete and loss data partly blocked | BLOCKED (D-019 / partial scope) |
 | T-16 | IEC 62305-2:2024 Table C.2 | Typical mean loss factors | `risk_factors.py` | Row 1/2/4 l_t/l_d re-pinned tests; **row 3 l_t/l_d + all F/O cells unverifiable** | **BLOCKED (D-019)** |
 | T-17 | IEC 62305-4:2024 Annex H Eqs (H.1)–(H.3), Tables H.1–H.3 | Induced voltage, k_c = K_S1/2 | `induced_voltage.py` | `test_annex_h_induced_voltage.py` (52 tests) | VERIFIED |
 | T-18 | IEC 62305-4:2024 §9.3.2.2 / Annex E | LEMP SPD/coordination context | `spd_coordination.py`, `spd_multiservice.py` | Coordination cascade + C.2.6 topology tests | VERIFIED |
 | T-19 | IEC 62305-4:2024 C.2.6 | Multi-service metallic-port screening | `spd_multiservice.py` | `test_spd_multiservice_c26.py` | VERIFIED |
-| T-20 | IEEE Std 80-2013 Eqs (30)/(31) | Touch/step tolerable voltages (AC form) | `touch_step.py` impulse-labelled adaptation | 331.38 V audit oracle; IEEE-AC-not-for-lightning docstring ban | VERIFIED |
-| T-21 | IEEE Std 80-2013 Cl. 16.5.2 | Prospective step = max 1 m difference | `touch_step.py` | Monotonic-decay oracle test | VERIFIED |
+| T-20 | IEEE Std 80-2013 Eqs (30)/(31) | Touch/step tolerable voltages for grounding-fault model | `touch_step.py` | 1.5 touch / 6 step equations corrected; lightning-impulse application and garbled OCR remain unverified | BLOCKED (D-001 scope) |
+| T-21 | IEEE Std 80-2013 Cl. 16.5.2 | Prospective step = max 1 m difference in hemispherical screen | `touch_step.py` | Monotonic-decay arithmetic oracle; lightning-impulse applicability not established | BLOCKED (scope) |
 | T-22 | IEEE Std 142-2007 rod formula | Rod resistance context | `earth_rod_sizing.py` | Dwight self-test | VERIFIED |
 | T-23 | IEEE Std 142-2007 Table 4-5 (strip) | Flat-strip earth resistance | — (explicit gap) | None possible (image-only) | NOT CALCULABLE (D-004) |
 | T-24 | IEC 62561-4 / 62561-2 / 62561-5 / 62561-7 | Fastener force, coating µm, pit/backfill tables | Caller-supplied / indicative only | No fabricated defaults; statuses `LIMIT_EXCEEDED`/`SIZED_INDICATIVE_NOT_VERIFIED` | OUT OF SCOPE (tables unbundled) |
 | T-25 | NFPA 780 | Lightning protection system (NFPA framework) | Profile registered only | No calculations sourced | OUT OF SCOPE |
 | T-26 | IEC 62305-3:2024 Table 5 | Down-conductor spacing | spacing inputs in separation/BOM | Spacing tests | VERIFIED |
 | T-27 | Report integrity/reproducibility | Keyed HMAC seal + provenance | `docx_renderer.py`, `main.py` | `test_docx_report.py` seal/provenance tests | VERIFIED |
+| T-28 | IEC 62305-2:2024 Annex A.1 / Eq. (A.5) | Convert N_G to N_SG and use N_SG in N_D | `risk.py`, `comprehensive_risk.py` | Independent 30×20×15 m oracle and default-factor cross-engine/API tests | VERIFIED (limited) |
 
 ## Gaps register
 

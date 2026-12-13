@@ -223,19 +223,19 @@ def test_iec62305_2_risk_components():
     )
     res = engine.evaluate_r1_risk(inp)
     # IEC 62305-2:2024 Annex A: A_D = 40*25 + 6*20*65 + 9*pi*400 = 20109.7336 m^2,
-    # N_D = 2.5 * A_D * 1.0 * 1e-6 = 0.050274333882 /yr.
+    # N_SG = 2*N_G = 5.0 (Annex A.1 NOTE 1); N_D = N_SG*A_D*C_D*1e-6 = 0.100548667764 /yr.
     # Tables B.3-B.7 & C.2 (t_z/8760 = 2190/8760 = 0.25):
     # R_B = N_D * 2e-4 * (5e-2 * 0.25) = 1.2568583471e-7
     # R_C = N_D * 0.01 * (5e-4 * 0.25) = 6.2842917353e-8
     assert res.collection_area_ad_m2 == pytest.approx(20109.7, abs=0.1)
-    assert res.annual_strikes_nd == pytest.approx(0.050274333882, rel=1e-6)
-    assert res.risk_rb_physical_damage == pytest.approx(1.2568583471e-7, rel=1e-6)
-    assert res.risk_rc_internal_systems == pytest.approx(6.2842917353e-8, rel=1e-6)
+    assert res.annual_strikes_nd == pytest.approx(0.100548667764, rel=1e-6)
+    assert res.risk_rb_physical_damage == pytest.approx(2.5137166941e-7, rel=1e-6)
+    assert res.risk_rc_internal_systems == pytest.approx(1.2568583471e-7, rel=1e-6)
     # R_A = N_D * P_AT * L_T; Eq. (B.2) gives P_AT=0.02*1*0.01*1=2e-4
     # for Class I, no attested measures, concrete surface, and no verified TWS data.
     # L_T = 1e-2 * (t_z/8760) = 2.5e-3 for this fixture.
     assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
-    assert res.risk_ra_touch_step == pytest.approx(0.050274333882 * 2e-4 * (1e-2 * 0.25), rel=1e-6)
+    assert res.risk_ra_touch_step == pytest.approx(0.100548667764 * 2e-4 * (1e-2 * 0.25), rel=1e-6)
     assert res.risk_r1_loss_of_life == pytest.approx(
         res.risk_ra_touch_step + res.risk_rb_physical_damage + res.risk_rc_internal_systems
     )
