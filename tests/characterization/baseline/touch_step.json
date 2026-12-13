@@ -4,7 +4,7 @@
     "formula_trace": [
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
-      "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
+      "U_touch,tol = (1000 + 5.1 * C_s * rho_s) * k_t = (1000 + 5.1 * 1.000 * 100.000) * 0.702125 -> 1060.21 V",
       "U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = (1000 + 6 * 1.000 * 100.000) * 0.702125 -> 1123.40 V",
       "V(0) = GPR = 10000.00 V (electrode surface)",
       "V(1) = GPR * r_e / (r_e + 1) = 10000.00 * 2.0000 / (2.0000 + 1.0) -> 6666.67 V",
@@ -28,16 +28,16 @@
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,
     "tolerable_step_voltage_v": 1123.4,
-    "tolerable_touch_voltage_v": 807.4,
+    "tolerable_touch_voltage_v": 1060.2,
     "touch_hazard_controlled": false,
-    "touch_safety_margin_v": -2525.9
+    "touch_safety_margin_v": -2273.1
   },
   "physical_insulation_barrier": {
     "cs_clamp_note": null,
     "formula_trace": [
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
-      "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
+      "U_touch,tol = (1000 + 5.1 * C_s * rho_s) * k_t = (1000 + 5.1 * 1.000 * 100.000) * 0.702125 -> 1060.21 V",
       "U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = (1000 + 6 * 1.000 * 100.000) * 0.702125 -> 1123.40 V",
       "V(0) = GPR = 10000.00 V (electrode surface)",
       "V(1) = GPR * r_e / (r_e + 1) = 10000.00 * 2.0000 / (2.0000 + 1.0) -> 6666.67 V",
@@ -62,16 +62,16 @@
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,
     "tolerable_step_voltage_v": 1123.4,
-    "tolerable_touch_voltage_v": 807.4,
+    "tolerable_touch_voltage_v": 1060.2,
     "touch_hazard_controlled": false,
-    "touch_safety_margin_v": -2525.9
+    "touch_safety_margin_v": -2273.1
   },
   "restricted_access_perimeter": {
     "cs_clamp_note": null,
     "formula_trace": [
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
-      "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
+      "U_touch,tol = (1000 + 5.1 * C_s * rho_s) * k_t = (1000 + 5.1 * 1.000 * 100.000) * 0.702125 -> 1060.21 V",
       "U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = (1000 + 6 * 1.000 * 100.000) * 0.702125 -> 1123.40 V",
       "V(0) = GPR = 10000.00 V (electrode surface)",
       "V(1) = GPR * r_e / (r_e + 1) = 10000.00 * 2.0000 / (2.0000 + 1.0) -> 6666.67 V",
@@ -96,8 +96,8 @@
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,
     "tolerable_step_voltage_v": 1123.4,
-    "tolerable_touch_voltage_v": 807.4,
+    "tolerable_touch_voltage_v": 1060.2,
     "touch_hazard_controlled": false,
-    "touch_safety_margin_v": -2525.9
+    "touch_safety_margin_v": -2273.1
   }
 }

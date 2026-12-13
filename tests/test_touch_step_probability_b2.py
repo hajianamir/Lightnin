@@ -132,7 +132,9 @@ def test_both_risk_engines_apply_p_at_and_report_probability_basis():
     assert comprehensive.risk_components.is_r1_acceptable is None
     assert comprehensive.risk_assessment_complete is False
     assert comprehensive.status == "INDETERMINATE (unverified Annex A/B factors)"
-    assert any("fixed multipliers" in note for note in comprehensive.calculation_notes)
+    # D-002 disclosure: fabricated multipliers named + NOT CALCULABLE status.
+    assert any("0.1/0.5/0.2 multipliers" in note for note in comprehensive.calculation_notes)
+    assert any("NOT CALCULABLE" in note for note in comprehensive.calculation_notes)
     assert any("Table B.2 surface_type omitted" in note for note in comprehensive.calculation_notes)
 
 

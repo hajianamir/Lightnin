@@ -1,9 +1,10 @@
 """Keyed HMAC-SHA256 project integrity check (Step 4.3, H11).
 
 Standard basis:
-- `docs/37_P0-S2_OWNER_DECISION_BRIEF.md`, item R1: "HMAC is only an integrity
-  check with a shared key (NIST FIPS 198-1)" — the key must remain secret and
-  must never be embedded in source code.
+- HMAC is only an integrity check with a shared key (NIST FIPS 198-1), never a
+  digital signature — the key must remain secret and must never be embedded in
+  source code (owner decision R1, retained from the superseded decision brief;
+  see `docs/vv/DEFECT_REGISTER.md` D-014 for the report-seal wording).
 - Keyed HMAC-SHA256 construction per RFC 2104 / NIST FIPS 198-1 over canonical
   JSON (`sort_keys=True`, `separators=(",", ":")`, excluding `"checksum"` and
   `"updated_at"`).

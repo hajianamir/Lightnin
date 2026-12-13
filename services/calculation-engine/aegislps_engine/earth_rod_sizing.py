@@ -89,7 +89,9 @@ class EarthRodSizingInput(BaseModel):
 class EarthRodSizingResult(BaseModel):
     selected_material: str
     nominal_diameter_mm: float
-    coating_thickness_um: float
+    coating_thickness_um: float | None = None
+    """None: coating thickness is NOT VERIFIED — IEC 62561-2 is not bundled
+    in docs/, so no standard coating minimum can be asserted (D-017)."""
     unit_rod_length_m: float
     single_rod_resistance_ohm: float
     required_number_of_rods: int
@@ -106,63 +108,61 @@ class EarthRodSizingEngine:
     Advanced Multi-Material Earth Rod Sizing & Array Placement Engine.
 
     Standards:
-    - IEC 62561-2 Table 1 (Earth electrodes material, configuration and minimum dimensions).
-      IEC 62561-2 is NOT bundled in docs/; no material claims a verified standard minimum
-      diameter until the Table 1 values are available. See the notes in the module docstring.
-    - Dwight mutual coupling formula for multi-rod array interaction
-    - Inter-rod spacing rule (s >= 2 * L) to prevent severe resistance overlap shielding
-    - Permitted setback distances from building foundation (d >= 1.0 m).
+    - IEC 62305-3:2024 Table 8 (minimum earth-electrode dimensions): solid-round
+      earth-rod diameters Cu 15 mm, copper-coated steel 14 mm (12,7 mm permitted
+      in e.g. the United States), hot-dip-galvanized steel 14 mm, stainless
+      steel 15 mm.  (D-017: these replace the pre-fix claims of an
+      "IEC 62561-2 Table 1" minimum — IEC 62561-2 is NOT bundled in docs/.)
+    - Dwight single-rod resistance and multi-rod mutual-coupling array model.
+    - Inter-rod spacing s = 2 * L: MODELLING CHOICE for the mutual-coupling
+      array, NOT an IEC requirement (IEC 62305-3 §5.4.2.2 requires >= 2
+      electrodes for Type A arrangements but prescribes no spacing).
+    - Foundation setback distances are caller inputs (d >= 1.0 m validated).
 
     IEC_62561_2_SPECS has two diameter fields per material:
-      standard_min_dia_mm : IEC 62561-2 Table 1 minimum; None when unverified.
+      standard_min_dia_mm : IEC 62305-3:2024 Table 8 minimum (or None if unverified).
       applied_dia_mm      : commercial diameter used in the resistance calculation.
     """
 
     # Material specifications. Two diameter numbers are kept deliberately separate:
     #
-    #   standard_min_dia_mm  IEC 62561-2 Table 1 minimum, or None where the value has not
-    #                        been established against the primary source. IEC 62561-2 is
-    #                        NOT bundled in docs/, so no material claims a standard minimum
-    #                        until the table is available; see the class docstring.
+    #   standard_min_dia_mm  IEC 62305-3:2024 Table 8 minimum solid-round earth-rod
+    #                        diameter (D-017: previously None with claims pointing at
+    #                        the unbundled IEC 62561-2 Table 1).
     #   applied_dia_mm       The commercial diameter this engine actually uses for the
     #                        resistance calculation and reports as the nominal size.
+    #   coating/ corrosion/driveability claims: REMOVED (D-017) — IEC 62561-2 is not
+    #                        bundled, so coating thickness, pH suitability and
+    #                        driveability strings had no source; coating is reported
+    #                        as None (NOT VERIFIED) instead of an asserted number.
     #
-    # Conflating these two previously produced a user-facing statement, "Conforms to
-    # IEC 62561-2 Table 1 minimum diameter: 16.0 mm", asserting a standard minimum that
-    # the engine had never sourced. Applied diameters are unchanged, so no resistance
-    # result moves.
+    # Conflating applied vs standard minima previously produced "Conforms to
+    # IEC 62561-2 Table 1 minimum diameter: 16.0 mm" — a standard the engine had
+    # never sourced. Applied diameters are unchanged, so no resistance result moves.
     IEC_62561_2_SPECS: dict[str, dict] = {
         "copper_bonded_steel": {
-            "standard_min_dia_mm": None,
+            "standard_min_dia_mm": 14.0,  # IEC 62305-3:2024 Table 8 (12,7 mm in e.g. US)
             "applied_dia_mm": 16.0,  # commercial 5/8 in copper-bonded rod
-            "coating_type": "Electroplated copper coating",
-            "min_coating_um": 250.0,
-            "corrosion_resistance": "High (suitable for most soils pH 3-10)",
-            "driveability": "High tensile carbon steel core (> 600 N/mm2)",
+            "coating_type": "Electroplated copper coating (thickness NOT VERIFIED)",
+            "min_coating_um": None,
         },
         "solid_copper": {
-            "standard_min_dia_mm": None,
+            "standard_min_dia_mm": 15.0,  # IEC 62305-3:2024 Table 8
             "applied_dia_mm": 15.0,
             "coating_type": "Solid pure copper (Cu-ETP)",
-            "min_coating_um": 0.0,
-            "corrosion_resistance": "Very High",
-            "driveability": "Moderate (requires pre-drilling in rocky terrain)",
+            "min_coating_um": None,
         },
         "galvanized_steel": {
-            "standard_min_dia_mm": None,
+            "standard_min_dia_mm": 14.0,  # IEC 62305-3:2024 Table 8
             "applied_dia_mm": 20.0,
-            "coating_type": "Hot-dip zinc galvanization",
-            "min_coating_um": 50.0,
-            "corrosion_resistance": "Moderate (avoid acidic/clay soils)",
-            "driveability": "High",
+            "coating_type": "Hot-dip zinc galvanization (thickness NOT VERIFIED)",
+            "min_coating_um": None,
         },
         "stainless_steel": {
-            "standard_min_dia_mm": None,
+            "standard_min_dia_mm": 15.0,  # IEC 62305-3:2024 Table 8
             "applied_dia_mm": 16.0,
-            "coating_type": "Austenitic Stainless Steel (1.4571 / AISI 316Ti)",
-            "min_coating_um": 0.0,
-            "corrosion_resistance": "Maximum (ideal for chemical/marine environments)",
-            "driveability": "High",
+            "coating_type": "Stainless steel (grade NOT VERIFIED against 62561-2)",
+            "min_coating_um": None,
         },
     }
 
@@ -179,7 +179,9 @@ class EarthRodSizingEngine:
         # R1 = (rho / (2*pi*L)) * [ln(4L/r) - 1]
         r1 = single_vertical_rod_resistance(rho, l_rod, radius_m)
 
-        # Inter-rod spacing rule: s = 2 * L_rod
+        # Inter-rod spacing: s = 2 * L_rod — MODELLING CHOICE for the Dwight
+        # mutual-coupling array, NOT an IEC requirement (D-017).  IEC 62305-3
+        # §5.4.2.2 requires >= 2 electrodes for Type A arrangements only.
         s_spacing = 2.0 * l_rod
 
         # Iterate to determine required number of rods N with pairwise uniform-leakage mutual coupling
@@ -211,27 +213,39 @@ class EarthRodSizingEngine:
         standard_min_mm = mat_spec["standard_min_dia_mm"]
         if standard_min_mm is None:
             diameter_note = (
-                f"Applied rod diameter: {dia_mm:.1f} mm (commercial size; IEC 62561-2 "
-                "Table 1 minimum not verified in this build)."
+                f"Applied rod diameter: {dia_mm:.1f} mm (commercial size; no verified "
+                "standard minimum available in this build)."
             )
         elif dia_mm >= standard_min_mm:
             diameter_note = (
-                f"Applied rod diameter: {dia_mm:.1f} mm, not less than the IEC 62561-2 "
-                f"Table 1 minimum of {standard_min_mm:.1f} mm."
+                f"Applied rod diameter: {dia_mm:.1f} mm, not less than the IEC 62305-3:2024 "
+                f"Table 8 minimum of {standard_min_mm:.1f} mm (solid round earth rod)."
             )
         else:
             diameter_note = (
-                f"Applied rod diameter: {dia_mm:.1f} mm is BELOW the IEC 62561-2 Table 1 "
-                f"minimum of {standard_min_mm:.1f} mm."
+                f"Applied rod diameter: {dia_mm:.1f} mm is BELOW the IEC 62305-3:2024 "
+                f"Table 8 minimum of {standard_min_mm:.1f} mm (solid round earth rod)."
             )
 
+        coating_um = mat_spec["min_coating_um"]
         notes = [
             f"Electrode material: {inp.electrode_material.replace('_', ' ').title()}.",
             diameter_note,
-            f"Coating: {mat_spec['coating_type']} ({mat_spec['min_coating_um']} um).",
-            f"Single rod resistance: {r1:.2f} ohm.",
+            (
+                f"Coating: {mat_spec['coating_type']}."
+                if coating_um is None
+                else f"Coating: {mat_spec['coating_type']} ({coating_um} um)."
+            ),
+            "Coating thickness NOT VERIFIED: IEC 62561-2 is not bundled in docs/, so "
+            "no standard coating minimum is asserted (D-017).",
+            f"Single rod resistance: {r1:.2f} ohm (Dwight).",
             f"Total array: {n_rods} rods x {l_rod:.1f} m spaced at {s_spacing:.1f} m achieves R_tot = {r_array:.2f} ohm (Target <= {r_target:.1f} ohm).",
-            f"Foundation setback clearance: {setback:.1f} m verified.",
+            f"Inter-rod spacing s = 2 x L = {s_spacing:.1f} m is a MODELLING CHOICE for "
+            "the mutual-coupling array, not an IEC requirement (IEC 62305-3 §5.4.2.2 "
+            "requires >= 2 electrodes only).",
+            f"Foundation setback: caller input {setback:.1f} m (validated >= 0).",
+            f"Target resistance {r_target:.1f} ohm is a CALLER-SUPPLIED target, not a "
+            "standard limit; the pass/fail status below is scoped to that target only.",
         ]
 
         return EarthRodSizingResult(
@@ -247,6 +261,8 @@ class EarthRodSizingEngine:
             recommended_rod_coordinates=coords,
             material_compliance_notes=notes,
             status=(
-                "SIZED_AND_COMPLIANT" if r_array <= r_target else "ADDITIONAL_DEEP_WELL_REQUIRED"
+                "TARGET_RESISTANCE_MET_VS_USER_TARGET"
+                if r_array <= r_target
+                else "TARGET_NOT_MET_ADDITIONAL_ELECTRODES_OR_DEEPER_TREATMENT_REQUIRED"
             ),
         )

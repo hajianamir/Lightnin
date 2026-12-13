@@ -87,15 +87,23 @@ def test_a2_bom_validates_lps_class():
         with pytest.raises(ValueError):
             eng.generate_project_bom("Proj", bad_cls, 30.0, 20.0, 15.0, 4, 4)  # type: ignore[arg-type]
 
-    for cls, exp_vis, exp_elec in (
-        ("I", 1, 2),
-        ("II", 1, 2),
-        ("III", 2, 4),
-        ("IV", 2, 4),
-    ):
+    # D-012 oracle: IEC 62305-3:2024 §D.7.2.2 selectable defaults are
+    # 1 year visual / 3 years complete for ALL LPS classes (the pre-fix
+    # build's class-dependent 1/2 and 2/4 year schedule came from a
+    # fabricated "Table E.2"; original assertions retained in DEFECT_REGISTER).
+    for cls in ("I", "II", "III", "IV"):
         res = eng.generate_project_bom("Proj", cls, 30.0, 20.0, 15.0, 4, 4)
-        assert res.inspection_schedule[0].frequency_years == exp_vis
-        assert res.inspection_schedule[1].frequency_years == exp_elec
+        assert res.inspection_schedule[0].frequency_years == 1
+        assert res.inspection_schedule[1].frequency_years == 3
+        assert "§D.7.2.2" in res.inspection_schedule[0].clause
+        # 0,2 ohm scope is the air-termination -> bonding-bar path (§D.5.3.5.2.2)
+        assert "§D.5.3.5.2.2" in res.inspection_schedule[1].clause
+        assert "0,2 ohm" in res.inspection_schedule[1].criterion
+        # 10 ohm is the Figure-5 exemption criterion (§5.4.2.2), not a pass/fail
+        assert "§5.4.2.2" in res.inspection_schedule[2].clause
+        assert "NOT a universal pass/fail limit" in res.inspection_schedule[2].criterion
+        assert any("placeholder" in n.lower() for n in res.assumptions_notes)
+        assert not any("Table E.2" in n or "§E.7" in n for n in res.assumptions_notes)
 
 
 def test_a3_bom_validates_dimensions_and_project_name():

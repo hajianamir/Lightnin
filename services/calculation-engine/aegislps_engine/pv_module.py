@@ -259,20 +259,40 @@ class PVEngineeringModule:
 
         recommendations = []
         if is_isolated:
+            # D-018: the pre-fix text over-claimed "Isolated LPS achieved: No
+            # direct lightning current will enter PV framework" from a single
+            # distance comparison.
             recommendations.append(
-                "Isolated LPS achieved: No direct lightning current will enter PV framework."
+                f"Separation distance satisfied for this calculation "
+                f"({sep_m:.2f} m >= s = {s_req:.2f} m): direct lightning current into the "
+                "PV framework is not indicated BY THIS CALCULATION. This is not a "
+                "certified isolation claim — it depends on the completeness of the "
+                "kc and l inputs (see kc_source above)."
             )
             recommendations.append(
-                "Bond module frames to local equipotential earthing bar with 6 mm2 Cu."
+                "Bond PV metallic frames to the nearest bonding bar with >= 6 mm2 Cu "
+                "(IEC 62305-3:2024 Table 10: internal metal installations -> bonding bar; "
+                "Al >= 10 mm2, steel >= 16 mm2)."
+            )
+            recommendations.append(
+                "Bond the bonding bar to the earth-termination system with >= 16 mm2 Cu "
+                "(IEC 62305-3:2024 Table 9: bonding bars / bonding bar -> earth-termination; "
+                "Al >= 25 mm2, steel >= 50 mm2)."
             )
             requires_bonding_to_lps = False
         else:
             recommendations.append(
-                f"Separation distance violated (Actual: {sep_m:.2f}m < Req: {s_req:.2f}m). "
-                "Must directly bond PV metallic frame to external LPS conductor using 16 mm2 Cu conductor."
+                f"Separation distance violated (Actual: {sep_m:.2f}m < Req: {s_req:.2f}m): "
+                "bond the PV metallic frame to the LPS equipotential bonding system — "
+                "frame -> bonding bar with >= 6 mm2 Cu (IEC 62305-3:2024 Table 10) and "
+                "bonding bar -> earth-termination with >= 16 mm2 Cu (Table 9)."
             )
             recommendations.append(
-                "Install Type 1 (Class I) DC SPDs at inverter DC inputs due to direct flashover risk."
+                "Install DC SPDs tested to Class I (10/350 us) at the inverter DC inputs "
+                "due to the direct-flashover risk; SPD type selection is governed by "
+                "IEC 62305-4 SPD coordination and the SPD product standard "
+                "(IEC 61643-11/-12) — validate against the project threat parameters; "
+                "this recommendation is not an SPD certification (D-018)."
             )
             requires_bonding_to_lps = True
 

@@ -1,8 +1,9 @@
 {
   "actual_clearance_m": 0.85,
   "engineering_recommendations": [
-    "Isolated LPS achieved: No direct lightning current will enter PV framework.",
-    "Bond module frames to local equipotential earthing bar with 6 mm2 Cu.",
+    "Separation distance satisfied for this calculation (0.85 m >= s = 0.53 m): direct lightning current into the PV framework is not indicated BY THIS CALCULATION. This is not a certified isolation claim — it depends on the completeness of the kc and l inputs (see kc_source above).",
+    "Bond PV metallic frames to the nearest bonding bar with >= 6 mm2 Cu (IEC 62305-3:2024 Table 10: internal metal installations -> bonding bar; Al >= 10 mm2, steel >= 16 mm2).",
+    "Bond the bonding bar to the earth-termination system with >= 16 mm2 Cu (IEC 62305-3:2024 Table 9: bonding bars / bonding bar -> earth-termination; Al >= 25 mm2, steel >= 50 mm2).",
     "Route DC+ and DC- string cables in direct physical contact to minimize inductive loop area."
   ],
   "is_isolated_lps_sufficient": true,

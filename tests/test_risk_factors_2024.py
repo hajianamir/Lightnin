@@ -208,11 +208,17 @@ def test_p_spd_equal_across_sources_at_every_lpl_row():
 
 
 def test_table_c2_row1_very_high_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 1 (p. 73): Very high loss upper-bound defaults."""
+    """IEC 62305-2:2024 Table C.2, row 1 (p. 73): Very high loss defaults.
+
+    D-019 re-pin: the bundled OCR (docs/62305-2-2024.md L3370) shows L_T and
+    L_D both as the single value 10^-2 — the pre-fix l_d=1e-1 (claiming a
+    10^-2 – 10^-1 range) is retained in DEFECT_REGISTER D-019.  L_F*/L_O*
+    cells are NOT re-pinned (OCR interleaving) and keep pre-existing values.
+    """
     lv = loss("very_high")
     assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
         1e-2,
-        1e-1,
+        1e-2,  # was 1e-1 pre-D-019
         2e-1,
         2e-1,
         1e-2,
@@ -221,10 +227,15 @@ def test_table_c2_row1_very_high_upper_bound():
 
 
 def test_table_c2_row2_high_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 2 (p. 73): High loss upper-bound defaults."""
+    """IEC 62305-2:2024 Table C.2, row 2 (p. 73): High loss defaults.
+
+    D-019 re-pin: OCR (L3373) shows L_T = 10^-2 – 10^-1 -> upper bound 10^-1;
+    the pre-fix single 10^-2 was NON-CONSERVATIVE (original retained in
+    DEFECT_REGISTER D-019).
+    """
     lv = loss("high")
     assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        1e-2,
+        1e-1,  # was 1e-2 pre-D-019
         1e-1,
         1e-1,
         1e-1,
@@ -247,11 +258,15 @@ def test_table_c2_row3_normal_upper_bound():
 
 
 def test_table_c2_row4_low_upper_bound():
-    """IEC 62305-2:2024 Table C.2, row 4 (p. 73): Low loss upper-bound defaults."""
+    """IEC 62305-2:2024 Table C.2, row 4 (p. 73): Low loss defaults.
+
+    D-019 re-pin: OCR (L3383) shows L_T = L_D = 2×10^-3; pre-fix values
+    1e-2/1e-1 retained in DEFECT_REGISTER D-019.
+    """
     lv = loss("low")
     assert (lv.l_t, lv.l_d, lv.l_f1, lv.l_f2, lv.l_o1, lv.l_o2) == (
-        1e-2,
-        1e-1,
+        2e-3,  # was 1e-2 pre-D-019
+        2e-3,  # was 1e-1 pre-D-019
         2e-2,
         2e-2,
         1e-4,

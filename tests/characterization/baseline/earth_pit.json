@@ -5,12 +5,12 @@
   "conditioned_resistance_single_rod_ohm": 35.66,
   "en124_load_class": "Class A15 (15 kN)",
   "engineering_specifications": [
-    "Earth Inspection Pit: High-Density Polypropylene Inspection Pit with Anti-UV Lid (Class A15 (15 kN)) per IEC 62561-5.",
-    "Inner diameter: 250 mm, Depth: 260 mm with removable test disconnect clamp.",
+    "Earth Inspection Pit: High-Density Polypropylene Inspection Pit with Anti-UV Lid (Class A15 (15 kN)). Pit dimensions are INDICATIVE sizing choices — IEC 62561-5 is NOT bundled in docs/, so no 'per IEC 62561-5' claim is made (D-017).",
+    "Inner diameter: 250 mm, Depth: 260 mm with removable test disconnect clamp (inductive load-class label: EN 124 not bundled — verify against the supplied product datasheet).",
     "Backfill borehole: 100 mm diameter augered to depth 3.0 m.",
     "Required backfill material: carbon_gem (permanent_non_leaching).",
     "Required volume: 0.023 m3 (27.6 kg -> 2 x 25kg bags).",
-    "Electrode resistance improvement: 50.24 ohm -> 35.66 ohm (29.0% reduction)."
+    "Electrode resistance improvement: 50.24 ohm -> 35.66 ohm (29.0% reduction) — conditioned value depends on the backfill rho_c, which is an indicative product value, NOT a bundled standard value (D-017)."
   ],
   "is_pit_required": true,
   "number_of_25kg_bags": 2,
@@ -18,6 +18,6 @@
   "pit_inner_diameter_mm": 250.0,
   "pit_type": "High-Density Polypropylene Inspection Pit with Anti-UV Lid",
   "resistance_reduction_percentage": 29.0,
-  "status": "SIZED_AND_VERIFIED",
+  "status": "SIZED_INDICATIVE_NOT_VERIFIED",
   "unconditioned_resistance_single_rod_ohm": 50.24
 }

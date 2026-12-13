@@ -260,7 +260,8 @@ def test_a5_surface_layer_resistivity_accept_without_floors():
         )
         cs_exact = 1.0 - 0.09 * (1.0 - 100.0 / rho_s) / (2.0 * 0.05 + 0.09)
         kt = 0.157 / math.sqrt(0.05)
-        expected_touch = round((1000.0 + 1.5 * cs_exact * rho_s) * kt, 1)
+        # IEEE Std 80-2013 Eq. (30)/(31): touch term 5.1*C_s*rho_s (D-001).
+        expected_touch = round((1000.0 + 5.1 * cs_exact * rho_s) * kt, 1)
         assert res.tolerable_touch_voltage_v == expected_touch
 
 

@@ -496,7 +496,8 @@ def test_c1_to_c4_earth_pit_validation_and_unclamped():
         res_area = EarthPitEngine().evaluate_earth_pit_and_backfill(
             EarthPitSizingInput(**{**_valid_earth_pit_kwargs(), "traffic_loading_area": area})
         )
-        assert res_area.status == "SIZED_AND_VERIFIED"
+        # D-017: indicative sizing, not standards-verified (original in register).
+        assert res_area.status == "SIZED_INDICATIVE_NOT_VERIFIED"
     no_area = _valid_earth_pit_kwargs()
     no_area.pop("traffic_loading_area")
     with pytest.raises(ValueError):
@@ -743,14 +744,17 @@ def test_http_endpoints_reject_empty_422_and_accept_valid_200():
         json=_valid_earth_pit_kwargs(),
     )
     assert resp_pit.status_code == 200
-    assert resp_pit.json()["status"] == "SIZED_AND_VERIFIED"
+    # D-017: original "SIZED_AND_VERIFIED" retained in DEFECT_REGISTER.
+    assert resp_pit.json()["status"] == "SIZED_INDICATIVE_NOT_VERIFIED"
 
     resp_rod = client.post(
         "/api/v1/calculations/earth-rod-sizing",
         json=_valid_earth_rod_kwargs(),
     )
     assert resp_rod.status_code == 200
-    assert resp_rod.json()["status"] == "SIZED_AND_COMPLIANT"
+    # D-017: status now scoped to the user-supplied target (original
+    # "SIZED_AND_COMPLIANT" retained in DEFECT_REGISTER D-017).
+    assert resp_rod.json()["status"] == "TARGET_RESISTANCE_MET_VS_USER_TARGET"
 
 
 def test_d6_foundation_shape_guard_discloses_degenerate_footprints():

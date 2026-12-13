@@ -321,7 +321,9 @@ class RiskManagementEngine:
 
         loss_vals = loss(inputs.loss_category)
         t_occupancy = inputs.time_in_structure_hours_per_year / 8760.0
-        l_t = 1e-2 * t_occupancy  # L_T kept unchanged per Step 2.5 scope
+        # D-003: L_T must come from Table C.2 via the loss category, not a
+        # hardcoded 1e-2 (same source as L_F1/L_O1 below).
+        l_t = loss_vals.l_t * t_occupancy
         l_f = loss_vals.l_f1 * t_occupancy
         l_o = loss_vals.l_o1 * t_occupancy
 

@@ -99,8 +99,12 @@ def test_tolerable_limit_formula_oracle():
     rho_s = 100.0
     c_s = 1.0
 
+    # Independent oracle: IEEE Std 80-2013 Eqs (30)/(31) — touch term is
+    # 5.1*C_s*rho_s, step term is 6.0*C_s*rho_s (docs/80-2013.md L1600-1635).
+    # D-001: the pre-fix oracle used 1.5 for touch; that value does not appear
+    # in IEEE Std 80-2013. Original wrong oracle retained in DEFECT_REGISTER D-001.
     k_t_70 = 0.157 / math.sqrt(t_f)
-    expected_touch_70 = (1000.0 + 1.5 * c_s * rho_s) * k_t_70
+    expected_touch_70 = (1000.0 + 5.1 * c_s * rho_s) * k_t_70
     expected_step_70 = (1000.0 + 6.0 * c_s * rho_s) * k_t_70
 
     res_70 = engine.evaluate(
@@ -120,7 +124,7 @@ def test_tolerable_limit_formula_oracle():
     assert res_70.tolerable_step_voltage_v == pytest.approx(expected_step_70, abs=0.1)
 
     k_t_50 = 0.116 / math.sqrt(t_f)
-    expected_touch_50 = (1000.0 + 1.5 * c_s * rho_s) * k_t_50
+    expected_touch_50 = (1000.0 + 5.1 * c_s * rho_s) * k_t_50
     res_50 = engine.evaluate(
         TouchStepAssessmentInput(
             lps_class="I",
@@ -237,7 +241,9 @@ def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
     difference D(x) = V(x) - V(x+1) is strictly decreasing in x, so its maximum is
     at x = 0 (the electrode perimeter). The engine must return that maximum, not
     V(1) - V(2). Audit reference case: GPR=1000 V, r_e=0.5 m, bare soil rho=200,
-    t_f=0.5 s, 50 kg -> U_touch,tol=213.30 V, U_step,tol=360.90 V,
+    t_f=0.5 s, 50 kg -> k_t=0.116/sqrt(0.5)=0.164049; U_touch,tol=(1000+5.1*1*200)*k_t=331.38 V
+    (IEEE 80-2013 Eqs 30/31; pre-D-001 oracle used bogus 1.5 coefficient -> 213.30 V),
+    U_step,tol=(1000+6*1*200)*k_t=360.90 V,
     V(0)=1000, V(1)=333.33, V(2)=200 -> true max step 666.67 V > 360.90 V,
     so the step hazard must be reported NOT controlled (the old V(1)-V(2)=133.3 V
     convention wrongly reported it controlled).
@@ -256,7 +262,10 @@ def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
             electrode_equivalent_radius_m=0.5,
         )
     )
-    assert res.tolerable_touch_voltage_v == pytest.approx(213.3, abs=0.1)
+    # Correct per IEEE 80-2013 Eqs (30)/(31): (1000 + 5.1*Cs*rho_s)*k_t
+    # = (1000 + 1020) * 0.116/sqrt(0.5) = 331.38 V.  Pre-D-001 oracle was
+    # 213.3 V (bogus 1.5 coefficient); original evidence in DEFECT_REGISTER D-001.
+    assert res.tolerable_touch_voltage_v == pytest.approx(331.4, abs=0.1)
     assert res.tolerable_step_voltage_v == pytest.approx(360.9, abs=0.1)
     assert res.prospective_step_voltage_v == pytest.approx(666.7, abs=0.1)
     assert res.prospective_touch_voltage_v == pytest.approx(666.7, abs=0.1)

@@ -606,7 +606,7 @@ def test_c7_c8_c9_c10_mesh_method_accept():
         has_perimeter_conductor=True,
     )
     res = MeshMethodEngine().validate_mesh_design(inp)
-    assert res.status == "COMPLIANT"
+    assert res.status == "PASS"
 
 
 @pytest.mark.parametrize("bad_n", [True, False, 0, -3, 1.5, "12"])

@@ -274,7 +274,11 @@ class DesignOptimizationEngine:
                 f"roof_height_m + 5.0 ({inp.roof_height_m + 5.0} m) exceeds 2 * R ({2.0 * r} m)."
             )
 
-        np.random.seed(inp.random_seed)
+        # D-010: use a local RandomState instead of np.random.seed, which
+        # mutated the process-global RNG state.  RandomState preserves the
+        # exact legacy MT19937 stream (same seeded draws as the pre-fix build)
+        # without touching global state.
+        rng = np.random.RandomState(inp.random_seed)
         rs = RollingSphereEngine(r)
         min_x, min_y, max_x, max_y = inp.building_bounds
         if not (min_x < max_x and min_y < max_y):
@@ -320,13 +324,13 @@ class DesignOptimizationEngine:
         # Simulated annealing search
         for step in range(inp.iterations):
             temp_rods = list(current_rods)
-            mutation_choice = np.random.choice(["move", "height", "add", "remove"])
+            mutation_choice = rng.choice(["move", "height", "add", "remove"])
 
             if mutation_choice == "move" and temp_rods:
-                idx = np.random.randint(len(temp_rods))
+                idx = rng.randint(len(temp_rods))
                 old_rod = temp_rods[idx]
-                new_x = float(np.clip(old_rod.x + np.random.uniform(-2.0, 2.0), min_x, max_x))
-                new_y = float(np.clip(old_rod.y + np.random.uniform(-2.0, 2.0), min_y, max_y))
+                new_x = float(np.clip(old_rod.x + rng.uniform(-2.0, 2.0), min_x, max_x))
+                new_y = float(np.clip(old_rod.y + rng.uniform(-2.0, 2.0), min_y, max_y))
                 temp_rods[idx] = CandidateRod(
                     id=old_rod.id,
                     x=new_x,
@@ -336,16 +340,16 @@ class DesignOptimizationEngine:
                 )
 
             elif mutation_choice == "height" and temp_rods:
-                idx = np.random.randint(len(temp_rods))
+                idx = rng.randint(len(temp_rods))
                 old_rod = temp_rods[idx]
-                new_h = float(np.clip(old_rod.height_m + np.random.uniform(-0.5, 1.0), 1.5, 5.0))
+                new_h = float(np.clip(old_rod.height_m + rng.uniform(-0.5, 1.0), 1.5, 5.0))
                 temp_rods[idx] = CandidateRod(
                     id=old_rod.id, x=old_rod.x, y=old_rod.y, z=old_rod.z, height_m=new_h
                 )
 
             elif mutation_choice == "add" and len(temp_rods) < inp.max_candidate_rods:
-                rx = float(np.random.uniform(min_x, max_x))
-                ry = float(np.random.uniform(min_y, max_y))
+                rx = float(rng.uniform(min_x, max_x))
+                ry = float(rng.uniform(min_y, max_y))
                 temp_rods.append(
                     CandidateRod(
                         id=f"rod-opt-{step}",
@@ -357,7 +361,7 @@ class DesignOptimizationEngine:
                 )
 
             elif mutation_choice == "remove" and len(temp_rods) > 2:
-                idx = np.random.randint(len(temp_rods))
+                idx = rng.randint(len(temp_rods))
                 temp_rods.pop(idx)
 
             cur_cov, cur_pct = evaluate_coverage(temp_rods)
@@ -371,7 +375,7 @@ class DesignOptimizationEngine:
 
             # Objective: Maximize coverage, minimize rod count
             score_delta = (cur_cov - current_covered) - 0.2 * (len(temp_rods) - len(current_rods))
-            if score_delta > 0 or np.exp(score_delta / max(1e-4, temperature)) > np.random.rand():
+            if score_delta > 0 or np.exp(score_delta / max(1e-4, temperature)) > rng.rand():
                 current_rods = temp_rods
                 current_covered = cur_cov
                 current_pct = cur_pct

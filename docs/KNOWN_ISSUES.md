@@ -1,5 +1,12 @@
 # Known Issues Register
 
+> **Cleanup note (2026-12-13):** the audit-cycle source documents (`docs/audits/`,
+> `docs/32`–`docs/38`) were removed as superseded by the verification package in
+> `docs/vv/`. Historical path references inside the rows below point to those
+> removed files and are retained only as a record of where each finding was
+> originally documented; the current verification status lives in
+> `docs/vv/DEFECT_REGISTER.md`.
+
 This register tracks all known engineering, mathematical-formulation, security, build, integration, and test findings identified in the AegisLPS codebase review, recording each finding's base ID, severity, affected module or file(s), current remediation status, and planned remediation step.
 
 > Status `open` means the finding is not yet fixed in code. A finding can be documented-as-unverified (step 0.3) and still be `open`.

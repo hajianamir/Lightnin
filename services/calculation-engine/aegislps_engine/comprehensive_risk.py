@@ -400,15 +400,25 @@ class ComprehensiveRiskInput(BaseModel):
 
 
 class Risk8Components(BaseModel):
+    """IEC 62305-2:2024 Table 3 component display.
+
+    ``None`` means NOT CALCULABLE in this build: the component requires Annex B
+    probability parameters (P_M, P_U, P_V, P_W, P_Z, P_I, P_e, P_PM, P_PU, ...)
+    that are not implemented, so no number is reported for it (D-002: the
+    pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers).
+    """
+
     r_a_touch_step: float
     r_b_physical_damage: float
     r_c_internal_surges: float
-    r_m_magnetic_pulse: float
-    r_u_touch_voltage_service: float
-    r_v_physical_damage_service: float
-    r_w_internal_surges_service: float
-    r_z_incoming_telecom: float
+    r_m_magnetic_pulse: float | None = None
+    r_u_touch_voltage_service: float | None = None
+    r_v_physical_damage_service: float | None = None
+    r_w_internal_surges_service: float | None = None
+    r_z_incoming_telecom: float | None = None
     total_risk_r1: float
+    """Sum of the calculable components only (R_A + R_B + R_C)."""
+    not_calculable_components: list[str] = Field(default_factory=list)
     tolerable_risk_rt: float = 1e-5
     is_r1_acceptable: bool | None
 
@@ -557,9 +567,10 @@ class ComprehensiveRisk2024Engine:
             tws_protective_actions_activated=inp.tws_protective_actions_activated,
             tws_lead_time_sufficient=inp.tws_lead_time_sufficient,
         )
-        p_lps_service = p_lps(inp.lps_class, inp.protection_variant)
-
         # Shared IEC 62305-2:2024 factors from risk_factors.py
+        # (p_lps for services is folded into p_at_touch_step via Eq. (B.2); a
+        # standalone P_LPS service term is only needed once R_U becomes
+        # calculable — see D-002.)
         if inp.fire_risk_level is None and inp.fire_risk_rf is None:
             raise ValueError(
                 "Either fire_risk_level or fire_risk_rf is required for risk evaluation."
@@ -582,60 +593,60 @@ class ComprehensiveRisk2024Engine:
             spd_coordinated=inp.has_coordinated_spd,
             source="S1",
         )
-        pspd_s2 = p_spd(
-            lps_class=inp.lps_class,
-            spd_present=inp.has_coordinated_spd,
-            spd_coordinated=inp.has_coordinated_spd,
-            source="S2",
-        )
-        pspd_s3 = p_spd(
-            lps_class=inp.lps_class,
-            spd_present=inp.has_coordinated_spd,
-            spd_coordinated=inp.has_coordinated_spd,
-            source="S3",
-        )
-        pspd_s4 = p_spd(
-            lps_class=inp.lps_class,
-            spd_present=inp.has_coordinated_spd,
-            spd_coordinated=inp.has_coordinated_spd,
-            source="S4",
-        )
+        # P_SPD for S2/S3/S4 is intentionally not computed here: the components
+        # that would consume it (R_M/R_W/R_Z) are NOT CALCULABLE until their
+        # full Annex B probability products are implemented (D-002).
 
         t_occupancy = inp.time_in_structure_hours_per_year / 8760.0
         loss_vals = loss(inp.loss_category)
 
-        # Table C.2 L_T upper bound; occupancy is per Clause B.11 Eq. (B.14).
-        # TWS probability credit is already included in P_AT via Annex B Eq. (B.2).
-        l_a = 1e-2 * t_occupancy
+        # Table C.2 L_T (via loss category) and L_F1/L_O1; occupancy per Clause
+        # B.11 Eq. (B.14).  TWS probability credit is already included in P_AT
+        # via Annex B Eq. (B.2).  (D-003: L_T is no longer hardcoded.)
+        l_a = loss_vals.l_t * t_occupancy
         l_b = loss_vals.l_f1 * t_occupancy
         l_c = loss_vals.l_o1 * t_occupancy
 
-        # Compute all 8 components (other R_M/R_U/R_V/R_W/R_Z constants kept unchanged per Step 2.5 scope)
+        # Calculable components per IEC 62305-2:2024 Table 3 with implemented
+        # Annex A frequencies and Annex B probabilities.
         r_a = float(nd * p_at_value * l_a)
         r_b = float(nd * pb_val * l_b)
         r_c = float(nd * pspd_s1 * l_c)
-        r_m = float(nd * 0.1 * pspd_s2 * l_c)
 
-        r_u = float(nl * p_lps_service * l_a * 0.5)
-        r_v = float(nl * pb_val * l_b * 0.5)
-        r_w = float(nl * pspd_s3 * l_c * 0.5)
-        r_z = float(nl * 0.2 * pspd_s4 * l_c * 0.5)
+        # D-002: R_M/R_U/R_V/R_W/R_Z require Annex B probability products that
+        # are not implemented (P_M, P_U, P_V, P_W, P_Z, P_I, P_e, P_PM, P_PU,
+        # P_PV*, ...).  Per the brief they are reported as NOT CALCULABLE
+        # (None) instead of the pre-fix fabricated 0.1/0.5/0.2 multiplier values.
+        r_m = None
+        r_u = None
+        r_v = None
+        r_w = None
+        r_z = None
+        not_calculable = [
+            "R_M (needs P_M, P_PM per Table 3)",
+            "R_U (needs P_U, P_PU per Table 3)",
+            "R_V (needs P_V, P_PV1/P_PV2 per Table 3)",
+            "R_W (needs P_W, P_I per Table 3)",
+            "R_Z (needs P_Z, P_I per Table 3)",
+        ]
 
-        total_r1 = float(r_a + r_b + r_c + r_m + r_u + r_v + r_w + r_z)
+        total_r1 = float(r_a + r_b + r_c)
         rt = 1e-5
         acceptable = total_r1 <= rt
 
+        # Preliminary heuristics over calculable components only (thresholds
+        # 0.4/0.2 x R_T are engineering heuristics, not standard clauses).
         mitigations = []
         if not acceptable:
-            if (r_b + r_v) > 0.4 * rt:
+            if r_b > 0.4 * rt:
                 mitigations.append(
                     "Upgrade structural LPS to Class I and install automated extinguishing systems."
                 )
-            if (r_c + r_w + r_m + r_z) > 0.4 * rt:
+            if r_c > 0.4 * rt:
                 mitigations.append(
                     "Install coordinated Type 1 + Type 2 SPDs at line entrance and distribution boards."
                 )
-            if (r_a + r_u) > 0.2 * rt:
+            if r_a > 0.2 * rt:
                 mitigations.append(
                     "Apply 5cm asphalt or gravel surface layer around down conductors."
                 )
@@ -650,17 +661,20 @@ class ComprehensiveRisk2024Engine:
             r_w_internal_surges_service=r_w,
             r_z_incoming_telecom=r_z,
             total_risk_r1=total_r1,
+            not_calculable_components=not_calculable,
             tolerable_risk_rt=rt,
             is_r1_acceptable=None,
         )
 
         assessment_limitations = [
-            "R1 status is indeterminate: the displayed eight-component sum is provisional. "
-            "R_M/R_U/R_V/R_W/R_Z still contain unverified fixed multipliers (0.1/0.5/0.2), "
-            "and their Annex A event frequencies and Annex B probability products are not "
-            "fully implemented. Do not use this sum to establish compliance with R_T.",
-            "Mitigation suggestions are preliminary because the displayed R1 component sum "
-            "is not a complete standards-verified assessment.",
+            "R1 status is indeterminate: only R_A + R_B + R_C are calculable in this "
+            "build. R_M/R_U/R_V/R_W/R_Z are reported as NOT CALCULABLE because their "
+            "Annex B probability products (Table 3) are not implemented; the pre-fix "
+            "build reported fabricated values from fixed 0.1/0.5/0.2 multipliers "
+            "(defect D-002). Do not use the partial sum to establish compliance "
+            "with R_T.",
+            "Mitigation suggestions are preliminary because the displayed R1 component "
+            "sum is partial and not a complete standards-verified assessment.",
         ]
 
         return ComprehensiveRiskResult(

@@ -137,10 +137,19 @@ def test_m5_n1_isolated_limitation_is_disclosed():
 
 
 def test_m7_no_material_claims_a_verified_standard_minimum():
-    """IEC 62561-2 is not bundled, so nothing may assert a verified Table 1 minimum."""
+    """D-017: minima are now sourced from IEC 62305-3:2024 Table 8 (bundled),
+    NEVER from the unbundled IEC 62561-2 Table 1 (original assertion that all
+    minima must be None is retained in DEFECT_REGISTER D-017 — it predated the
+    Table 8 sourcing)."""
+    expected = {
+        "copper_bonded_steel": 14.0,  # copper-coated steel
+        "solid_copper": 15.0,
+        "galvanized_steel": 14.0,
+        "stainless_steel": 15.0,
+    }
     for material, spec in EarthRodSizingEngine.IEC_62561_2_SPECS.items():
-        assert spec["standard_min_dia_mm"] is None, material
-        assert spec["applied_dia_mm"] > 0.0, material
+        assert spec["standard_min_dia_mm"] == expected[material], material
+        assert spec["applied_dia_mm"] >= expected[material], material
 
 
 def test_m7_note_reports_applied_diameter_without_conformance_claim():
@@ -148,8 +157,11 @@ def test_m7_note_reports_applied_diameter_without_conformance_claim():
 
     joined = "\n".join(result.material_compliance_notes)
     assert "Conforms to IEC 62561-2" not in joined
+    assert "IEC 62561-2 Table 1" not in joined
     assert "Applied rod diameter: 16.0 mm" in joined
-    assert "not verified in this build" in joined
+    # D-017: conformance now cites the sourced Table 8 minimum instead of
+    # the pre-fix "not verified in this build" (original in DEFECT_REGISTER).
+    assert "IEC 62305-3:2024 Table 8 minimum of 14.0 mm" in joined
 
 
 def test_m7_applied_diameter_and_resistance_are_unchanged():
@@ -157,11 +169,12 @@ def test_m7_applied_diameter_and_resistance_are_unchanged():
     result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
 
     assert result.nominal_diameter_mm == 16.0
-    assert result.status == "SIZED_AND_COMPLIANT"
+    # D-017: scoped to the user-supplied target (original retained in register).
+    assert result.status == "TARGET_RESISTANCE_MET_VS_USER_TARGET"
 
 
 def test_m7_note_flags_applied_below_a_verified_minimum(monkeypatch):
-    """If a verified Table 1 minimum is entered later, a too-small rod is flagged."""
+    """If a verified Table 8 minimum is raised, a too-small rod is flagged."""
     specs = EarthRodSizingEngine.IEC_62561_2_SPECS
     monkeypatch.setitem(
         specs, "copper_bonded_steel", {**specs["copper_bonded_steel"], "standard_min_dia_mm": 25.0}
@@ -170,7 +183,7 @@ def test_m7_note_flags_applied_below_a_verified_minimum(monkeypatch):
     result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
 
     assert any(
-        "BELOW the IEC 62561-2 Table 1 minimum" in n for n in result.material_compliance_notes
+        "BELOW the IEC 62305-3:2024 Table 8 minimum" in n for n in result.material_compliance_notes
     )
 
 
@@ -183,6 +196,6 @@ def test_m7_note_confirms_compliance_when_applied_meets_minimum(monkeypatch):
     result = EarthRodSizingEngine().size_earth_rod_system(EarthRodSizingInput(**_rod_kwargs()))
 
     assert any(
-        "not less than the IEC 62561-2 Table 1 minimum" in n
+        "not less than the IEC 62305-3:2024 Table 8 minimum" in n
         for n in result.material_compliance_notes
     )

@@ -131,10 +131,38 @@ def test_conductor_adiabatic_heating_and_lorentz_force():
     )
 
     # Ampère parallel-filament force per unit length (docs/35 §3.2) for IEC 62305-1:2024
-    # Table 3 Class I peak current I = 200 kA split equally across two paths (i_1 = i_2 = 100 kA)
+    # Table C.1 Class I peak current I = 200 kA split equally across two paths (i_1 = i_2 = 100 kA)
     # at d = 0.1 m: F/L = (mu_0 / (2*pi)) * i_1 * i_2 / d = 2e-7 * (1e5)^2 / 0.1 = 20000.0 N/m.
-    assert res.thermal_stress_safe is True
+    # D-008/D-009: without caller-supplied limits there is NO pass/fail verdict.
+    assert res.thermal_stress_safe is None
+    assert res.max_permitted_temp_c is None
+    assert res.recommended_fastener_spacing_m is None
+    assert res.status == "TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED"
     assert res.peak_repulsive_force_n_per_m == pytest.approx(20000.0, rel=1e-6)
+
+    # Independent oracle for Eq. (D.7) with Table D.2 copper constants:
+    # W/R = 10 MJ/ohm (Table C.1, Class I), q = 50 mm2, rho_0 = 17.8e-9,
+    # alpha = 3.92e-3, gamma = 8920, C_w = 385, theta_0 = 20 degC.
+    w_r = 10.0e6
+    q_m2 = 50.0e-6
+    exponent = (w_r * 3.92e-3 * 17.8e-9) / ((q_m2**2) * 8920.0 * 385.0)
+    expected_rise = (1.0 / 3.92e-3) * (math.exp(exponent) - 1.0)
+    # Result field is rounded to 0.1 K.
+    assert res.adiabatic_temp_rise_delta_theta_k == pytest.approx(expected_rise, abs=0.05)
+    assert res.final_temperature_c == pytest.approx(20.0 + expected_rise, abs=0.05)
+
+    # With an explicit caller-supplied limit the verdict becomes calculable.
+    res_limited = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+        props,
+        lps_class="I",
+        parallel_conductor_spacing_m=0.1,
+        max_permitted_temperature_c=10_000.0,
+        fastener_holder_capacity_n=500.0,
+    )
+    assert res_limited.thermal_stress_safe is True
+    assert res_limited.status == "WITHIN_USER_SUPPLIED_LIMIT"
+    assert res_limited.max_permitted_temp_c == 10_000.0
+    assert res_limited.recommended_fastener_spacing_m is not None
 
 
 def test_arbitrary_mesh_rolling_sphere_protection():
@@ -197,22 +225,22 @@ def test_comprehensive_risk_2024_8_components():
     # this legacy service-line multiplier remains separately disclosed as unresolved.
     # No TWS performance values were supplied, so the old C_TWS=0.2 credit is not applied.
     assert res.collection_area_al_services_m2 == pytest.approx(20000.0, abs=0.1)
-    assert comp.r_u_touch_voltage_service == pytest.approx(
-        5.0 * 20000.0 * 1e-6 * 0.02 * 1e-2 * 0.5, rel=1e-6
-    )
-    # This confirms the engine's displayed eight-term subtotal only; it is not the complete 2024 risk-component set.
-    _components_sum = (
-        comp.r_a_touch_step
-        + comp.r_b_physical_damage
-        + comp.r_c_internal_surges
-        + comp.r_m_magnetic_pulse
-        + comp.r_u_touch_voltage_service
-        + comp.r_v_physical_damage_service
-        + comp.r_w_internal_surges_service
-        + comp.r_z_incoming_telecom
-    )
+    # D-002: R_U is NOT CALCULABLE (None) until its Annex B probabilities
+    # (P_U, P_PU) are implemented; the pre-fix engine reported a fabricated
+    # value from a fixed 0.5 multiplier (original assertion retained in
+    # DEFECT_REGISTER D-002).
+    assert comp.r_u_touch_voltage_service is None
+    assert comp.r_m_magnetic_pulse is None
+    assert comp.r_v_physical_damage_service is None
+    assert comp.r_w_internal_surges_service is None
+    assert comp.r_z_incoming_telecom is None
+    # Total covers the calculable components only (R_A + R_B + R_C).
+    _components_sum = comp.r_a_touch_step + comp.r_b_physical_damage + comp.r_c_internal_surges
     assert comp.total_risk_r1 == pytest.approx(_components_sum, rel=1e-12)
     assert comp.is_r1_acceptable is None
     assert res.risk_assessment_complete is False
     assert res.status == "INDETERMINATE (unverified Annex A/B factors)"
-    assert any("fixed multipliers" in note for note in res.calculation_notes)
+    # Disclosure must still call out the pre-fix fabricated multipliers (D-002)
+    # and the NOT CALCULABLE replacement.
+    assert any("0.1/0.5/0.2 multipliers" in note for note in res.calculation_notes)
+    assert any("NOT CALCULABLE" in note for note in res.calculation_notes)

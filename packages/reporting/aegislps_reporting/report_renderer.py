@@ -1,4 +1,6 @@
+import hashlib
 import io
+import json
 
 from aegislps_domain.models import (
     CalculationStatus,
@@ -11,9 +13,20 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+def _input_fingerprint(project: Project) -> str:
+    """SHA-256 over the canonical JSON of the project payload (D-015:
+    lets any third party re-hash the same input and reproduce this report)."""
+    payload = json.dumps(project.model_dump(), sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 class ReportRenderer:
     @staticmethod
-    def render_pdf_report(project: Project, results: list[SeparationCalculationResult]) -> bytes:
+    def render_pdf_report(
+        project: Project,
+        results: list[SeparationCalculationResult],
+        provenance: dict[str, str] | None = None,
+    ) -> bytes:
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(
             buffer, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36
@@ -33,7 +46,10 @@ class ReportRenderer:
         story.append(Paragraph("AegisLPS - Separation Distance Calculation Report", title_style))
         story.append(
             Paragraph(
-                "<b>Status:</b> AegisLPS Engineering Prototype - Unverified Standards Data",
+                "<b>Report type:</b> calculation trace report produced by the "
+                "verified AegisLPS calculation core (software verification scope "
+                "only — see NUMERICAL_VERIFICATION_REPORT; not a certification "
+                "or approval of any installation).",
                 styles["Normal"],
             )
         )
@@ -70,10 +86,56 @@ class ReportRenderer:
         )
         story.append(
             Paragraph(
-                "<b>WARNING:</b> Standards parameters represent unverified prototype baseline values and require independent engineering verification against licensed standards.",
+                "<b>SCOPE NOTICE:</b> Every parameter used by this report is traced "
+                "to a clause/table anchor recorded in docs/vv/CALCULATION_REGISTER.md "
+                "and verified against the bundled clause texts. This software "
+                "verification does NOT replace checking the licensed standards "
+                "editions before engineering use, and no compliance certificate "
+                "is implied.",
                 warning_style,
             )
         )
+        story.append(Spacer(1, 12))
+
+        # ---------------------------------------------------------------
+        # Provenance block (D-015): input fingerprint + caller-supplied
+        # provenance (source revision, standards editions, reproduction).
+        # ---------------------------------------------------------------
+        story.append(Paragraph("<b>Provenance &amp; Reproduction:</b>", styles["Heading2"]))
+        prov_rows = [
+            ["Input fingerprint (SHA-256 of canonical project JSON):", _input_fingerprint(project)],
+        ]
+        if provenance:
+            for key in sorted(provenance):
+                prov_rows.append([f"{key}:", str(provenance[key])])
+        else:
+            prov_rows.append(
+                [
+                    "Caller provenance:",
+                    "not supplied by caller (source revision / standards editions omitted)",
+                ]
+            )
+        prov_rows.append(
+            [
+                "Reproduction:",
+                "POST the identical project payload to /api/v1/reports/pdf; "
+                "the input fingerprint above must match, and each trace line "
+                "re-derives from the cited clause anchor.",
+            ]
+        )
+        t_prov = Table(prov_rows, colWidths=[210, 320])
+        t_prov.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F9FAFB")),
+                    ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#D1D5DB")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ]
+            )
+        )
+        story.append(t_prov)
         story.append(Spacer(1, 12))
 
         # Results Table
@@ -85,13 +147,15 @@ class ReportRenderer:
             ["Point ID", "Medium", "Req. Distance (s)", "Actual Dist.", "Margin", "Status"]
         ]
         for r in results:
-            status_str = (
-                "WARNING"
-                if r.status == CalculationStatus.WARNING
-                else "PASS"
-                if r.pass_compliance
-                else "FAIL"
-            )
+            # D-015 status vocabulary: every state maps explicitly; a missing
+            # evaluation is never rendered as FAIL, and PASS only follows an
+            # actual pass_compliance=True.
+            status_str = {
+                CalculationStatus.NOT_CALCULATED: "NOT EVALUATED",
+                CalculationStatus.FAILED: "FAILED",
+                CalculationStatus.UNVERIFIED: "UNVERIFIED",
+                CalculationStatus.WARNING: "WARNING",
+            }.get(r.status) or ("PASS" if r.pass_compliance else "FAIL")
             table_data.append(
                 [
                     r.separation_point_id[:8],

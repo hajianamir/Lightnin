@@ -3,8 +3,10 @@ name: AegisLPS Continuous Integration
 on:
   push:
     branches: [ main, dev ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   python-tests:
@@ -34,6 +36,12 @@ jobs:
       - name: Run Pytest
         run: |
           pytest tests/ --junitxml=junit.xml
+      - name: Upload pytest results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-junit
+          path: junit.xml
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -47,7 +55,60 @@ jobs:
         run: npm ci
       - name: Run frontend tests
         run: npm test
+      - name: Type-check and build web app
+        run: npm run build --workspace=apps/web
       - name: Audit frontend dependencies
         run: npm audit --audit-level=moderate
-      - name: Build Web Frontend
-        run: npm run build --workspace=apps/web
+
+  # Phase 9: full GUI end-to-end verification in a real browser against the
+  # real FastAPI service and Vite dev server (tests/e2e/gui_e2e.mjs).
+  gui-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install -e packages/standards-data
+          pip install -e packages/domain-model
+          pip install -e packages/geometry
+          pip install -e packages/reporting
+          pip install -e services/calculation-engine
+          pip install -e services/api
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run GUI end-to-end verification
+        run: node tests/e2e/gui_e2e.mjs
+        env:
+          AEGISLPS_INTEGRITY_KEY: ci-e2e-integrity-key-0123456789abcdef0123
+
+  # Phase 10: single required release gate. A release may only proceed when
+  # every gate above is green; no continue-on-error, no partial passes.
+  release-gate:
+    if: always()
+    needs: [ python-tests, frontend-build, gui-e2e ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every gate to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          echo "Gate results: $RESULTS"
+          case "$RESULTS" in
+            *failure*|*cancelled*|*skipped*)
+              echo "Release gate FAILED — at least one required gate did not succeed."
+              exit 1
+              ;;
+          esac
+          echo "Release gate PASSED — all required gates succeeded."
