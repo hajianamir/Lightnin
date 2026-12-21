@@ -94,7 +94,7 @@ def test_earthing_type_a_vertical_dwight_mutual_coupling():
 def test_touch_and_step_hazard_control_dalziel():
     engine = TouchStepEngine()
 
-    # Non-compliant: Bare soil and accessible down-conductor
+    # AC screen fail fixture: Bare soil and accessible down-conductor
     inp_hazard = TouchStepAssessmentInput(
         lps_class="I",
         soil_resistivity_ohm_m=100.0,
@@ -108,10 +108,10 @@ def test_touch_and_step_hazard_control_dalziel():
         electrode_equivalent_radius_m=2.0,
     )
     res_hazard = engine.evaluate(inp_hazard)
-    assert res_hazard.status == "HAZARD_DETECTED"
+    assert res_hazard.status == "AC_GROUNDING_FAULT_SCREEN_FAIL_NOT_LIGHTNING_SAFETY"
     assert len(res_hazard.recommended_mitigations) > 0
 
-    # Compliant: High-resistivity asphalt surface layer (C_s derating raises U_touch,tol above prospective)
+    # AC screen pass fixture: High-resistivity asphalt surface layer raises the computed limit above prospective voltage
     inp_safe = TouchStepAssessmentInput(
         lps_class="I",
         soil_resistivity_ohm_m=100.0,
@@ -126,7 +126,8 @@ def test_touch_and_step_hazard_control_dalziel():
         electrode_equivalent_radius_m=2.0,
     )
     res_safe = engine.evaluate(inp_safe)
-    assert res_safe.status == "COMPLIANT"
+    assert res_safe.status == "AC_GROUNDING_FAULT_SCREEN_PASS_NOT_LIGHTNING_SAFETY"
+    assert res_safe.lightning_surge_assessment_supported is False
     assert res_safe.touch_hazard_controlled is True
     assert res_safe.prospective_touch_voltage_v == pytest.approx(10000.0 / 3.0, abs=0.1)
 

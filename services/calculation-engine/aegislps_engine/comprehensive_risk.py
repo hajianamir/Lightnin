@@ -402,10 +402,10 @@ class ComprehensiveRiskInput(BaseModel):
 class Risk8Components(BaseModel):
     """IEC 62305-2:2024 Table 3 component display.
 
-    ``None`` means NOT CALCULABLE in this build: the component requires Annex B
-    probability parameters (P_M, P_U, P_V, P_W, P_Z, P_I, P_e, P_PM, P_PU, ...)
-    that are not implemented, so no number is reported for it (D-002: the
-    pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers).
+    ``None`` means NOT CALCULABLE in this build: Table 3 requires component-specific
+    event rates, Annex B probabilities, exposure factors, and loss terms that are not
+    established by the current inputs. No number is reported for those components
+    (D-002: the pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers).
     """
 
     r_a_touch_step: float | None
@@ -613,21 +613,21 @@ class ComprehensiveRisk2024Engine:
         r_b = float(nd * pb_val * l_b)
         r_c = float(nd * pspd_s1 * l_c)
 
-        # D-002: R_M/R_U/R_V/R_W/R_Z require Annex B probability products that
-        # are not implemented (P_M, P_U, P_V, P_W, P_Z, P_I, P_e, P_PM, P_PU,
-        # P_PV*, ...).  Per the brief they are reported as NOT CALCULABLE
-        # (None) instead of the pre-fix fabricated 0.1/0.5/0.2 multiplier values.
+        # D-002: the source specifies the Table 3 component equations, but the
+        # current structure/line inputs do not establish their required event
+        # rates, probabilities, exposure factors, and zone-specific losses.
+        # Keep these components NOT CALCULABLE rather than inventing defaults.
         r_m = None
         r_u = None
         r_v = None
         r_w = None
         r_z = None
         not_calculable = [
-            "R_M (needs P_M, P_PM per Table 3)",
-            "R_U (needs P_U, P_PU per Table 3)",
-            "R_V (needs P_V, P_PV1/P_PV2 per Table 3)",
-            "R_W (needs P_W, P_I per Table 3)",
-            "R_Z (needs P_Z, P_I per Table 3)",
+            "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
+            "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
+            "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
+            "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
+            "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)",
         ]
         if r_a is None:
             not_calculable.append("R_A (Table C.2 has no L_T value for this loss category)")

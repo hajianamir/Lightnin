@@ -213,9 +213,18 @@ def test_fence_only_scenario_is_not_compliant():
             electrode_equivalent_radius_m=2.0,
         )
     )
-    assert res_fence.status != "COMPLIANT"
+    assert res_fence.status.startswith("AC_GROUNDING_FAULT_SCREEN_FAIL")
     assert res_fence.touch_hazard_controlled is False
     assert res_fence.step_hazard_controlled is False
+    assert res_fence.assessment_scope == (
+        "AC grounding-fault screen only: IEEE 80 tolerable limits plus a simplified "
+        "hemispherical GPR/equivalent-radius voltage model; not a full IEEE 80 grid design"
+    )
+    assert "not an IEEE 80 grounding-grid" in res_fence.formula_trace[0]
+    assert "lightning surges beyond scope" in res_fence.formula_trace[0]
+    assert "compliance verdict" in res_fence.formula_trace[0]
+    assert res_fence.lightning_surge_assessment_supported is False
+    assert any("lightning surges beyond scope" in note for note in res_fence.formula_trace)
 
 
 def test_no_zero_by_flag_path():

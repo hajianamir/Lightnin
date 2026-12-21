@@ -25,11 +25,11 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
-        "R_M (needs P_M, P_PM per Table 3)",
-        "R_U (needs P_U, P_PU per Table 3)",
-        "R_V (needs P_V, P_PV1/P_PV2 per Table 3)",
-        "R_W (needs P_W, P_I per Table 3)",
-        "R_Z (needs P_Z, P_I per Table 3)"
+        "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
+        "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
+        "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
+        "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
+        "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
       "r_b_physical_damage": 6.60586256e-07,
@@ -74,11 +74,11 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
-        "R_M (needs P_M, P_PM per Table 3)",
-        "R_U (needs P_U, P_PU per Table 3)",
-        "R_V (needs P_V, P_PV1/P_PV2 per Table 3)",
-        "R_W (needs P_W, P_I per Table 3)",
-        "R_Z (needs P_Z, P_I per Table 3)"
+        "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
+        "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
+        "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
+        "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
+        "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
       "r_b_physical_damage": 6.60586256e-07,
@@ -123,11 +123,11 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
-        "R_M (needs P_M, P_PM per Table 3)",
-        "R_U (needs P_U, P_PU per Table 3)",
-        "R_V (needs P_V, P_PV1/P_PV2 per Table 3)",
-        "R_W (needs P_W, P_I per Table 3)",
-        "R_Z (needs P_Z, P_I per Table 3)"
+        "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
+        "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
+        "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
+        "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
+        "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
       "r_b_physical_damage": 6.60586256e-07,

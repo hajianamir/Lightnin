@@ -1,6 +1,6 @@
 # Traceability Matrix (Deliverable 6)
 
-**Status:** NOT VERIFIED. D-001 touch/step lightning-impulse applicability and partial-risk scope remain BLOCKED; Table C.2 cell mapping is verified as recorded in `TABLE_C2_SOURCE_VERIFICATION.md`.
+**Status:** NOT VERIFIED. The IEC risk engine remains partial; the source-driven input-feasibility review is recorded in `IEC_62305-2_COMPONENT_FEASIBILITY.md`. IEEE 80 lightning-surge use is explicitly excluded; prospective voltages are additionally disclosed as a simplified hemispherical screen, not a full IEEE 80 grid analysis. Table C.2 mapping is verified in `TABLE_C2_SOURCE_VERIFICATION.md`.
 **Recorded:** 2026-12-12 · Oracle anchors: `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A and the Workspace anchor list.
 
 State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -21,16 +21,16 @@ State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCO
 | T-12 | IEC 62305-1:2024 Table 3 | Class peak currents 200/150/100 kA (first positive) | `risk.py` defaults, GUI UQ/nodal injections | Risk tests; GUI nodal payload comment + e2e | VERIFIED |
 | T-13 | IEC 62305-1:2024 Table D.2 | Material constants (ρ, α, c, density) for Al/steel/Cu/SS | `peec_thermal.py` | Exact-constant assertions +21.598 K oracle | VERIFIED |
 | T-14 | IEC 62305-1:2024 Table C.1 | W/R energy class values (10/5, 6/2, 5 MJ/Ω) | risk/thermal references | Bibliography §A values asserted where consumed | VERIFIED |
-| T-15 | IEC 62305-2:2024 Table C.1 / Annex B | Partial risk parameters; fire RF gate | `risk.py`, `comprehensive_risk.py` | Table B.6 422-gate test; risk engines remain incomplete/provisional | BLOCKED (partial scope) |
+| T-15 | IEC 62305-2:2024 Table 3, Annexes A/B/C | Component event rates, Annex B probabilities, exposure factors, and zone losses | `risk.py`, `comprehensive_risk.py` | Table B.6 gate and partial-sum oracle pass; supplied-source/input feasibility review records missing line/zone/SPD/shielding/bonding/exposure data; no completeness claim | BLOCKED — see `IEC_62305-2_COMPONENT_FEASIBILITY.md` |
 | T-16 | IEC 62305-2:2024 Table C.2 | Typical mean loss factors and range upper-value default | `risk_factors.py` | All category/factor cells checked against supplied copy; high/normal merged cells and all-category engine propagation tested | VERIFIED (D-019; source record) |
 | T-17 | IEC 62305-4:2024 Annex H Eqs (H.1)–(H.3), Tables H.1–H.3 | Induced voltage, k_c = K_S1/2 | `induced_voltage.py` | `test_annex_h_induced_voltage.py` (52 tests) | VERIFIED |
 | T-18 | IEC 62305-4:2024 §9.3.2.2 / Annex E | LEMP SPD/coordination context | `spd_coordination.py`, `spd_multiservice.py` | Coordination cascade + C.2.6 topology tests | VERIFIED |
 | T-19 | IEC 62305-4:2024 C.2.6 | Multi-service metallic-port screening | `spd_multiservice.py` | `test_spd_multiservice_c26.py` | VERIFIED |
-| T-20 | IEEE Std 80-2013 Eqs (30)/(31) | Touch/step tolerable voltages for grounding-fault model | `touch_step.py` | 1.5 touch / 6 step equations corrected; lightning-impulse application and garbled OCR remain unverified | BLOCKED (D-001 scope) |
-| T-21 | IEEE Std 80-2013 Cl. 16.5.2 | Prospective step = max 1 m difference in hemispherical screen | `touch_step.py` | Monotonic-decay arithmetic oracle; lightning-impulse applicability not established | BLOCKED (scope) |
+| T-20 | IEEE Std 80-2013 Scope 1.1, Eqs (30)/(31) | AC substation grounding-fault tolerable touch/step limits; lightning surges out of scope | `touch_step.py` | Supplied HTML source on `origin/main` at `2d0454e` excludes quantitative lightning-surge analysis; output states only limits are from IEEE 80 and is not a design approval or compliance verdict | VERIFIED for equation-limited AC screen; not full grid design; lightning use excluded (D-001) |
+| T-21 | IEEE Std 80-2013 Cl. 16.5.2 | Maximum 1 m step begins at the perimeter; engine's prospective value is an explicitly simplified hemispherical estimate | `touch_step.py` | Independent arithmetic oracle for the stated hemispherical formula; output explicitly says this is not IEEE 80 grid/mesh-voltage analysis or lightning-surge assessment | LIMITED screen behavior verified; NOT full IEEE 80 design; lightning use OUT OF SCOPE |
 | T-22 | IEEE Std 142-2007 rod formula | Rod resistance context | `earth_rod_sizing.py` | Dwight self-test | VERIFIED |
 | T-23 | IEEE Std 142-2007 Table 4-5 (strip) | Flat-strip earth resistance | — (explicit gap) | None possible (image-only) | NOT CALCULABLE (D-004) |
-| T-24 | IEC 62561-4 / 62561-2 / 62561-5 / 62561-7 | Fastener force, coating µm, pit/backfill tables | Caller-supplied / indicative only | No fabricated defaults; statuses `LIMIT_EXCEEDED`/`SIZED_INDICATIVE_NOT_VERIFIED` | OUT OF SCOPE (tables unbundled) |
+| T-24 | IEC 62561-2:2025 / -4:2017 / -5:2023 / -7:2018 | Electrode criteria, fastener tests, housing load classes, enhancement compounds | Rod/pit engines | HTML sources on main source commit `2d0454e`; verified general coating criteria and housing test loads; actual product certifications, fastener capacity, and compound properties remain caller/product data | PARTIALLY VERIFIED; product-specific items remain not calculable/indicative |
 | T-25 | NFPA 780 | Lightning protection system (NFPA framework) | Profile registered only | No calculations sourced | OUT OF SCOPE |
 | T-26 | IEC 62305-3:2024 Table 5 | Down-conductor spacing | spacing inputs in separation/BOM | Spacing tests | VERIFIED |
 | T-27 | Report integrity/reproducibility | Keyed HMAC seal + provenance | `docx_renderer.py`, `main.py` | `test_docx_report.py` seal/provenance tests | VERIFIED |
@@ -42,5 +42,5 @@ State vocabulary: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCO
 |---|---|---|
 | Table C.2 populated cells and range default policy (D-019) | VERIFIED (limited to the supplied copy and implemented default policy) | See `TABLE_C2_SOURCE_VERIFICATION.md`; risk engines remain partial and cannot establish total R1 acceptability |
 | Flat-strip electrode formulas (D-004) | NOT CALCULABLE | Returns "not calculable" per standing constraint |
-| 62561-4/2/5/7 numeric tables | OUT OF SCOPE (unbundled) | Caller-supplied inputs or indicative-only statuses |
+| IEC 62561-2/-4/-5/-7 source coverage | PARTIALLY VERIFIED from HTML available on main at source commit `2d0454e` | Generic rod coating criteria and housing type-test loads are integrated; IEC 62561-4 generic test forces are not product capacity ratings; selected-product conformity and IEC 62561-7 resistivity/density remain product-specific inputs. Pit dimensions remain indicative. |
 | NFPA 780 calculations | OUT OF SCOPE | Profile separation only |

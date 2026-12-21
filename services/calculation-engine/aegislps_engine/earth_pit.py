@@ -13,7 +13,9 @@ class EarthPitSizingInput(BaseModel):
     # a test joint should be fitted on each down conductor, except in the case of natural
     # down conductors combined with foundation earth electrodes."
     is_disconnect_testing_required: bool = True
-    traffic_loading_area: str  # pedestrian (A15), car_park (B125), roadway_heavy (D400)
+    traffic_loading_area: (
+        str  # pedestrian -> IEC 62561-5 class L, car_park -> M, roadway_heavy -> H
+    )
     electrode_rod_diameter_mm: float
     auger_hole_diameter_mm: (
         float  # Borehole diameter if backfill used (> electrode_rod_diameter_mm)
@@ -21,6 +23,12 @@ class EarthPitSizingInput(BaseModel):
     treatment_depth_m: float  # Depth of backfill column
     enhancement_material: str  # carbon_gem (GEM), sodium_bentonite, chemical_salts, native_backfill
     native_soil_resistivity_ohm_m: float
+    backfill_resistivity_ohm_m: float | None = (
+        None  # product resistivity from a test report/datasheet (IEC 62561-7 Clause 5.4)
+    )
+    backfill_bulk_density_kg_m3: float | None = (
+        None  # product datasheet value for mass/bag estimate
+    )
 
     @field_validator("is_disconnect_testing_required", mode="before")
     @classmethod
@@ -34,12 +42,19 @@ class EarthPitSizingInput(BaseModel):
         "auger_hole_diameter_mm",
         "treatment_depth_m",
         "native_soil_resistivity_ohm_m",
+        "backfill_resistivity_ohm_m",
+        "backfill_bulk_density_kg_m3",
         mode="before",
     )
     @classmethod
-    def _reject_bool_numeric(cls, v):
+    def _reject_bool_numeric(cls, v, info):
         if isinstance(v, bool):
             raise ValueError("Boolean is not valid for numeric earth-pit parameter.")
+        if v is None and info.field_name in {
+            "backfill_resistivity_ohm_m",
+            "backfill_bulk_density_kg_m3",
+        }:
+            return None
         if v is None:
             raise ValueError("Required numeric earth-pit parameter cannot be None.")
         return v
@@ -67,6 +82,10 @@ class EarthPitSizingInput(BaseModel):
             val = getattr(self, name)
             if isinstance(val, bool) or not math.isfinite(val) or val <= 0.0:
                 raise ValueError(f"{name} must be finite and > 0, got {val!r}.")
+        for name in ("backfill_resistivity_ohm_m", "backfill_bulk_density_kg_m3"):
+            val = getattr(self, name)
+            if val is not None and (not math.isfinite(val) or val <= 0.0):
+                raise ValueError(f"{name} must be finite and > 0 when provided, got {val!r}.")
         if self.auger_hole_diameter_mm <= self.electrode_rod_diameter_mm:
             raise ValueError(
                 f"auger_hole_diameter_mm ({self.auger_hole_diameter_mm}) must be > "
@@ -88,14 +107,19 @@ class EarthPitSizingResult(BaseModel):
     pit_type: str
     pit_inner_diameter_mm: float
     pit_depth_mm: float
-    en124_load_class: str
+    iec_62561_5_load_class: str
+    iec_62561_5_type_test_load_kn: float
+    verification_load_kn: (
+        float  # Deprecated compatibility alias; a type-test load, not product verification.
+    )
+    en124_load_class: str  # Deprecated compatibility field; always disclaims EN 124 assessment
     backfill_material: str
     backfill_volume_m3: float
-    backfill_mass_kg: float
-    number_of_25kg_bags: int
+    backfill_mass_kg: float | None
+    number_of_25kg_bags: int | None
     unconditioned_resistance_single_rod_ohm: float
-    conditioned_resistance_single_rod_ohm: float
-    resistance_reduction_percentage: float
+    conditioned_resistance_single_rod_ohm: float | None
+    resistance_reduction_percentage: float | None
     status: str
     engineering_specifications: list[str] = Field(default_factory=list)
 
@@ -105,38 +129,20 @@ class EarthPitEngine:
     Advanced Earth Inspection Pit Sizing & Soil Enhancement Backfill Conditioning Engine.
 
     Standards:
-    - IEC 62305-3:2024 Clause 5.3.6 & Annex D.5.3.6 / D.7 (Test joints & periodic inspection accessibility)
-    - IEC 62561-5 (Earth pits and housing requirements)
-    - IEC 62561-7 (Earth enhancement compounds)
-    - EN 124 (Gully tops and manhole tops for vehicular and pedestrian areas)
+    - IEC 62305-3:2024 Clause 5.3.6 & Annex D.5.3.6 / D.7 (test joints & inspection access)
+    - IEC 62561-5:2023 Clauses 4.1 and 6.4.2 (H/M/L housing classes and type-test loads)
+    - IEC 62561-7:2018 (enhancement-compound qualification/test method; product data remain necessary)
+    - EN 124 classes are not calculated or inferred by this engine
     """
 
-    # Indicative values from manufacturer/IEC 62561-7 literature; not tabulated in the bundled docs/ texts - engineer to confirm with the supplied product datasheet.
-    # NOTE: docs/62305-3-2024.md lines 1233 and 1279 reference IEC 62561-7 for earthing enhancing compounds, but the
-    # standard's compound-resistivity table is not reproduced in the bundled docs/. The narrative values in
-    # docs/80-2013.md lines 3158 and 3162 (bentonite 2.5 ohm.m at 300% moisture; GEM < 0.12 ohm.m) are descriptive only
-    # and differ from the design values below (bentonite 3.0, GEM 0.05), so they are not cited as the source of these numbers.
+    # IEC 62561-7:2018 defines compound qualification and a resistivity test
+    # (Clause 5.4); it does not supply one universal design resistivity or bulk
+    # density for each marketing material class. Those are product/test inputs.
     BACKFILL_PROPERTIES: dict[str, dict] = {
-        "carbon_gem": {
-            "rho_c": 0.05,
-            "density_kg_m3": 1200.0,
-            "curing": "permanent_non_leaching",
-        },
-        "sodium_bentonite": {
-            "rho_c": 3.0,
-            "density_kg_m3": 1000.0,
-            "curing": "hygroscopic_moisture_dependent",
-        },
-        "chemical_salts": {
-            "rho_c": 1.5,
-            "density_kg_m3": 1100.0,
-            "curing": "leaches_requires_maintenance",
-        },
-        "native_backfill": {
-            "rho_c": 150.0,
-            "density_kg_m3": 1600.0,
-            "curing": "none",
-        },
+        "carbon_gem": {"description": "product-specific earthing-enhancement compound"},
+        "sodium_bentonite": {"description": "product-specific earthing-enhancement compound"},
+        "chemical_salts": {"description": "product-specific earthing-enhancement compound"},
+        "native_backfill": {"description": "native soil/backfill"},
     }
 
     def evaluate_earth_pit_and_backfill(self, inp: EarthPitSizingInput) -> EarthPitSizingResult:
@@ -145,22 +151,25 @@ class EarthPitEngine:
         # Pit is mandatory if disconnect test joints or periodic electrical continuity is required
         pit_required = inp.is_disconnect_testing_required
 
-        # Sizing pit dimensions and EN 124 mechanical load rating
+        # Map use case to an IEC 62561-5 class candidate; dimensions are indicative only.
         if inp.traffic_loading_area == "roadway_heavy":
-            load_class = "Class D400 (400 kN)"
-            pit_type = "Heavy Duty Precast Concrete Pit with Ductile Iron Lid"
-            pit_dia = 320.0  # mm
-            pit_depth = 300.0  # mm
+            iec_load_class = "Class H"
+            verification_load_kn = 30.0
+            pit_type = "Heavy-duty inspection housing (product selection required)"
+            pit_dia = 320.0  # indicative mm; not specified by IEC 62561-5
+            pit_depth = 300.0  # indicative mm; not specified by IEC 62561-5
         elif inp.traffic_loading_area == "car_park":
-            load_class = "Class B125 (125 kN)"
-            pit_type = "Polypropylene / Concrete Hybrid Pit"
-            pit_dia = 300.0
-            pit_depth = 280.0
+            iec_load_class = "Class M"
+            verification_load_kn = 15.0
+            pit_type = "Medium-duty inspection housing (product selection required)"
+            pit_dia = 300.0  # indicative mm; not specified by IEC 62561-5
+            pit_depth = 280.0  # indicative mm; not specified by IEC 62561-5
         elif inp.traffic_loading_area == "pedestrian":
-            load_class = "Class A15 (15 kN)"
-            pit_type = "High-Density Polypropylene Inspection Pit with Anti-UV Lid"
-            pit_dia = 250.0
-            pit_depth = 260.0
+            iec_load_class = "Class L"
+            verification_load_kn = 4.0
+            pit_type = "Light-duty inspection housing (product selection required)"
+            pit_dia = 250.0  # indicative mm; not specified by IEC 62561-5
+            pit_depth = 260.0  # indicative mm; not specified by IEC 62561-5
         else:
             raise ValueError(
                 f"Unknown traffic_loading_area {inp.traffic_loading_area!r}; "
@@ -176,8 +185,12 @@ class EarthPitEngine:
         v_backfill = np.pi * (r_hole_m**2 - r_rod_m**2) * l_depth_m
         mat = self.BACKFILL_PROPERTIES[inp.enhancement_material]
 
-        mass_kg = v_backfill * mat["density_kg_m3"]
-        bags_25kg = int(np.ceil(mass_kg / 25.0))
+        mass_kg = (
+            None
+            if inp.backfill_bulk_density_kg_m3 is None
+            else float(v_backfill * inp.backfill_bulk_density_kg_m3)
+        )
+        bags_25kg = None if mass_kg is None else int(np.ceil(mass_kg / 25.0))
 
         # Analytical unconditioned vs conditioned single vertical rod resistance:
         # Unconditioned Dwight: R1 = (rho / 2pi*L) * [ln(4L/r_rod) - 1]
@@ -186,31 +199,55 @@ class EarthPitEngine:
             np.log(4.0 * l_depth_m / r_rod_m) - 1.0
         )
 
-        # Conditioned two-cylinder concentric soil model:
-        # R_cond = (rho_c / 2pi*L)*ln(r_hole/r_rod) + (rho / 2pi*L)*[ln(4L/r_hole) - 1]
-        rho_c = mat["rho_c"] if inp.enhancement_material != "native_backfill" else rho_native
-        term_compound = (rho_c / (2.0 * np.pi * l_depth_m)) * np.log(r_hole_m / r_rod_m)
-        term_soil = (rho_native / (2.0 * np.pi * l_depth_m)) * (
-            np.log(4.0 * l_depth_m / r_hole_m) - 1.0
+        # Conditioned two-cylinder approximation is emitted only with measured /
+        # declared product resistivity. Native backfill uses the measured native
+        # soil value already supplied as an input. No material-name default is used.
+        rho_c = (
+            rho_native
+            if inp.enhancement_material == "native_backfill"
+            else inp.backfill_resistivity_ohm_m
         )
-        r_cond = float(term_compound + term_soil)
-
-        reduction_pct = float(max(0.0, (1.0 - r_cond / max(1e-3, r_uncond)) * 100.0))
+        rho_source_desc = (
+            "the caller-supplied native soil resistivity"
+            if inp.enhancement_material == "native_backfill"
+            else "the declared/tested product resistivity"
+        )
+        r_cond = None
+        reduction_pct = None
+        if rho_c is not None:
+            term_compound = (rho_c / (2.0 * np.pi * l_depth_m)) * np.log(r_hole_m / r_rod_m)
+            term_soil = (rho_native / (2.0 * np.pi * l_depth_m)) * (
+                np.log(4.0 * l_depth_m / r_hole_m) - 1.0
+            )
+            r_cond = float(term_compound + term_soil)
+            reduction_pct = float(max(0.0, (1.0 - r_cond / max(1e-3, r_uncond)) * 100.0))
 
         specs = [
-            f"Earth Inspection Pit: {pit_type} ({load_class}). Pit dimensions are "
-            "INDICATIVE sizing choices — IEC 62561-5 is NOT bundled in docs/, so "
-            "no 'per IEC 62561-5' claim is made (D-017).",
-            f"Inner diameter: {pit_dia:.0f} mm, Depth: {pit_depth:.0f} mm with removable "
-            "test disconnect clamp (inductive load-class label: EN 124 not bundled — "
-            "verify against the supplied product datasheet).",
+            f"Earth inspection housing: IEC 62561-5 {iec_load_class} candidate "
+            f"({verification_load_kn:.0f} kN type-test load; see Clause 6.4.2). "
+            "This is a use-based class suggestion, not verification/certification of a selected product; "
+            "confirm the manufacturer's declared load rating and test evidence.",
+            f"Indicative housing dimensions: {pit_dia:.0f} mm inner diameter, "
+            f"{pit_depth:.0f} mm depth. IEC 62561-5 does not prescribe these dimensions; "
+            "confirm fit and access with the selected product.",
+            "EN 124 classes are not inferred or claimed by this calculation.",
             f"Backfill borehole: {inp.auger_hole_diameter_mm:.0f} mm diameter augered to depth {l_depth_m:.1f} m.",
-            f"Required backfill material: {inp.enhancement_material} ({mat['curing']}).",
-            f"Required volume: {v_backfill:.3f} m3 ({mass_kg:.1f} kg -> {bags_25kg} x 25kg bags).",
-            f"Electrode resistance improvement: {r_uncond:.2f} ohm -> {r_cond:.2f} ohm "
-            f"({reduction_pct:.1f}% reduction) — conditioned value depends on the "
-            "backfill rho_c, which is an indicative product value, NOT a bundled "
-            "standard value (D-017).",
+            f"Backfill: {inp.enhancement_material} ({mat['description']}).",
+            (
+                f"Backfill volume: {v_backfill:.3f} m3; estimated mass {mass_kg:.1f} kg "
+                f"({bags_25kg} x 25 kg bags) using caller-supplied bulk density."
+                if mass_kg is not None
+                else f"Backfill volume: {v_backfill:.3f} m3; mass/bag estimate NOT CALCULABLE "
+                "without product bulk density."
+            ),
+            (
+                f"Conditioned resistance estimate: {r_uncond:.2f} ohm -> {r_cond:.2f} ohm "
+                f"({reduction_pct:.1f}% computed), using {rho_source_desc}. "
+                "Product conformity and in-situ performance remain unverified."
+                if r_cond is not None
+                else "Conditioned resistance and reduction are NOT CALCULABLE until a product resistivity "
+                "value from the product datasheet/test report is supplied (IEC 62561-7:2018 Clause 5.4 test method)."
+            ),
         ]
 
         return EarthPitSizingResult(
@@ -218,16 +255,20 @@ class EarthPitEngine:
             pit_type=pit_type,
             pit_inner_diameter_mm=pit_dia,
             pit_depth_mm=pit_depth,
-            en124_load_class=load_class,
+            iec_62561_5_load_class=iec_load_class,
+            iec_62561_5_type_test_load_kn=verification_load_kn,
+            verification_load_kn=verification_load_kn,
+            en124_load_class="Not assessed (EN 124 is not applied)",
             backfill_material=inp.enhancement_material,
             backfill_volume_m3=round(float(v_backfill), 3),
-            backfill_mass_kg=round(float(mass_kg), 1),
+            backfill_mass_kg=None if mass_kg is None else round(mass_kg, 1),
             number_of_25kg_bags=bags_25kg,
             unconditioned_resistance_single_rod_ohm=round(float(r_uncond), 2),
-            conditioned_resistance_single_rod_ohm=round(float(r_cond), 2),
-            resistance_reduction_percentage=round(reduction_pct, 1),
-            # D-017: no bundled IEC 62561-5/-7 tables exist in docs/, so this
-            # can never be "VERIFIED" — only indicative sizing.
+            conditioned_resistance_single_rod_ohm=None if r_cond is None else round(r_cond, 2),
+            resistance_reduction_percentage=None
+            if reduction_pct is None
+            else round(reduction_pct, 1),
+            # Housing classes are source-based; dimensions and product/backfill performance remain indicative/caller supplied.
             status="SIZED_INDICATIVE_NOT_VERIFIED",
             engineering_specifications=specs,
         )

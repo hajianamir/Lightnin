@@ -414,9 +414,8 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert comp_body["risk_components"]["r_b_physical_damage"] == pytest.approx(
         6.6058625618e-7, rel=1e-6
     )
-    # Total R1 recomputed independently as the sum of the 8 IEC 62305-2:2024 components the
-    # engine reports (Table 3 component set). This verifies the engine's summation itself rather
-    # than just that the total is positive.
+    # R1 is recomputed independently as the sum of the three calculable components;
+    # the other five Table 3 components stay indeterminate and are not treated as zero.
     _components = comp_body["risk_components"]
     assert _components["is_r1_acceptable"] is None
     assert comp_body["risk_assessment_complete"] is False
@@ -436,7 +435,13 @@ def test_risk_and_comprehensive_risk_http_endpoints():
         "r_z_incoming_telecom",
     ):
         assert _components[_k] is None, _k
-    assert len(_components["not_calculable_components"]) == 5
+    assert _components["not_calculable_components"] == [
+        "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
+        "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
+        "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
+        "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
+        "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)",
+    ]
     _sum = (
         _components["r_a_touch_step"]
         + _components["r_b_physical_damage"]

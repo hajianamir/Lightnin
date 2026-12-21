@@ -7,6 +7,19 @@ MITIGATION_WARNING_TEXT = (
     "Mitigation flags are recommendations only. Any reduction credit requires "
     "engineer verification and is NOT applied in this calculation."
 )
+IEEE80_SCOPE_LIMITATION = (
+    "IEEE Std 80-2013 applies to 50/60 Hz AC substation grounding-fault safety. "
+    "Its Scope 1.1 explicitly places quantitative analysis of lightning surges "
+    "beyond scope; this result must not be used as a lightning-impulse safety limit. "
+    "The tolerable-voltage limits and surface-layer factor are taken from IEEE 80; "
+    "prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an "
+    "IEEE 80 grounding-grid, mesh-voltage, or step-voltage design analysis. "
+    "This output is a screening result, not a design approval or compliance verdict."
+)
+TOUCH_STEP_ASSESSMENT_SCOPE = (
+    "AC grounding-fault screen only: IEEE 80 tolerable limits plus a simplified "
+    "hemispherical GPR/equivalent-radius voltage model; not a full IEEE 80 grid design"
+)
 
 _VALID_LPS_CLASSES = ("I", "II", "III", "IV")
 _VALID_SURFACE_MATERIALS = ("bare_soil", "gravel_5cm", "asphalt_5cm", "concrete")
@@ -166,6 +179,8 @@ class TouchStepAssessmentInput(BaseModel):
 
 
 class TouchStepAssessmentResult(BaseModel):
+    assessment_scope: str
+    lightning_surge_assessment_supported: bool
     tolerable_touch_voltage_v: float
     tolerable_step_voltage_v: float
     prospective_touch_voltage_v: float
@@ -190,11 +205,12 @@ class TouchStepEngine:
     Implements (IEEE framework — kept explicitly SEPARATE from the IEC 62305
     profile; results are labelled IEEE and never folded into an IEC "compliant"
     verdict):
-    - Tolerable touch/step limits U_touch,tol / U_step,tol from IEEE 80-2013
-      Eqs (30)/(31) — the shock-duration form scaled by k = 0.116/sqrt(ts)
-      (50 kg) or 0.157/sqrt(ts) (70 kg).  These are NOT the IEEE 80 AC
-      50/60 Hz equations (E = (1000 + 6*C_s*rho_s)*kg), which must never be
-      applied to lightning-impulse exposures (brief standards-separation rule).
+    - Tolerable touch/step limits U_touch,tol / U_step,tol from IEEE Std 80-2013
+      Eqs (30)/(31), within that guide's AC substation grounding-fault scope.
+      The limits scale with fault duration using k = 0.116/sqrt(t_f) (50 kg)
+      or 0.157/sqrt(t_f) (70 kg). IEEE Std 80-2013 Scope 1.1 explicitly puts
+      quantitative analysis of lightning surges beyond scope, so this engine's
+      comparison is never a lightning-impulse safety assessment.
     - Closed-form surface layer derating factor C_s(h_s, rho, rho_s) (IEEE 80-2013 Eq. 27)
     - Hemispherical surface potential distribution V(x) = GPR * r_e / (r_e + x)
       for distance x >= 0 measured outward from the electrode surface
@@ -400,6 +416,7 @@ class TouchStepEngine:
             )
 
         formula_trace = [
+            IEEE80_SCOPE_LIMITATION,
             cs_trace,
             *([f"C_s guard: {cs_clamp_note}"] if cs_clamp_note else []),
             f"k_t = {body_coeff} / sqrt(t_f) = {body_coeff} / sqrt({t_f:.4f}) -> {k_t:.6f}",
@@ -445,9 +462,12 @@ class TouchStepEngine:
                 "Install equipotential earth mesh ring buried at 0.5m depth around perimeter"
             )
 
-        status = "COMPLIANT" if (touch_controlled and step_controlled) else "HAZARD_DETECTED"
+        screen_outcome = "PASS" if (touch_controlled and step_controlled) else "FAIL"
+        status = f"AC_GROUNDING_FAULT_SCREEN_{screen_outcome}_NOT_LIGHTNING_SAFETY"
 
         return TouchStepAssessmentResult(
+            assessment_scope=TOUCH_STEP_ASSESSMENT_SCOPE,
+            lightning_surge_assessment_supported=False,
             tolerable_touch_voltage_v=round(u_touch_tol, 1),
             tolerable_step_voltage_v=round(u_step_tol, 1),
             prospective_touch_voltage_v=round(prospective_touch, 1),
