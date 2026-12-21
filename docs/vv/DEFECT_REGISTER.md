@@ -319,11 +319,11 @@ gap · **S4** cosmetic/process.
 | Field | Value |
 |---|---|
 | Severity | S2 (unbounded user payload could consume disk, memory, and parser time) |
-| State | FIXED IN WORKING TREE; exact-head CI verification pending |
+| State | FIXED AND CI-VERIFIED on `a6290b26aea16707e6c256e931d4fa34398dc834` (2026-12-12) |
 | File | `services/api/aegislps_api/main.py`, `services/calculation-engine/aegislps_engine/ifc_importer.py` |
 | Finding | `/api/v1/imports/ifc` previously read the entire uploaded file into memory and parsed an unbounded number of `IFCCARTESIANPOINT` entities. |
 | Disposition | Limit the route's read to 10 MiB plus one detection byte and return HTTP 413 above the bound. Limit parser complexity to 100,000 Cartesian-point entities; raise a typed exception mapped by the API to HTTP 413 before allocating the point-match list. Both are documented as operational resource bounds, not engineering assumptions. |
-| Verification | `tests/test_ifc_upload_limits.py` checks oversized upload → 413, point-count over limit while under byte limit → 413, and valid within-limit round-trip. Existing importer and CAD/API tests remain unchanged. |
+| Verification | `tests/test_ifc_upload_limits.py` checks oversized upload → 413, point-count over limit while under byte limit → 413, and valid within-limit round-trip. Focused suite: 35 passed; full Python suite: 1475 passed, 2 skipped, 1 xfailed. Full CI including GUI e2e passed on exact commit `a6290b26aea16707e6c256e931d4fa34398dc834`, run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308). |
 | Limit | Multipart decoding occurs in the framework before endpoint execution; these checks bound application-side file reading and IFC parser work, not an upstream proxy's raw request-body/spool storage. Internet-facing deployments still require an upstream request-body cap. |
 
 ---
@@ -353,4 +353,4 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 
 - 2026-12-12 follow-up: IEEE Std 80-2013 HTML source on main (commit `2d0454e`) resolves the lightning-surge scope question: Scope 1.1 excludes quantitative lightning surge analysis. The touch/step API response now enforces visible AC-only scope and disclaims lightning-surge support; no IEEE80 lightning-impulse claim is made.
 - 2026-12-12 follow-up: IEC 62561-2:2025 and IEC 62561-5:2023 source tables now populate generic coating criteria and load-class test forces; physical product suitability/certification and IEC 62561-7 compound values remain product-specific.
-- 2026-12-12 continuation: D-022 filed for unbounded IFC uploads; added 10 MiB upload and 100,000-point parser bounds with API 413 round-trip tests. Exact revision and CI evidence will be appended after this patch is verified.
+- 2026-12-12 continuation: D-022 filed and verified on `a6290b26aea16707e6c256e931d4fa34398dc834`; added 10 MiB upload and 100,000-point parser bounds with API 413 round-trip tests. Full CI, including GUI e2e, passed in run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308).
