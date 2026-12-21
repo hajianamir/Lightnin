@@ -1,23 +1,27 @@
 {
-  "backfill_mass_kg": 27.6,
+  "backfill_mass_kg": null,
   "backfill_material": "carbon_gem",
   "backfill_volume_m3": 0.023,
-  "conditioned_resistance_single_rod_ohm": 35.66,
-  "en124_load_class": "Class A15 (15 kN)",
+  "conditioned_resistance_single_rod_ohm": null,
+  "en124_load_class": "Not assessed (EN 124 is not applied)",
   "engineering_specifications": [
-    "Earth Inspection Pit: High-Density Polypropylene Inspection Pit with Anti-UV Lid (Class A15 (15 kN)). Pit dimensions are INDICATIVE sizing choices — IEC 62561-5 is NOT bundled in docs/, so no 'per IEC 62561-5' claim is made (D-017).",
-    "Inner diameter: 250 mm, Depth: 260 mm with removable test disconnect clamp (inductive load-class label: EN 124 not bundled — verify against the supplied product datasheet).",
+    "Earth inspection housing: IEC 62561-5 Class L candidate (4 kN type-test load; see Clause 6.4.2). This is a use-based class suggestion, not verification/certification of a selected product; confirm the manufacturer's declared load rating and test evidence.",
+    "Indicative housing dimensions: 250 mm inner diameter, 260 mm depth. IEC 62561-5 does not prescribe these dimensions; confirm fit and access with the selected product.",
+    "EN 124 classes are not inferred or claimed by this calculation.",
     "Backfill borehole: 100 mm diameter augered to depth 3.0 m.",
-    "Required backfill material: carbon_gem (permanent_non_leaching).",
-    "Required volume: 0.023 m3 (27.6 kg -> 2 x 25kg bags).",
-    "Electrode resistance improvement: 50.24 ohm -> 35.66 ohm (29.0% reduction) — conditioned value depends on the backfill rho_c, which is an indicative product value, NOT a bundled standard value (D-017)."
+    "Backfill: carbon_gem (product-specific earthing-enhancement compound).",
+    "Backfill volume: 0.023 m3; mass/bag estimate NOT CALCULABLE without product bulk density.",
+    "Conditioned resistance and reduction are NOT CALCULABLE until a product resistivity value from the product datasheet/test report is supplied (IEC 62561-7:2018 Clause 5.4 test method)."
   ],
+  "iec_62561_5_load_class": "Class L",
+  "iec_62561_5_type_test_load_kn": 4.0,
   "is_pit_required": true,
-  "number_of_25kg_bags": 2,
+  "number_of_25kg_bags": null,
   "pit_depth_mm": 260.0,
   "pit_inner_diameter_mm": 250.0,
-  "pit_type": "High-Density Polypropylene Inspection Pit with Anti-UV Lid",
-  "resistance_reduction_percentage": 29.0,
+  "pit_type": "Light-duty inspection housing (product selection required)",
+  "resistance_reduction_percentage": null,
   "status": "SIZED_INDICATIVE_NOT_VERIFIED",
-  "unconditioned_resistance_single_rod_ohm": 50.24
+  "unconditioned_resistance_single_rod_ohm": 50.24,
+  "verification_load_kn": 4.0
 }

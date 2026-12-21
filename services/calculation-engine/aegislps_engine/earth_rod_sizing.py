@@ -89,9 +89,10 @@ class EarthRodSizingInput(BaseModel):
 class EarthRodSizingResult(BaseModel):
     selected_material: str
     nominal_diameter_mm: float
-    coating_thickness_um: float | None = None
-    """None: coating thickness is NOT VERIFIED — IEC 62561-2 is not bundled
-    in docs/, so no standard coating minimum can be asserted (D-017)."""
+    coating_minimum_criterion_um: float | None = None
+    coating_thickness_um: float | None = (
+        None  # Deprecated alias; criterion only, not a measured product value.
+    )
     unit_rod_length_m: float
     single_rod_resistance_ohm: float
     required_number_of_rods: int
@@ -111,40 +112,29 @@ class EarthRodSizingEngine:
     - IEC 62305-3:2024 Table 8 (minimum earth-electrode dimensions): solid-round
       earth-rod diameters Cu 15 mm, copper-coated steel 14 mm (12,7 mm permitted
       in e.g. the United States), hot-dip-galvanized steel 14 mm, stainless
-      steel 15 mm.  (D-017: these replace the pre-fix claims of an
-      "IEC 62561-2 Table 1" minimum — IEC 62561-2 is NOT bundled in docs/.)
+      steel 15 mm.
+    - IEC 62561-2:2025, Table 3 and 5.2.2.2-5.2.2.3: coating criteria are
+      reported where applicable; these design criteria do not verify a product sample.
     - Dwight single-rod resistance and multi-rod mutual-coupling array model.
     - Inter-rod spacing s = 2 * L: MODELLING CHOICE for the mutual-coupling
       array, NOT an IEC requirement (IEC 62305-3 §5.4.2.2 requires >= 2
       electrodes for Type A arrangements but prescribes no spacing).
     - Foundation setback distances are caller inputs (d >= 1.0 m validated).
 
-    IEC_62561_2_SPECS has two diameter fields per material:
-      standard_min_dia_mm : IEC 62305-3:2024 Table 8 minimum (or None if unverified).
-      applied_dia_mm      : commercial diameter used in the resistance calculation.
+    IEC_62561_2_SPECS distinguishes the standard minimum rod dimension from the
+    applied commercial diameter and records coating criteria separately where
+    the supplied IEC 62561-2:2025 tables specify a thickness.
     """
 
-    # Material specifications. Two diameter numbers are kept deliberately separate:
-    #
-    #   standard_min_dia_mm  IEC 62305-3:2024 Table 8 minimum solid-round earth-rod
-    #                        diameter (D-017: previously None with claims pointing at
-    #                        the unbundled IEC 62561-2 Table 1).
-    #   applied_dia_mm       The commercial diameter this engine actually uses for the
-    #                        resistance calculation and reports as the nominal size.
-    #   coating/ corrosion/driveability claims: REMOVED (D-017) — IEC 62561-2 is not
-    #                        bundled, so coating thickness, pH suitability and
-    #                        driveability strings had no source; coating is reported
-    #                        as None (NOT VERIFIED) instead of an asserted number.
-    #
-    # Conflating applied vs standard minima previously produced "Conforms to
-    # IEC 62561-2 Table 1 minimum diameter: 16.0 mm" — a standard the engine had
-    # never sourced. Applied diameters are unchanged, so no resistance result moves.
+    # Product-specific coating measurements/certification are not inputs here.
+    # Standard minimums are therefore disclosed as criteria only, never as proof
+    # that a supplied or installed rod meets them.
     IEC_62561_2_SPECS: dict[str, dict] = {
         "copper_bonded_steel": {
             "standard_min_dia_mm": 14.0,  # IEC 62305-3:2024 Table 8 (12,7 mm in e.g. US)
             "applied_dia_mm": 16.0,  # commercial 5/8 in copper-bonded rod
-            "coating_type": "Electroplated copper coating (thickness NOT VERIFIED)",
-            "min_coating_um": None,
+            "coating_type": "Copper coating; IEC 62561-2:2025 minimum radial coating 70 µm (Table 3, footnote)",
+            "min_coating_um": 70.0,
         },
         "solid_copper": {
             "standard_min_dia_mm": 15.0,  # IEC 62305-3:2024 Table 8
@@ -155,8 +145,8 @@ class EarthRodSizingEngine:
         "galvanized_steel": {
             "standard_min_dia_mm": 14.0,  # IEC 62305-3:2024 Table 8
             "applied_dia_mm": 20.0,
-            "coating_type": "Hot-dip zinc galvanization (thickness NOT VERIFIED)",
-            "min_coating_um": None,
+            "coating_type": "Hot-dip galvanized zinc coating; IEC 62561-2:2025 minimum 50 µm for solid round specimens (5.2.2.3.2.2)",
+            "min_coating_um": 50.0,
         },
         "stainless_steel": {
             "standard_min_dia_mm": 15.0,  # IEC 62305-3:2024 Table 8
@@ -234,10 +224,14 @@ class EarthRodSizingEngine:
             (
                 f"Coating: {mat_spec['coating_type']}."
                 if coating_um is None
-                else f"Coating: {mat_spec['coating_type']} ({coating_um} um)."
+                else f"Coating minimum criterion: {mat_spec['coating_type']} ({coating_um} um); actual product coating not measured."
             ),
-            "Coating thickness NOT VERIFIED: IEC 62561-2 is not bundled in docs/, so "
-            "no standard coating minimum is asserted (D-017).",
+            (
+                "The IEC 62561-2:2025 coating minimum is a product acceptance criterion only; "
+                "this calculation does not measure or certify the selected rod's actual coating."
+                if coating_um is not None
+                else "No coating-thickness criterion applies to this uncoated material option."
+            ),
             f"Single rod resistance: {r1:.2f} ohm (Dwight).",
             f"Total array: {n_rods} rods x {l_rod:.1f} m spaced at {s_spacing:.1f} m achieves R_tot = {r_array:.2f} ohm (Target <= {r_target:.1f} ohm).",
             f"Inter-rod spacing s = 2 x L = {s_spacing:.1f} m is a MODELLING CHOICE for "
@@ -251,6 +245,7 @@ class EarthRodSizingEngine:
         return EarthRodSizingResult(
             selected_material=inp.electrode_material,
             nominal_diameter_mm=dia_mm,
+            coating_minimum_criterion_um=mat_spec["min_coating_um"],
             coating_thickness_um=mat_spec["min_coating_um"],
             unit_rod_length_m=l_rod,
             single_rod_resistance_ohm=round(r1, 2),

@@ -1,7 +1,7 @@
 # V&V Deliverables Index
 
-Verification package for AegisLPS. The historical release report is superseded by [`INDEPENDENT_AUDIT_2026-12-12.md`](INDEPENDENT_AUDIT_2026-12-12.md), which audits merge `a43b289` and records current follow-up fixes.
-Final verdict: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (IEEE 80 lightning-impulse applicability and incomplete risk scope remain blocked; D-019 Table C.2 mapping is now verified against the supplied copy).
+Verification package for AegisLPS. The independent-audit report records the historical audit of merge `a43b289`; current standards-source and local-gate follow-up results are recorded in [`RELEASE_REPORT.md`](RELEASE_REPORT.md). The current working-tree local Python/static/frontend gates are recorded in `RELEASE_REPORT.md`; browser e2e and remote CI remain incomplete.
+Final verdict remains: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (IEEE 80 lightning-surge use is excluded by source scope; incomplete IEC risk scope remains blocked; D-019 Table C.2 mapping is verified).
 
 | # | Deliverable | File |
 |---|---|---|

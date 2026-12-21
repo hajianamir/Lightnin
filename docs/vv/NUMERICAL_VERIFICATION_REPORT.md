@@ -1,6 +1,6 @@
 # Numerical Verification Report (Deliverable 11)
 
-**Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md`; IEEE 80 lightning-impulse applicability and partial-risk scope remain BLOCKED; D-019 Table C.2 is verified against the supplied copy.
+**Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md` and the 2026-12-12 standards-source follow-up in `RELEASE_REPORT.md`. IEEE 80 is restricted to an AC grounding-fault screen, with lightning-surge use excluded; the IEC 62305-2 risk calculation remains partial/BLOCKED; D-019 Table C.2 is verified against the supplied copy.
 **Recorded:** 2026-12-12 (follow-up correction) · **Historical baseline commits:** baseline `120f205f20729a2044e1038442e371f184c5d75d`; remediation `b5e47c9`, `23beafe`, plus the release-candidate commit recorded in `RELEASE_REPORT.md`.
 
 ## 1. Method
@@ -14,7 +14,7 @@
 
 | Oracle | Expected (independent) | Actual (engine) | Result |
 |---|---|---|---|
-| Touch tolerance equation-only check (IEEE 80 Eq. 30; not validated for lightning impulse): ρ 200 Ω·m, t_f 0.5 s, 50 kg | (1000 + 1.5·1·200)·0.116/√0.5 = **213.26 V** | 213.3 V after coefficient correction | PASS (equation only; application BLOCKED) |
+| Touch tolerance equation-only check (IEEE 80 Eq. 30; AC grounding-fault screen only): ρ 200 Ω·m, t_f 0.5 s, 50 kg | (1000 + 1.5·1·200)·0.116/√0.5 = **213.26 V** | 213.3 V after coefficient correction | PASS for equation arithmetic; lightning-surge use OUT OF SCOPE |
 | Separation Class I, air, l = 6 m equivalent (self-test) | s = (0.08/1.0)·k_c·l = **1.200 m** | 1.200 m | PASS |
 | Dwight ring rod set (self-test, ρ 180 Ω·m class case) | hand-computed **2.51 Ω** | 2.51 Ω | PASS |
 | Nodal conservation (GUI e2e default network) | residual < 1e-9 A | 2.7e-15 A, CONVERGED | PASS |

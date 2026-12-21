@@ -15,12 +15,13 @@
 
 The standing rule for this engagement: **any required item that is `FAILED` or `BLOCKED` forces the overall verdict to `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`.**
 
-The follow-up audit identified blockers beyond the now-verified Table C.2 transcription:
+The current blockers are not the former IEEE 80 lightning-surge scope question, which is now explicitly excluded from supported use, nor the Table C.2 transcription, which was checked against the supplied copy. Current outstanding issues include:
 
 - **Partial IEC 62305-2 risk assessment (C-16/T-15 scope).** The engines do not implement all required risk components and remain indeterminate; checked Table C.2 data does not make the overall risk assessment complete.
-- **D-001 / C-06 / C-07 / T-20 / T-21 — IEEE 80 touch/step model.** The touch coefficient was corrected from the OCR-induced 5.1 back to 1.5, but IEEE 80 grounding-fault equations are not established as lightning-impulse safety criteria for this application. This use remains BLOCKED pending a defined, justified scope and suitable primary-source review.
+- **Other unverified engineering models and product/site evidence.** Generic source criteria have been incorporated where supported, but model applicability and actual selected-product/site performance are not established by standards-source updates or software tests.
+- **Incomplete release gates.** Local Python, static, and frontend gates passed in the current follow-up; browser e2e could not launch due missing `libnspr4.so`, and remote CI was not checked.
 
-The supplied historical automated-gate results did not detect D-001 or D-021. Those fixes passed local checks, and the subsequent supplied-copy review resolved D-019. Remaining incomplete risk calculations, IEEE 80 applicability, and other unverified models continue to preclude an engineering-reliance verdict.
+The supplied historical automated-gate results did not detect D-001 or D-021. Those defects were corrected in later follow-ups; D-019 was resolved against the supplied copy. The incomplete IEC risk calculation and other unverified models continue to preclude an engineering-reliance verdict.
 
 ## 2. What IS verified (state summary)
 
@@ -30,8 +31,8 @@ The supplied historical automated-gate results did not detect D-001 or D-021. Th
 | Line-by-line source review (all first-party code, ledger) | VERIFIED (Phase 2 COMPLETE) |
 | Deep research per subject before changes (bibliography §A oracles) | VERIFIED |
 | Standards-profile separation (IEC/IEEE/NFPA/EN, single-owner rule) | VERIFIED |
-| Calculation register (28 rows) | Current: C-06/C-07/C-16 BLOCKED; C-18 verified; C-25 NOT CALCULABLE |
-| Traceability matrix (28 requirements) | Current: T-15/T-20/T-21 blocked; T-16 verified; T-23 NOT CALCULABLE; T-24/T-25 OUT OF SCOPE |
+| Calculation register (28 rows) | Current: C-16/C-17 BLOCKED for partial IEC 62305-2 risk; C-06/C-07 limited to the disclosed AC screen with lightning use excluded; C-18 verified; C-25 NOT CALCULABLE |
+| Traceability matrix (28 requirements) | Current: T-15 partial-risk BLOCKED; T-20/T-21 verified for restricted AC screen with lightning use OUT OF SCOPE; T-16 verified; T-23 NOT CALCULABLE; T-24 partly verified with product/site data limitations; T-25 OUT OF SCOPE |
 | Correct/complete implementation of remediated defects | Historical statement; follow-up D-001 and D-021 code fixes passed local checks, but full engineering scope is not verified |
 | Independent verification loop | Historical statement; follow-up audit limited to D-001/D-021 and did not independently re-audit all models |
 | GUI on the same verified core | Historical claim; follow-up GUI e2e not run |
@@ -56,7 +57,7 @@ The supplied historical automated-gate results did not detect D-001 or D-021. Th
 
 | ID | Subject | State |
 |---|---|---|
-| D-001 (historical) | Incorrectly changed touch coefficient 1.5→5.1 from garbled OCR; corrected by follow-up audit to 1.5; lightning-impulse use remains BLOCKED | CORRECTED / SCOPE BLOCKED |
+| D-001 | Touch coefficient correction plus application-scope handling | RESOLVED for restricted AC grounding-fault screen; lightning-surge use explicitly excluded |
 | D-002..D-015, D-017, D-018 | Other registered defects at historical RC | HISTORICAL RESOLVED claims; not re-audited here |
 | D-016 | GUI fabricated values / badge wording / silent catches | HISTORICAL RESOLVED; not re-audited here |
 | D-019 | Table C.2 category/factor mapping | RESOLVED against supplied IEC 62305-2:2024 copy (limited) |
@@ -65,22 +66,23 @@ The supplied historical automated-gate results did not detect D-001 or D-021. Th
 
 ## 5. Outstanding upgrades (Phase 11 backlog, in priority order)
 
-1. **Risk engine completion / verification:** implement and independently verify the remaining required risk components and site-specific loss-factor selection. D-019 closes only the Table C.2 populated-cell transcription.
-2. Define and independently justify whether the IEEE 80 grounding-fault model is applicable; do not use it as a lightning-impulse safety limit without evidence.
+1. **Risk engine completion / verification:** implement and independently verify the remaining required risk components and zone-specific loss-factor selection. The supplied Annex B equations and API input gaps are documented in `IEC_62305-2_COMPONENT_FEASIBILITY.md`; no missing values may be defaulted merely to complete the output. D-019 closes only the Table C.2 populated-cell transcription.
+2. Keep IEEE 80 strictly limited to the AC grounding-fault screen. Scope 1.1 source review excludes quantitative lightning-surge assessment; the API further discloses that its prospective-voltage model is simplified and not a full IEEE 80 grounding-grid design.
 3. IEEE 142 Table 4-5 strip formulas: obtain a non-image source (licensed text or an authoritative digitization) to lift the D-004 `not calculable` disposition.
-4. IEC 62561-4/2/5/7 numeric tables: bundle licensed copies to source fastener forces, coating thicknesses and pit/backfill dimensions (currently caller-supplied / indicative-only).
+4. IEC 62561 generic source coverage: HTML files on main at source commit `2d0454e` have now been inspected for -2 coating criteria, -4 fastener test methods, -5 housing classes/load tests, and -7 compound qualification/resistivity measurement. This removes source-availability as the blocker for those generic criteria; product-specific fastener capacity, selected housing evidence/dimensions, and backfill properties/performance remain caller/product evidence, not verified by this software.
 5. IEC 62305-4 Table A.4 steel-column layout (1 MHz vs 25 kHz) for subsequent+steel cases (research queue).
 6. IEC 61643-12 10 m decoupling-rule provenance (research queue).
-7. Provenance of `max_temp` limits (300/200/400/500 °C) and the 500 N fastener force (research queue).
+7. Provenance of `max_temp` limits (300/200/400/500 °C) remains open. The old 500 N holder default is removed; IEC 62561-4 generic 200 N lateral and 50 N axial tests are not the same as an installed fastener capacity rating, which remains caller-supplied.
 8. S4 hardening: IFC upload is unbounded (`main.py`) — add size/complexity limits before any internet-facing deployment.
 9. Performance: optional worker-thread offload for large UQ runs; not required at current latencies (see `BENCHMARKS.md`).
 10. Expand e2e to project-wizard flows and report download round-trips (DOCX/PDF byte-level assertions in CI artifacts).
 ## 6. Required remediation to reach `VERIFIED FOR THE EXPLICITLY DEFINED SCOPE`
 
 1. Complete independent standards and solver verification for all required calculation families, including remaining IEC 62305-2 risk components.
-2. Define and independently justify whether the IEEE 80 grounding-fault model is applicable; do not use it as a lightning-impulse safety limit without evidence.
+2. Keep IEEE 80 limited to its AC grounding-fault scope; no lightning-surge use is supported.
 3. Re-run the complete verification set on the resulting revision and confirm remote CI.
-4. Update registers and this report only when supporting evidence is available.
+4. Obtain source coverage for the IEEE 142 strip model if it is required; otherwise retain it as not calculable/out of scope.
+5. Update registers and this report only when supporting evidence is available.
 
 Until then: **DO NOT RELEASE FOR ENGINEERING RELIANCE.**
 
@@ -100,3 +102,43 @@ After visually checking the supplied IEC 62305-2:2024 copy, the Table C.2 implem
 ## 7. Statement of limits
 
 This report covers software verification of the AegisLPS codebase within the explicitly defined scope of the 17-section brief. It is not legal certification, not approval of any installation, not a standards-conformance certificate, and not a substitute for licensed standards text or a licensed engineer's review.
+
+## 8. Current working-tree follow-up — standards source updates (2026-12-12)
+
+**Branch:** `arena/1dbf55f4-lightnin` · **Source documents:** HTML files on `main`, source commit `2d0454e`; they were inspected as provenance and were not copied/reproduced here.
+
+### Scope changes supported by source evidence
+
+- **IEEE Std 80:** Scope 1.1 source evidence confirms AC grounding-fault/substation scope and explicitly excludes quantitative lightning-surge analysis. Touch/step outputs now identify as AC-only, have non-compliance-claiming screen statuses, and set `lightning_surge_assessment_supported=false`. Lightning-surge use is **OUT OF SCOPE**, not an unresolved intended feature. This does not validate any particular installation or convert IEEE results into an IEC claim.
+- **IEC 62561:** Generic rod coating criteria and inspection-housing H/M/L type-test loads are sourced and represented as criteria, not product measurements/certification. IEC 62561-4 generic fastener test forces do not prove installed holder capacity; IEC 62561-7 provides a resistivity test method, not one universal resistivity/density per marketing category. Unsupported backfill defaults were removed; product values are caller-supplied and the corresponding outputs are `null` / `NOT CALCULABLE` when absent. Housing dimensions remain indicative.
+- **Remaining release blockers:** IEC 62305-2 total risk assessment remains incomplete (`C-16` / `T-15`); checked Table C.2 mapping does not complete Annex B risk components. Product/site-specific data and other unverified calculations remain outside this follow-up. The verdict is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+### Local verification on this working tree
+
+- Focused standards/API regressions: **58 passed**; additional touch/API/UI preset suites: **90 passed**.
+- Full Python suite, `pytest tests/ -q`: **1472 passed, 2 skipped, 1 xfailed**.
+- `ruff check .`: passed; `ruff format --check .`: passed (109 files); mypy: passed (7 source files).
+- Frontend Vitest: **5 passed**; TypeScript + Vite production build: passed.
+- `npm ci`: completed; **0 vulnerabilities** reported at install time.
+- `git diff --check`: passed.
+- Characterization snapshots regenerated with the repository script after the API/output corrections. Only earth-pit, rod-sizing, and touch-step snapshots changed; they remain behavior snapshots, not numerical oracles. Independent assertions for the changed criteria and calculations are in the test suite.
+- GUI e2e: **NOT PASSED / INCOMPLETE**. The script started the API and Vite successfully, but Chromium could not launch because the sandbox lacks `libnspr4.so`; no browser assertions were completed. This is an environment limitation, not a passing e2e result.
+- `benchmarks/bench_core.py --iterations 200`: exit 0; the equation-only IEEE 80 touch oracle (213.3 V), separation margin, and finite-risk oracles matched. This is performance/regression evidence, not engineering qualification.
+- Remote GitHub CI was **not checked**.
+
+No commit or push is represented by this report. The changes and gate results above apply to the current working tree only.
+
+## 9. Current follow-up — IEC feasibility and IEEE scope clarification (2026-12-12)
+
+This follow-up records the source review and changes in the current working tree; it does not replace the historical gate records above.
+
+- Reviewed IEC 62305-2:2024 Annex B clauses B.6–B.10, Tables B.7–B.13, Table 3, and Annex C against the supplied source text. `docs/vv/IEC_62305-2_COMPONENT_FEASIBILITY.md` records per-component equations, current input coverage, and why the remaining R_M/R_U/R_V/R_W/R_Z terms cannot be calculated without adding site-, zone-, line-, and equipment-specific inputs.
+- Corrected the API's NOT CALCULABLE component explanations to name the Table 3 dependencies; no missing factor was defaulted. The partial sum stays explicitly indeterminate and is not compared as an acceptance verdict.
+- Reviewed IEEE 80-2013 Scope 1.1 in the supplied HTML source at `origin/main` commit `2d0454e`. It excludes quantitative lightning-surge analysis. The API now additionally states that only the tolerable limits are from IEEE 80; its prospective voltage is a simplified hemispherical GPR/equivalent-radius estimate, not a full grid/mesh analysis or compliance verdict.
+- Python tests: **1472 passed, 2 skipped, 1 xfailed** (`.venv/bin/python -m pytest tests/ -q`). Focused IEC risk/IEEE touch tests: **376 passed**.
+- Repository-wide `ruff check .`, `ruff format --check .` (109 files), and `git diff --check`: **passed**.
+- Characterization snapshots were regenerated only through `tests/characterization/generate_baseline.py` after response-text changes; they remain behavior snapshots, not numerical oracles.
+- Targeted mypy invocation: **failed with 19 diagnostics** across `risk_frequencies.py`, `risk_factors.py`, and `comprehensive_risk.py` (including existing Ellipsis tuple annotations and nullable-factor typing); no claim of a passing type gate is made.
+- GUI e2e, frontend gates, benchmarks, and remote CI were not run in this follow-up. Historical browser limitations remain; no browser assertions are claimed as passed.
+
+The verdict remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**. IEC 62305-2 total risk is still partial; this source review established input insufficiency rather than completion. IEEE 80 is limited to the disclosed AC screen, with lightning-surge assessment OUT OF SCOPE.

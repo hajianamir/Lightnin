@@ -27,7 +27,7 @@ gap · **S4** cosmetic/process.
 | Correct equation | IEEE 80 shock-duration touch limit: `E_touch = (1000 + 1.5·C_s·ρ_s)·k_t`; step limit remains `(1000 + 6·C_s·ρ_s)·k_t`. Two foot resistances of `3·C_s·ρ_s` in parallel produce `1.5·C_s·ρ_s`; 5.1 occurs in a distinct Thevenin touch-circuit impedance expression and is not the tolerable-limit coefficient. |
 | Extract limitation | `docs/80-2013.md` is OCR-corrupted at the equation lines (1607/1617); the nearby 5.1 Thevenin term is not interchangeable with the tolerable-voltage equation. The bundled extract is not accepted as sole proof where its equation layout is garbled. |
 | Independent regression case | `C_s=0.7`, `ρ_s=3000 Ω·m`, `t_s=0.5 s`, 50 kg gives `E_touch=680.80 V`; the hemispherical screen with `GPR=5000 V`, `r_e=2 m` gives prospective touch `1666.67 V`, hence `touch_hazard_controlled=False`. The previous 5.1 implementation returned 1921.0 V and incorrectly reported the case controlled. |
-| Disposition | Restored coefficient 1.5 in implementation, trace text, independent analytical tests, and low-resistivity surface-material tests. Added a hazard-decision regression test. The numerical correction does not by itself validate the model's application to lightning impulses; see C-06 and the audit addendum. |
+| Disposition | Restored coefficient 1.5 and tested the equation. IEEE Std 80-2013 HTML source (on main at source commit `2d0454e`, Scope 1.1) explicitly states that quantitative analysis of lightning surges is beyond scope. The endpoint identifies as an AC grounding-fault screen and sets `lightning_surge_assessment_supported=False`; it now also discloses that its prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an IEEE 80 grid/mesh-voltage design analysis, and does not issue a compliance verdict. |
 | Status | FIXED in current working tree; targeted tests pass. Full suite / static gates are recorded in `docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`; final release remains NOT VERIFIED. |
 
 ---
@@ -37,14 +37,14 @@ gap · **S4** cosmetic/process.
 | Field | Value |
 |---|---|
 | Severity | S2 (disclosed) |
-| State | RESOLVED (2026-12-12 Phase 6) |
+| State | PARTIALLY RESOLVED / BLOCKED (2026-12-12 source-feasibility review) |
 | File | `services/calculation-engine/aegislps_engine/comprehensive_risk.py` |
 | Function | `ComprehensiveRisk2024Engine.evaluate_risk` |
 | Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
 | Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcoded L_T=1e-2 regardless of `loss_category`. This historical Table C.2 value description was based on the earlier OCR interpretation and is superseded by D-019's 2026-12-12 visual verification; the current category mapping uses the checked Table C.2 values. |
 | Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, notes list the unverified multipliers. No false pass is emitted. |
-| Disposition | Phase 6 completion: implement Table 3 components with N_M/N_I per Annex A, P_e = t_z/8760 (Eq. B.14), loss factors from Table C.2 per `loss_category`, remove fixed multipliers; keep INDETERMINATE until independently verified. |
-| Status | RESOLVED — Risk8Components R_M/R_U/R_V/R_W/R_Z → None (NOT CALCULABLE); not_calculable_components 5-entry list; total_r1 = R_A+R_B+R_C; mitigations from computable components only; l_a sourced; disclosure phrases asserted by tests. |
+| Disposition | Remove fabricated fixed multipliers; retain unsupported components as NOT CALCULABLE until required event rates, Annex B line/structure probabilities, exposure terms, risk zones, and zone losses are represented and independently verified. The supplied Annex B equations were reviewed against the current API; the missing data are not determined by the standard and cannot be safely defaulted. |
+| Status | PARTIALLY RESOLVED — fabricated values removed; `None` propagation, partial-sum disclosure, and indeterminate acceptance are tested. Source-based prerequisites are now correctly named in the API. D-002 remains BLOCKED for total-risk completion; see `IEC_62305-2_COMPONENT_FEASIBILITY.md`. |
 
 ---
 
@@ -149,7 +149,7 @@ gap · **S4** cosmetic/process.
 | File | `services/calculation-engine/aegislps_engine/peec_thermal.py` |
 | Finding | (a) `max_holder_force_n = 500.0` ("typically <= 500 N per clip") has no cited source. (b) `status = "COMPLIANT_SAFE"` claims compliance from a material-temperature comparison only. (c) Equal current split `i1 = i2 = i_peak/2` is disclosed but the resulting `peak_repulsive_force_n_per_m` and fastener pitch inherit that assumption without a warning field. |
 | Disposition | Attribute or remove the 500 N constant; rename status to a non-claiming label (e.g. `WITHIN_THERMAL_LIMIT` / `THERMAL_LIMIT_EXCEEDED`); add assumption to result warnings. |
-| Status | RESOLVED — fastener pitch only with caller-supplied fastener_holder_capacity_n (62561-4 unavailable → NOT CALCULABLE); i1=i2 equal-sharing disclosed; COMPLIANT_SAFE → WITHIN_USER_SUPPLIED_LIMIT / LIMIT_EXCEEDED / TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED. |
+| Status | RESOLVED — fastener pitch only with caller-supplied `fastener_holder_capacity_n`; without product capacity input → NOT CALCULABLE. IEC 62561-4:2017 HTML (main source commit `2d0454e`) confirms generic 200 N lateral and 50 N axial component type tests, but these do not establish installed-holder capacity. The former 500 N default is removed; `i1=i2` equal-sharing is disclosed; `COMPLIANT_SAFE` → `WITHIN_USER_SUPPLIED_LIMIT` / `LIMIT_EXCEEDED` / `TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED`. |
 
 ---
 
@@ -259,7 +259,7 @@ gap · **S4** cosmetic/process.
 | Files | `earth_rod_sizing.py`, `earth_pit.py` |
 | Findings | `status="SIZED_AND_COMPLIANT"` is compliance against a user-supplied target (default recommended 10 Ω), not a standard; `min_coating_um` (250/50 µm) asserted without the "IEC 62561-2 not verified" flag applied to diameters; inter-rod spacing rule `s ≥ 2L` unsourced; pit dimensions (320/300/250 mm) labelled "per IEC 62561-5" though not sourced from any bundled text; rod length assumed equal to treatment depth (undisclosed); corrosion/driveability claims (pH 3–10 etc.) unsourced vendor-style text. |
 | Disposition | Source or reword per Phase 3 research; align status vocabulary with the brief's allowed states. |
-| Status | RESOLVED — standard_min_dia_mm sourced from IEC 62305-3:2024 Table 8 (Cu 15 / Cu-coated 14 / HDG 14 / SS 15 mm); coating → None (62561-2 not bundled); pH/driveability claims removed; s=2L labelled modelling choice; rod status → TARGET_RESISTANCE_MET_VS_USER_TARGET / TARGET_NOT_MET_...; pit status → SIZED_INDICATIVE_NOT_VERIFIED. |
+| Status | RESOLVED for the generic source-coverage and wording defects; product/installation verification remains outside the code's evidence. Rod diameters are sourced from IEC 62305-3:2024 Table 8; IEC 62561-2:2025 HTML (main source commit `2d0454e`) supplies the applicable 70 µm radial copper-coated-steel and 50 µm hot-dip-galvanized solid-round coating criteria, reported as criteria only and not measured/certified for a selected product. IEC 62561-5:2023 HTML supplies H/M/L use classes and 30/15/4 kN type-test loads; the result suggests a class and explicitly requires manufacturer's declared rating/test evidence. EN 124 equivalence is removed. Pit dimensions remain indicative, backfill resistivity/density are product inputs with no invented material defaults, s=2L remains a modelling choice, and rod resistance status remains scoped to caller target. Remaining product/site evidence is not a defect in standards-source coverage and continues to limit engineering reliance. |
 
 ## D-018 — PV module prescriptive recommendations unsourced
 
@@ -338,3 +338,6 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 
 - 2026-12-12 independent audit of merged revision `a43b289`: D-001 corrected (5.1→1.5) and D-021 filed/fixed (N_G→N_SG conversion); see `INDEPENDENT_AUDIT_2026-12-12.md`.
 - 2026-12-12: **D-019 RESOLVED** against the user-provided IEC 62305-2:2024 Table C.2 copy. Corrected the merged high/normal cells, restored populated very-high and low L_T/L_D values, and verified every category/factor mapping. Evidence: `TABLE_C2_SOURCE_VERIFICATION.md`; no standard table reproduced.
+
+- 2026-12-12 follow-up: IEEE Std 80-2013 HTML source on main (commit `2d0454e`) resolves the lightning-surge scope question: Scope 1.1 excludes quantitative lightning surge analysis. The touch/step API response now enforces visible AC-only scope and disclaims lightning-surge support; no IEEE80 lightning-impulse claim is made.
+- 2026-12-12 follow-up: IEC 62561-2:2025 and IEC 62561-5:2023 source tables now populate generic coating criteria and load-class test forces; physical product suitability/certification and IEC 62561-7 compound values remain product-specific.

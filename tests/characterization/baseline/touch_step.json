@@ -1,7 +1,9 @@
 {
   "default": {
+    "assessment_scope": "AC grounding-fault screen only: IEEE 80 tolerable limits plus a simplified hemispherical GPR/equivalent-radius voltage model; not a full IEEE 80 grid design",
     "cs_clamp_note": null,
     "formula_trace": [
+      "IEEE Std 80-2013 applies to 50/60 Hz AC substation grounding-fault safety. Its Scope 1.1 explicitly places quantitative analysis of lightning surges beyond scope; this result must not be used as a lightning-impulse safety limit. The tolerable-voltage limits and surface-layer factor are taken from IEEE 80; prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an IEEE 80 grounding-grid, mesh-voltage, or step-voltage design analysis. This output is a screening result, not a design approval or compliance verdict.",
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
       "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
@@ -12,6 +14,7 @@
       "U_touch,prosp = GPR - V(1) = 10000.00 - 6666.67 -> 3333.33 V",
       "U_step,prosp = V(0) - V(1) = 10000.00 - 6666.67 -> 3333.33 V (IEEE 80-2013 Cl. 16.5.2: maximum 1 m step beginning at the perimeter; V(1) - V(2) = 1666.67 V is not the maximum)"
     ],
+    "lightning_surge_assessment_supported": false,
     "mitigation_credit_applied": false,
     "mitigation_warning": "Mitigation flags are recommendations only. Any reduction credit requires engineer verification and is NOT applied in this calculation.",
     "prospective_step_voltage_v": 3333.3,
@@ -23,7 +26,7 @@
       "Lay 10cm crushed rock/gravel layer (resistivity >= 3 kOhm.m) over earth electrode zone",
       "Install equipotential earth mesh ring buried at 0.5m depth around perimeter"
     ],
-    "status": "HAZARD_DETECTED",
+    "status": "AC_GROUNDING_FAULT_SCREEN_FAIL_NOT_LIGHTNING_SAFETY",
     "step_hazard_controlled": false,
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,
@@ -33,8 +36,10 @@
     "touch_safety_margin_v": -2525.9
   },
   "physical_insulation_barrier": {
+    "assessment_scope": "AC grounding-fault screen only: IEEE 80 tolerable limits plus a simplified hemispherical GPR/equivalent-radius voltage model; not a full IEEE 80 grid design",
     "cs_clamp_note": null,
     "formula_trace": [
+      "IEEE Std 80-2013 applies to 50/60 Hz AC substation grounding-fault safety. Its Scope 1.1 explicitly places quantitative analysis of lightning surges beyond scope; this result must not be used as a lightning-impulse safety limit. The tolerable-voltage limits and surface-layer factor are taken from IEEE 80; prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an IEEE 80 grounding-grid, mesh-voltage, or step-voltage design analysis. This output is a screening result, not a design approval or compliance verdict.",
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
       "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
@@ -45,6 +50,7 @@
       "U_touch,prosp = GPR - V(1) = 10000.00 - 6666.67 -> 3333.33 V",
       "U_step,prosp = V(0) - V(1) = 10000.00 - 6666.67 -> 3333.33 V (IEEE 80-2013 Cl. 16.5.2: maximum 1 m step beginning at the perimeter; V(1) - V(2) = 1666.67 V is not the maximum)"
     ],
+    "lightning_surge_assessment_supported": false,
     "mitigation_credit_applied": false,
     "mitigation_warning": "Mitigation flags are recommendations only. Any reduction credit requires engineer verification and is NOT applied in this calculation.",
     "prospective_step_voltage_v": 3333.3,
@@ -57,7 +63,7 @@
       "Lay 10cm crushed rock/gravel layer (resistivity >= 3 kOhm.m) over earth electrode zone",
       "Install equipotential earth mesh ring buried at 0.5m depth around perimeter"
     ],
-    "status": "HAZARD_DETECTED",
+    "status": "AC_GROUNDING_FAULT_SCREEN_FAIL_NOT_LIGHTNING_SAFETY",
     "step_hazard_controlled": false,
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,
@@ -67,8 +73,10 @@
     "touch_safety_margin_v": -2525.9
   },
   "restricted_access_perimeter": {
+    "assessment_scope": "AC grounding-fault screen only: IEEE 80 tolerable limits plus a simplified hemispherical GPR/equivalent-radius voltage model; not a full IEEE 80 grid design",
     "cs_clamp_note": null,
     "formula_trace": [
+      "IEEE Std 80-2013 applies to 50/60 Hz AC substation grounding-fault safety. Its Scope 1.1 explicitly places quantitative analysis of lightning surges beyond scope; this result must not be used as a lightning-impulse safety limit. The tolerable-voltage limits and surface-layer factor are taken from IEEE 80; prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an IEEE 80 grounding-grid, mesh-voltage, or step-voltage design analysis. This output is a screening result, not a design approval or compliance verdict.",
       "C_s = 1.0 (guard: rho=100.000, rho_s=100.000, h_s=0.050) -> 1.000",
       "k_t = 0.157 / sqrt(t_f) = 0.157 / sqrt(0.0500) -> 0.702125",
       "U_touch,tol = (1000 + 1.5 * C_s * rho_s) * k_t = (1000 + 1.5 * 1.000 * 100.000) * 0.702125 -> 807.44 V",
@@ -79,6 +87,7 @@
       "U_touch,prosp = GPR - V(1) = 10000.00 - 6666.67 -> 3333.33 V",
       "U_step,prosp = V(0) - V(1) = 10000.00 - 6666.67 -> 3333.33 V (IEEE 80-2013 Cl. 16.5.2: maximum 1 m step beginning at the perimeter; V(1) - V(2) = 1666.67 V is not the maximum)"
     ],
+    "lightning_surge_assessment_supported": false,
     "mitigation_credit_applied": false,
     "mitigation_warning": "Mitigation flags are recommendations only. Any reduction credit requires engineer verification and is NOT applied in this calculation.",
     "prospective_step_voltage_v": 3333.3,
@@ -91,7 +100,7 @@
       "Lay 10cm crushed rock/gravel layer (resistivity >= 3 kOhm.m) over earth electrode zone",
       "Install equipotential earth mesh ring buried at 0.5m depth around perimeter"
     ],
-    "status": "HAZARD_DETECTED",
+    "status": "AC_GROUNDING_FAULT_SCREEN_FAIL_NOT_LIGHTNING_SAFETY",
     "step_hazard_controlled": false,
     "step_safety_margin_v": -2209.9,
     "surface_derating_factor_cs": 1.0,

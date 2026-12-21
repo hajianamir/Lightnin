@@ -10,11 +10,12 @@ M5 - `pv_module.py` fell back to `kc = 0.5` when `down_conductor_count` was omit
      `SeparationDistanceEngine._resolve_kc`) and the result discloses the assumption.
 
 M7 - `earth_rod_sizing.py` stored one diameter per material that both drove the resistance
-     calculation and produced the user-facing claim "Conforms to IEC 62561-2 Table 1 minimum
-     diameter: N mm", conflating a chosen commercial size with a verified standard minimum.
-     IEC 62561-2 is not bundled in `docs/`, so no material asserts a verified standard
-     minimum. Diameter provenance is now split into `standard_min_dia_mm` and
-     `applied_dia_mm`.
+     calculation and produced a user-facing claim that a chosen commercial size was an IEC
+     minimum. Diameter provenance is split into `standard_min_dia_mm` and `applied_dia_mm`.
+     The follow-up source review used IEC 62561-2:2025 HTML available on main at commit
+     `2d0454e` to set generic coating criteria; the criteria do not measure or certify an
+     individual rod. See the current source-backed assertions in
+     `tests/test_earth_pit_and_rod_sizing.py`.
 """
 
 from __future__ import annotations

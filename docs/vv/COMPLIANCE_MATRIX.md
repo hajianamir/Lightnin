@@ -1,6 +1,6 @@
 # Compliance Matrix (Deliverable 13)
 
-**Status:** NOT VERIFIED for engineering reliance. This matrix records the blocked scope explicitly: IEEE 80 grounding-fault equation applicability to lightning impulse (D-001), partial risk scope, and other unverified engineering models. See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
+**Status:** NOT VERIFIED for engineering reliance. IEEE 80 is explicitly scoped to an AC grounding-fault screen; its lightning-surge use is excluded. Partial IEC risk scope and other unverified engineering models remain. See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
 **Recorded:** 2026-12-12
 
 Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA or EN into one "compliant" verdict. States: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -23,14 +23,14 @@ Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA o
 | 62305-4 Annex H Eqs H.1–H.3 | Induced voltage, k_c = K_S1/2 | VERIFIED | 52 annex tests |
 | 62305-4 §9.3.2.2, C.2.6 | SPD coordination / multi-service | VERIFIED | Cascade + topology tests |
 | 62305-4 Annex E | LEMP context | VERIFIED | Where consumed |
-| 62561-2/-4/-5/-7 tables | Coating, fasteners, pit/backfill | OUT OF SCOPE | Unbundled — caller-supplied or indicative-only statuses; no fabricated defaults |
+| IEC 62561-2:2025 / -4:2017 / -5:2023 / -7:2018 | Electrode/coating criteria, fastener and housing tests, enhancement compounds | PARTIALLY VERIFIED | HTML sources on main (commit `2d0454e`) consulted. Generic rod coating criteria and housing type-test loads incorporated. IEC 62561-4 type-test forces do not establish installed fastener capacity; actual product certification, housing dimensions, compound resistivity/density and site performance remain product-specific. |
 
 ## B. IEEE (separate framework)
 
 | Standard | Clause | Requirement area | Software state | Notes |
 |---|---|---|---|---|
-| IEEE 80-2013 | Eqs (30)/(31) | Touch/step tolerable voltages | BLOCKED | Touch coefficient corrected to 1.5; IEEE 80 grounding-fault threshold is not independently established as a lightning-impulse safety limit; bundled OCR is garbled (D-001) |
-| IEEE 80-2013 | Cl. 16.5.2 | Prospective step (max 1 m ΔV) | BLOCKED | Hemispherical screening model arithmetic checked; applicability to lightning impulse not verified |
+| IEEE 80-2013 | Scope 1.1, Eqs (30)/(31) | AC substation grounding-fault touch/step screen | VERIFIED (restricted scope) | IEEE 80 HTML source on main (commit `2d0454e`) states lightning-surge effects are beyond scope. API now reports AC-only screen and never reports `COMPLIANT`; lightning-surge assessment explicitly unsupported (D-001). |
+| IEEE 80-2013 | Cl. 16.5.2 | Prospective step for AC grounding-fault screen | VERIFIED (restricted scope) | Arithmetic fixture retained; API response explicitly excludes lightning-surge use. |
 | IEEE 80-2013 | Eq (27)/(B.5) | Ground potential rise context | VERIFIED | Where consumed |
 | IEEE 142-2007 | Rod formula | Earth-rod resistance context | VERIFIED | Dwight self-test |
 | IEEE 142-2007 | Table 4-5 strip formulas | Flat-strip electrode resistance | NOT CALCULABLE | Image-only source; incompatible literature variants; returns "not calculable" (D-004) |
