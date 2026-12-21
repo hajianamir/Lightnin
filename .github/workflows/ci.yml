@@ -98,7 +98,10 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run GUI end-to-end verification
-        run: node tests/e2e/gui_e2e.mjs
+        run: |
+          mkdir -p "${{ runner.temp }}/aegislps-e2e-artifacts"
+          set -o pipefail
+          node tests/e2e/gui_e2e.mjs 2>&1 | tee "${{ runner.temp }}/aegislps-e2e-artifacts/gui-e2e.log"
         env:
           AEGISLPS_INTEGRITY_KEY: ci-e2e-integrity-key-0123456789abcdef0123
           AEGISLPS_E2E_ARTIFACT_DIR: ${{ runner.temp }}/aegislps-e2e-artifacts

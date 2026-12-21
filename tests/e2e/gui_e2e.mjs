@@ -24,7 +24,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import path from 'node:path'
@@ -36,12 +36,18 @@ const WEB_PORT = 5173
 const BASE_URL = `http://127.0.0.1:${WEB_PORT}`
 
 const failures = []
+const checkResults = []
 let step = 0
 function check(name, ok, detail = '') {
   step += 1
   const status = ok ? 'PASS' : 'FAIL'
-  console.log(`[e2e ${String(step).padStart(2, '0')}] ${status} — ${name}${detail ? ` (${detail})` : ''}`)
-  if (!ok) failures.push(name)
+  const rendered = `[e2e ${String(step).padStart(2, '0')}] ${status} — ${name}${detail ? ` (${detail})` : ''}`
+  console.log(rendered)
+  checkResults.push({ status, name, detail })
+  if (!ok) {
+    failures.push(name)
+    console.error(`::error title=GUI E2E assertion failed::${name}${detail ? ` — ${detail}` : ''}`)
+  }
 }
 
 const children = []
@@ -336,6 +342,16 @@ async function main() {
 
   await browser.close()
 
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const rows = checkResults.map(({ status, name, detail }) =>
+      `| ${status} | ${name.replaceAll('|', '\\|')} | ${detail.replaceAll('|', '\\|')} |`,
+    )
+    await appendFile(
+      process.env.GITHUB_STEP_SUMMARY,
+      `\n### GUI E2E assertions (${checkResults.length})\n\n| Result | Check | Detail |\n|---|---|---|\n${rows.join('\n')}\n`,
+    )
+  }
+
   console.log('')
   if (failures.length === 0) {
     console.log(`GUI E2E: ALL ${step} CHECKS PASSED`)
@@ -373,9 +389,14 @@ function cleanup() {
 }
 
 main()
-  .catch((err) => {
+  .catch(async (err) => {
+    const message = String(err?.message || err)
     console.error('GUI E2E: FATAL', err)
-    failures.push(`fatal: ${err?.message || err}`)
+    console.error(`::error title=GUI E2E fatal::${message}`)
+    failures.push(`fatal: ${message}`)
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### GUI E2E fatal error\n\n${message}\n`)
+    }
     process.exitCode = 1
   })
   .finally(cleanup)
