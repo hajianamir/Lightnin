@@ -183,9 +183,11 @@ async function main() {
   await wizard.getByRole('button', { name: 'Next Step' }).click()
   await wizard.getByTestId('wizard-air-method').selectOption('sphere')
   await wizard.getByTestId('wizard-rod-height').fill('3.0')
+  const wizardAirMethod = await wizard.getByTestId('wizard-air-method').inputValue()
+  const wizardRodHeight = await wizard.getByTestId('wizard-rod-height').inputValue()
   check('wizard configures air-termination method',
-    (await wizard.getByTestId('wizard-air-method').inputValue()) === 'sphere' &&
-      (await wizard.getByTestId('wizard-rod-height').inputValue()) === '3')
+    wizardAirMethod === 'sphere' && Number(wizardRodHeight) === 3,
+    `method=${wizardAirMethod}, rodHeight=${wizardRodHeight}`)
   await wizard.getByRole('button', { name: 'Next Step' }).click()
   await wizard.getByTestId('wizard-soil-resistivity').fill('180')
   await wizard.getByTestId('wizard-earthing-type').selectOption('type_b_ring')
