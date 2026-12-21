@@ -127,7 +127,7 @@ _TABLE_B6_R_F: dict[str, float] = {
 }
 
 # Exact legacy float mapping for fire_risk_rf -> Table B.6 level (zones 1/21 and 2/22 require explicit level)
-_FIRE_RISK_FLOAT_MAP: tuple[tuple[float, str], Ellipsis] = (
+_FIRE_RISK_FLOAT_MAP: tuple[tuple[float, str], ...] = (
     (1.0, "explosion_zone_0_20"),  # IEC 62305-2:2024 Table B.6, row 1
     (1e-1, "fire_high"),  # IEC 62305-2:2024 Table B.6, row 4
     (1e-2, "fire_ordinary"),  # IEC 62305-2:2024 Table B.6, row 5
@@ -168,7 +168,7 @@ _TABLE_B7_BY_SOURCE_AND_LPL: dict[str, dict[str, float]] = {
         "I": 0.01,  # IEC 62305-2:2024 Table B.7, row 4: LPL I, S4 (0.6 kA 8/20 µs)
     },
 }
-_TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], Ellipsis] = (
+_TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], ...] = (
     (
         2.5,
         1e-4,
@@ -222,6 +222,15 @@ _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
         l_o2=1e-4,
     ),
 }
+
+
+def _require_present_float(name: str, value: float | None) -> float:
+    """Narrow a previously checked optional input without weakening validation."""
+    if value is None:
+        raise ValueError(f"{name} is required for this calculation.")
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be numeric, not boolean.")
+    return float(value)
 
 
 def _validate_lps_class(lps_class: str | None) -> str | None:
@@ -342,9 +351,9 @@ def p_at_touch_step(
 
     p_tws_value = 1.0
     if has_tws and all(value is not None for value in tws_inputs):
-        ftwr = tws_failure_to_warn_ratio
-        pod = tws_probability_of_detection
-        lead_time = tws_pod_lead_time_min
+        ftwr = _require_present_float("tws_failure_to_warn_ratio", tws_failure_to_warn_ratio)
+        pod = _require_present_float("tws_probability_of_detection", tws_probability_of_detection)
+        lead_time = _require_present_float("tws_pod_lead_time_min", tws_pod_lead_time_min)
         if isinstance(ftwr, bool) or not math.isfinite(ftwr) or ftwr < 0.0 or ftwr > 1.0:
             raise ValueError("tws_failure_to_warn_ratio must be finite and in [0, 1].")
         if isinstance(pod, bool) or not math.isfinite(pod) or pod < 0.0 or pod > 1.0:
@@ -427,10 +436,13 @@ def p_at_touch_step_notes(
             + ". This follows IEC 62305-2:2024 Annex B.1 Notes 1–2."
         )
     else:
+        ftwr = _require_present_float("tws_failure_to_warn_ratio", tws_failure_to_warn_ratio)
+        pod = _require_present_float("tws_probability_of_detection", tws_probability_of_detection)
+        lead_time = _require_present_float("tws_pod_lead_time_min", tws_pod_lead_time_min)
         notes.append(
             "P_TWS=max(FTWR, 1-POD) at "
-            f"{tws_pod_lead_time_min:g} min = "
-            f"{max(tws_failure_to_warn_ratio, 1.0 - tws_probability_of_detection):g}; "
+            f"{lead_time:g} min = "
+            f"{max(ftwr, 1.0 - pod):g}; "
             f"IEC 62793, activated-action, and sufficient-lead-time applicability were "
             f"user-attested. Source: {tws_data_source}; TWS details are not independently verified."
         )

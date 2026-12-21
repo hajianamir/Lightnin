@@ -575,11 +575,12 @@ class ComprehensiveRisk2024Engine:
             raise ValueError(
                 "Either fire_risk_level or fire_risk_rf is required for risk evaluation."
             )
-        fire_level = (
-            inp.fire_risk_level
-            if inp.fire_risk_level is not None
-            else map_fire_risk_rf(inp.fire_risk_rf)
-        )
+        fire_level = inp.fire_risk_level
+        if fire_level is None:
+            fire_risk_rf = inp.fire_risk_rf
+            if fire_risk_rf is None:
+                raise ValueError("fire_risk_rf is required when fire_risk_level is absent.")
+            fire_level = map_fire_risk_rf(fire_risk_rf)
         pb_val = p_b(
             lps_class=inp.lps_class,
             fire_risk_level=fire_level,

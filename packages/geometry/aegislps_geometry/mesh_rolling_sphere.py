@@ -6,7 +6,10 @@ from aegislps_geometry.rolling_sphere import (
     ROLLING_SPHERE_RADIUS_M_BY_CLASS,
     protected_radius_at_height,
 )
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+FloatArray = NDArray[np.float64]
 
 # Internal numerical sample-grid subdivision level (91 points per triangle; not a standard value).
 BARYCENTRIC_SUBDIVISION_N: int = 12
@@ -181,9 +184,9 @@ class ArbitraryMeshRollingSphereEngine:
 
     @staticmethod
     def _evaluate_sample_point(
-        point: np.ndarray,
+        point: FloatArray,
         r: float,
-        tips: list[np.ndarray],
+        tips: list[FloatArray],
     ) -> tuple[bool, float]:
         px, py, pz = float(point[0]), float(point[1]), float(point[2])
         if pz < 0.0:

@@ -142,3 +142,20 @@ This follow-up records the source review and changes in the current working tree
 - GUI e2e, frontend gates, benchmarks, and remote CI were not run in this follow-up. Historical browser limitations remain; no browser assertions are claimed as passed.
 
 The verdict remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**. IEC 62305-2 total risk is still partial; this source review established input insufficiency rather than completion. IEEE 80 is limited to the disclosed AC screen, with lightning-surge assessment OUT OF SCOPE.
+
+## 10. Latest local gate rerun — typed-risk fixes (2026-12-12)
+
+**Source revision:** base commit `280f9ecf9590c3ac04f9072551e8af8925569ab6` on `arena/1dbf55f4-lightnin`, with uncommitted working-tree changes to four source files. The SHA identifies the base only; it does not identify this dirty-tree patch. Results below are local, provisional evidence and must not be reported as checks of the base commit alone.
+
+- Fixed mypy diagnostics without suppressions: tuple annotations and optional TWS narrowing in `risk_factors.py`, `math.pow` typing in `risk_frequencies.py`, optional fire-risk narrowing in `comprehensive_risk.py`, and NumPy `NDArray` annotations/import ordering in `mesh_rolling_sphere.py`.
+- `.venv/bin/mypy --config-file mypy.toml`: **passed** (7 source files).
+- `.venv/bin/pytest tests/ -q`: **1472 passed, 2 skipped, 1 xfailed**.
+- `.venv/bin/ruff check .` and `.venv/bin/ruff format --check .`: **passed** (109 files); `git diff --check`: **passed**.
+- `npm ci`: completed; **0 vulnerabilities** reported by the install command. `npm test`: **5 passed**. `npm run build --workspace=apps/web`: **passed**.
+- `.venv/bin/python benchmarks/bench_core.py --iterations 200`: **passed**, including the limited touch-equation, separation-margin, and finite-risk benchmark oracles. This is not independent verification of all models.
+- `node tests/e2e/gui_e2e.mjs`: **not passed**. First attempt failed to detect the Vite server; after clearing the local dev-server process, the retry started both API and Vite, then Chromium launch failed because `libnspr4.so` is absent. `E2E_FORCE_SPARTICUZ=1` reproduced the missing-library failure. No browser assertions completed.
+- Documented dependency setup attempted: `npx playwright install --with-deps chromium`. It failed before installing system packages because `deb.debian.org` and `deb.debian.org/debian-security` were unreachable from this sandbox; `apt` then could not locate `libnspr4`, `libnss3`, and other Playwright dependencies. No test skip or script workaround was added.
+- GitHub Actions were checked after the local run: PR #34 reports successful `python-tests`, `frontend-build`, `gui-e2e`, and `release-gate` checks on remote head `6419f84e010aeb2313a7b34b070f646b7846b4b0`. That remote SHA differs from the local base `280f9ecf9590c3ac04f9072551e8af8925569ab6` and does **not** include this dirty working-tree patch; it is not evidence for this patch.
+- The full suite exercises existing API/report tests, but this work added no wizard-flow or DOCX/PDF byte-assertion artifact tests and provides no new end-to-end risk/report propagation evidence. IEC 62305-2 component completeness remains blocked; the numeric partial sum and null/indeterminate semantics remain as documented in the feasibility report.
+
+These reruns only resolve the local mypy finding. They do not close D-002/C-16/C-17/T-15, do not constitute an independent audit of other engineering models, and do not change the release decision: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
