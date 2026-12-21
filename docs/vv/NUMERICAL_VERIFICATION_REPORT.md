@@ -1,7 +1,7 @@
 # Numerical Verification Report (Deliverable 11)
 
-**Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md`; IEEE 80 lightning-impulse applicability and IEC Table C.2 remain BLOCKED.
-**Recorded:** 2026-12-12 · **Commits:** baseline `120f205f20729a2044e1038442e371f184c5d75d`; remediation `b5e47c9`, `23beafe`, plus the release-candidate commit recorded in `RELEASE_REPORT.md`.
+**Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md`; IEEE 80 lightning-impulse applicability and partial-risk scope remain BLOCKED; D-019 Table C.2 is verified against the supplied copy.
+**Recorded:** 2026-12-12 (follow-up correction) · **Historical baseline commits:** baseline `120f205f20729a2044e1038442e371f184c5d75d`; remediation `b5e47c9`, `23beafe`, plus the release-candidate commit recorded in `RELEASE_REPORT.md`.
 
 ## 1. Method
 
@@ -50,7 +50,7 @@ Benchmark capture: `docs/vv/BENCHMARKS.md` (script `benchmarks/bench_core.py`, e
 | D-008 | max_temp invented; constants loose | Table D.2 exact; limit → caller-supplied or `None` |
 | D-010 | global `np.random.seed` | local `RandomState` (MT19937 preserved) |
 | D-011 | "95% confidence" wording | aleatory quantile + "NOT an IEC criterion" |
-| D-019 | row 2 l_t = 10⁻² (non-conservative vs OCR 10⁻¹) | l_t = 10⁻¹ re-pinned; other cells flagged |
+| D-019 | Historical OCR mapping placed loss values in wrong rows and misread merged/populated cells | All category/factor cells checked against supplied copy; merged high/normal cells mapped; very-high and low L_T/L_D values verified |
 
 ## 5. Mutation / property-style anchors retained
 
@@ -60,9 +60,11 @@ Benchmark capture: `docs/vv/BENCHMARKS.md` (script `benchmarks/bench_core.py`, e
 - Separation: k_m discrete values, k_c fallbacks, route-length Eq (5) vs single Eq (6).
 - Integrity seal: fake digest must be absent from rendered reports.
 
-## 6. Blocked numerical item (D-019)
+## 6. Table C.2 source check (D-019)
 
-IEC 62305-2:2024 Table C.2: row 3 L_T/L_D are absent from the bundled OCR body and all L_F/L_O cells are ambiguously interleaved across wrapped lines. Three attempts at an independent source failed (ANSI preview = TOC only; Ed1/Ed2 and wind-turbine tables are different structures). Cells keep pre-existing values flagged `OCR NOT RE-PINNED`; `loss()` discloses the blockage. **Until a licensed copy is checked, loss-factor data for rows 1/2/4 F/O and all of row 3 remain BLOCKED** — this blocks an overall `VERIFIED` verdict per the standing rule (see `RELEASE_REPORT.md`).
+D-019 was resolved on 2026-12-12 using the user-provided IEC 62305-2:2024 copy. The earlier OCR interpretation was incorrect about row and column assignments. The checked Table C.2 has a shared high/normal L_T/L_D cell; very-high L_T is populated and its L_D uses the merged range, while low L_T/L_D are populated ranges. The implementation applies the table's recommended highest-value default to ranges. See `TABLE_C2_SOURCE_VERIFICATION.md` for the source fingerprint and method; the copyrighted table is not reproduced.
+
+This closes only the table transcription item. Partial risk-engine scope and IEEE 80 lightning-impulse applicability remain blockers to the overall verdict.
 
 ## 7. Statement
 

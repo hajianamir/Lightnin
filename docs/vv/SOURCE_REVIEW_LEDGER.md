@@ -1,6 +1,6 @@
 # Source Review Ledger — AegisLPS / Lightnin (Phase 2, line-by-line)
 
-> **Cleanup note (2026-12-13):** rows citing `docs/audits/` and `docs/32`–`docs/38`
+> **Cleanup note (2026-12-12):** rows citing `docs/audits/` and `docs/32`–`docs/38`
 > record files that were reviewed at the time; those audit-cycle documents have since
 > been removed as superseded by this `docs/vv/` package. The review records remain
 > historically accurate.
@@ -19,7 +19,7 @@ not reproduced in repo deliverables beyond quoted short passages already present
 | File | Commit | Reviewed range | Purpose (actual behavior) | Dependencies | Findings | Disposition | Evidence |
 |---|---|---|---|---|---|---|---|
 | `packages/standards-data/aegislps_standards/repository.py` | `120f205…` | entire file | StandardsRepository: IEC 62305-3:2024 separation params ki/km/kc | separation.py | none found; ki 0.08/0.06/0.04, km 1/0.5/0.7, kc 1/0.66/0.44 match docs Tables 11–13 | verified against docs/62305-3-2024.md L1815–1900 | docs lines 1815–1900 |
-| `services/calculation-engine/aegislps_engine/risk.py` | `120f205…` | entire file | Partial R1 direct-strike risk (R_A/R_B/R_C), honest INDETERMINATE status | risk_factors.py | D-003: L_T hardcoded 1e-2; A_D rounded to 0.1 m²; D-021: simple path omitted N_G→N_SG conversion (fixed in current working tree) | maintain INDETERMINATE; verify D-019 | docs/62305-2-2024.md Annex A / Eq. (A.5) |
+| `services/calculation-engine/aegislps_engine/risk.py` | `120f205…` | entire file | Partial R1 direct-strike risk (R_A/R_B/R_C), honest INDETERMINATE status | risk_factors.py | D-003: L_T hardcoded 1e-2; A_D rounded to 0.1 m²; D-021: simple path omitted N_G→N_SG conversion (fixed in current working tree) | maintain INDETERMINATE; Table C.2 mapping verified, risk scope remains partial | docs/62305-2-2024.md Annex A / Eq. (A.5) |
 | `services/calculation-engine/aegislps_engine/risk_factors.py` | `120f205…` | entire file | IEC 62305-2:2024 Annex B/C factor lookups (P_LPS, P_S, r_p, r_f, P_SPD, P_AT, r_t, C_LD/C_LI, loss) | comprehensive_risk.py, risk.py | none found; tables verified against docs lines 2375–2760, 3365–3400 | verified | docs lines 2375–2760, 3365–3400 |
 | `services/calculation-engine/aegislps_engine/risk_frequencies.py` | `120f205…` | entire file | Annex A event-frequency equations (A.3, A.5, A.7–A.12), Table A.2, Clause 9.2 frequencies | comprehensive_risk.py | none found; r_M=350/U_w, r_I=2000/U_w^1.8, A_L=40L, C_I 1/0.3/0.01 verified | verified | docs lines 2121, 2180–2260 |
 | `services/calculation-engine/aegislps_engine/comprehensive_risk.py` | `120f205…` | entire file | Provisional 8-component risk engine (R_A/R_B/R_C/R_M/R_U/R_V/R_W/R_Z), Annex A frequencies | risk_factors, risk_frequencies | D-002: fixed multipliers 0.1/0.5/0.2 untraced to Table 3; L_T hardcoded; honest INDETERMINATE disclosure | escalate → Phase 6 | docs Table 3 lines 1545–1600 |

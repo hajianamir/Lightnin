@@ -47,3 +47,8 @@ Recorded at the baseline commit before any first-party change:
 
 - Sandbox Python 3.11.2 (`.venv`, installed with `--ignore-requires-python`), ruff 0.17.6, mypy 2.4.1, Node 22, npm workspaces.
 - CI runs Python 3.12 / Node 24 (`.github/workflows/ci.yml`).
+
+
+### 2026-12-12 follow-up
+
+The risk-management characterization snapshot was regenerated after the result schema added explicit `not_calculable_components` reporting. The Table C.2 follow-up confirms `R_A` is populated for all categories; the field remains empty for this fixture. This is a compatibility snapshot only, not an independent numerical oracle. Current full-suite verification is recorded in `RELEASE_REPORT.md`; the overall verdict remains NOT VERIFIED.

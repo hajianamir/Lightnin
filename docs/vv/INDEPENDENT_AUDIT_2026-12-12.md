@@ -64,13 +64,13 @@ The repository remains on the active session branch. No commit or push is repres
 
 ## 4. Residual blockers and limits
 
-1. **D-019 / C-18 / T-16:** Table C.2 cells remain partly unpinned from the bundled OCR; licensed IEC 62305-2:2024 verification is still required.
+1. **D-019 / C-18 / T-16:** Resolved in the follow-up on 2026-12-12 using the user-provided IEC 62305-2:2024 copy; see `TABLE_C2_SOURCE_VERIFICATION.md`. This verifies table-cell mapping only, not overall risk-model completeness.
 2. **D-001 / C-06 / C-07 / T-20 / T-21:** the IEEE 80 coefficient correction is verified by equivalent-circuit derivation and arithmetic, but IEEE 80 grounding-fault equations are not established as lightning-impulse safety criteria for this product. Licensed primary-text review and a justified application scope are required. Do not use the output as a lightning-impulse safety determination.
 3. Other areas called out in the supplied audit—API/report mappings, LEMP, PEEC, nodal transients, SPD coordination, earthing models, optimization, uncertainty quantification, GUI behavior, and remaining standards tables—were not independently re-audited here. Earlier suite results are not substitutes for independent solver or standards oracles.
 4. The GitHub Actions e2e job was not rerun or inspected in this follow-up. Local Python and frontend checks do not establish current CI status.
 
 ## 5. Release conclusion
 
-The two reported numerical defects were confirmed and fixed in the current working tree. This does **not** overturn the release verdict. At minimum, D-019 remains blocked and IEEE 80 touch/step applicability to lightning-impulse use remains unverified. Therefore the only supported conclusion is:
+The two reported numerical defects were confirmed and fixed in the current working tree. This does **not** overturn the release verdict. D-019 Table C.2 mapping has since been checked against the supplied copy, but IEEE 80 touch/step applicability to lightning-impulse use remains unverified and the risk engines remain partial. Therefore the only supported conclusion is:
 
 **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**

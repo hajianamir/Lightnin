@@ -10,7 +10,7 @@ Rule enforced throughout: **IEC, IEEE, NFPA and EN frameworks are never blended 
 | File | Standard | Role in this verification |
 |---|---|---|
 | `docs/62305-1-2024.md` | IEC 62305-1:2024 | Tables D.2 (material constants), D.7 (inspection), C.1 (peak currents, W/R energies), Table 3 (class currents) |
-| `docs/62305-2-2024.md` | IEC 62305-2:2024 | Table C.1 (risk params), **Table C.2 (loss factors — PARTIAL, see D-019)**, Table 3, Annex B (fire RF) |
+| `docs/62305-2-2024.md` | IEC 62305-2:2024 | Table C.1 (risk params), **Table C.2 (all category/factor cells checked against supplied copy; range defaults documented, see D-019)**, Table 3, Annex B (fire RF) |
 | `docs/62305-3-2024.md` | IEC 62305-3:2024 | §5.2.2.1/§5.2.2.2 (angle/rolling sphere), §5.2.2.4 (mesh a–f), §5.4.2.2 (earth ≤10 Ω Fig-5), Tables 2/5/7/8/9/10/11/12/13, §D.5.3.5.2.2 (0,2 Ω), §D.7.2.2 (inspection), Annex D.5.2.6.1 |
 | `docs/62305-4-2024.md` | IEC 62305-4:2024 | Annex H (Eqs H.1–H.3, Tables H.1–H.3, k_c = K_S1/2), §9.3.2.2, Annex E, SPD coordination C.2.6 |
 | `docs/80-2013.md` | IEEE Std 80-2013 | Eqs (30)/(31) touch/step grounding-fault equations (D-001; 1.5 touch coefficient; impulse application BLOCKED), Eq (27)/(B.5) |
@@ -24,7 +24,7 @@ No standards text from these files is copied into any deliverable; only clause i
 | profile_id | Framework | Status | Use |
 |---|---|---|---|
 | `iec-62305-1:2024` | IEC | VERIFIED | Material constants, peak currents, inspection periods |
-| `iec-62305-2:2024` | IEC | VERIFIED (Table C.2 cells partial — D-019) | Risk parameters, loss factors |
+| `iec-62305-2:2024` | IEC | Table C.2 verified against supplied copy (D-019); other parameters retain their individual states | Risk parameters, loss factors |
 | `iec-62305-3:2024` | IEC | VERIFIED | Separation, geometry, earthing, cross-sections, rod minima |
 | `iec-62305-4:2024` | IEC | VERIFIED | LEMP/induced voltage, SPD |
 | `ieee-80-2013` | IEEE | VERIFIED | Touch/step tolerable voltages (impulse-labelled adaptation) |

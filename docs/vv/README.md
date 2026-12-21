@@ -1,7 +1,7 @@
 # V&V Deliverables Index
 
 Verification package for AegisLPS. The historical release report is superseded by [`INDEPENDENT_AUDIT_2026-12-12.md`](INDEPENDENT_AUDIT_2026-12-12.md), which audits merge `a43b289` and records current follow-up fixes.
-Final verdict: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (D-019 Table C.2 and IEEE 80 lightning-impulse applicability remain blocked).
+Final verdict: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (IEEE 80 lightning-impulse applicability and incomplete risk scope remain blocked; D-019 Table C.2 mapping is now verified against the supplied copy).
 
 | # | Deliverable | File |
 |---|---|---|
@@ -21,5 +21,6 @@ Final verdict: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (D
 | 14 | Documentation package | `../docs/` (numbered specs) + this `vv/` set |
 | 15 | Release report (historical release-candidate verdict) | `RELEASE_REPORT.md` |
 | Follow-up | Independent audit and current correction results | `INDEPENDENT_AUDIT_2026-12-12.md` |
+| Table C.2 source verification | IEC 62305-2:2024 Table C.2 mapping and evidence record | `TABLE_C2_SOURCE_VERIFICATION.md` |
 
 Standing rules applied throughout: no unsupported claims; states limited to VERIFIED / FAILED / BLOCKED / NOT APPLICABLE / OUT OF SCOPE; no oracle was ever edited to match program output; IEC/IEEE/NFPA/EN never blended; no "compliant/certified/safe" claims without exact scope and evidence; software verification is never presented as legal certification.

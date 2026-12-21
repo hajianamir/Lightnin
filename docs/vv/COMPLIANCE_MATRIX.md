@@ -1,6 +1,6 @@
 # Compliance Matrix (Deliverable 13)
 
-**Status:** NOT VERIFIED for engineering reliance. This matrix records the blocked scope explicitly: IEC Table C.2 loss factors (D-019) and IEEE 80 grounding-fault equation applicability to lightning impulse (D-001). See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
+**Status:** NOT VERIFIED for engineering reliance. This matrix records the blocked scope explicitly: IEEE 80 grounding-fault equation applicability to lightning impulse (D-001), partial risk scope, and other unverified engineering models. See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
 **Recorded:** 2026-12-12
 
 Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA or EN into one "compliant" verdict. States: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -14,7 +14,7 @@ Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA o
 | 62305-1 Table D.2 | Material constants | VERIFIED | Exact Al/steel/Cu/SS constants |
 | 62305-1 Table D.7 / 62305-3 §D.7.2.2 | Inspection periods | VERIFIED | 1 yr visual / 3 yr complete |
 | 62305-2 Table C.1 / Annex B | Risk parameters, fire RF | VERIFIED | Table B.6 gate enforced (422) |
-| 62305-2 Table C.2 | Typical mean loss factors | **BLOCKED** | Row 3 L_T/L_D absent from OCR; all L_F/L_O ambiguous; no independent source (D-019) |
+| 62305-2 Table C.2 | Typical mean loss factors | VERIFIED (limited) | All category/factor cells and merged high/normal mapping checked against supplied copy; recommended upper-range default policy recorded in `TABLE_C2_SOURCE_VERIFICATION.md` (D-019). This does not verify overall risk assessment completeness. |
 | 62305-3 §5.2.2.1–§5.2.2.4 | Angle / sphere / mesh methods | VERIFIED | incl. Table 2 +25 % rule |
 | 62305-3 §6.3, Tables 11–13 | Separation distance | VERIFIED | k_i/k_c/k_m single-sourced |
 | 62305-3 §5.4.2.2 | Earth ≤10 Ω (Fig-5 scope) | VERIFIED | Scope-limited, never a universal claim |

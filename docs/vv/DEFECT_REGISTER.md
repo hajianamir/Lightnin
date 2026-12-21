@@ -41,7 +41,7 @@ gap · **S4** cosmetic/process.
 | File | `services/calculation-engine/aegislps_engine/comprehensive_risk.py` |
 | Function | `ComprehensiveRisk2024Engine.evaluate_risk` |
 | Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
-| Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcodes L_T=1e-2 regardless of `loss_category` (Table C.2 low-loss L_T = 2e-3; high/normal range up to 1e-1). |
+| Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcoded L_T=1e-2 regardless of `loss_category`. This historical Table C.2 value description was based on the earlier OCR interpretation and is superseded by D-019's 2026-12-12 visual verification; the current category mapping uses the checked Table C.2 values. |
 | Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, notes list the unverified multipliers. No false pass is emitted. |
 | Disposition | Phase 6 completion: implement Table 3 components with N_M/N_I per Annex A, P_e = t_z/8760 (Eq. B.14), loss factors from Table C.2 per `loss_category`, remove fixed multipliers; keep INDETERMINATE until independently verified. |
 | Status | RESOLVED — Risk8Components R_M/R_U/R_V/R_W/R_Z → None (NOT CALCULABLE); not_calculable_components 5-entry list; total_r1 = R_A+R_B+R_C; mitigations from computable components only; l_a sourced; disclosure phrases asserted by tests. |
@@ -58,7 +58,7 @@ gap · **S4** cosmetic/process.
 | Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
 | Finding | `L_T = 1e-2 · t_occupancy` with comment "kept unchanged per Step 2.5 scope". Same hardcoded-L_T issue as D-002; engine honestly reports `INDETERMINATE (partial R1 components only)`. |
 | Disposition | Align with loss-category-driven Table C.2 value in Phase 6 completion of the risk path. |
-| Status | RESOLVED — risk.py + comprehensive_risk.py: l_t = loss_vals.l_t * t_occupancy (Table C.2 × occupancy time); value unchanged for l_t=1e-2. |
+| Status | RESOLVED — risk.py + comprehensive_risk.py source L_T from the visually checked Table C.2 category mapping and apply the occupancy factor. All four category values are covered by regression and engine tests; overall risk engines remain partial/indeterminate. |
 
 ---
 
@@ -274,16 +274,17 @@ gap · **S4** cosmetic/process.
 
 ---
 
-## D-019 — Table C.2 loss cells partially unverifiable from bundled OCR; three cells corrected
+## D-019 — Table C.2 loss cells were misassigned from OCR; checked against supplied 2024 copy
 
 | Field | Value |
 |---|---|
 | Severity | S2 |
-| State | PARTIALLY RESOLVED / BLOCKED (2026-12-12 Phase 6) |
-| File | `services/calculation-engine/aegislps_engine/risk_factors.py` |
-| Findings | Re-pin of Table C.2 (docs/62305-2-2024.md L3365-3385) proved three pre-fix cells wrong: row 1 (very high) L_D = 10⁻² (code had 10⁻¹ claiming an absent range); row 2 (high) L_T = 10⁻²–10⁻¹ → upper 10⁻¹ (code had 10⁻², NON-CONSERVATIVE); row 4 (low) L_T = L_D = 2×10⁻³ (code had 10⁻²/10⁻¹). Row 3 L_T/L_D are ABSENT from the OCR body, and all L_F1/L_F2/L_O1/L_O2 cells interleave across wrapped lines so their assignment cannot be proven from the bundled text. |
-| Disposition | Applied the three high-confidence corrections (header column order + legible OCR + Clause C.2 upper-bound policy); all other cells flagged `OCR NOT RE-PINNED` in code comments and disclosed in `loss()` docstring; BLOCKED cells keep pre-existing values pending a licensed-copy verification. Original test oracles retained above. |
-| Status | BLOCKED for L_F/L_O + row 3 cells — required for final verdict unless resolved by licensed-copy check; corrected cells RESOLVED |
+| State | RESOLVED (2026-12-12; source verification record: `TABLE_C2_SOURCE_VERIFICATION.md`) |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py`; risk outputs in `risk.py` and `comprehensive_risk.py` |
+| Findings | The earlier OCR-based repinning assigned values to the wrong category rows, overlooked row-spanning cells, and misread the row/column assignments. The user-provided IEC 62305-2:2024 Table C.2 page was inspected by visual row/column position. All category values are now pinned; the shared high/normal `L_T`/`L_D` cells are used for both categories, while very-high `L_T` is 10⁻² and very-high `L_D` uses the merged upper default 10⁻¹; low `L_T` and `L_D` both use the range upper default 2×10⁻². |
+| Policy | For range-valued populated cells, the implementation uses the table's recommended highest-value default. This is labeled as a default policy, not an obligatory site value. |
+| Disposition | Replaced the prior OCR mapping with the visually checked row/column mapping and applied the recommended upper-bound default to ranges. All four categories have populated `L_T` and `L_D` values, including merged row-spanning cells. Regression expectations independently pin every category/factor, and engine tests confirm `R_A` is calculated and included for all four categories. The verification record stores source identity/hash and method but does not reproduce the copyrighted table. |
+| Status | RESOLVED for Table C.2 transcription and code mapping. Overall risk assessment remains incomplete/indeterminate; this does not close other release blockers. |
 
 ---
 
@@ -310,7 +311,7 @@ gap · **S4** cosmetic/process.
 | Finding | `RiskManagementEngine` computed `N_D = N_G·A_D·C_D·10⁻⁶`, while IEC 62305-2:2024 Eq. (A.5) uses strike-point density `N_SG`. Annex A.1 derives `N_SG=k·N_G`; where the location-system factor is unavailable, the bundled extract states `k=2` can be assumed. The comprehensive engine already supported this conversion, but defaulted simple-engine results were half the comparable 2024 event frequency. |
 | Independent reproduction | For `L=30 m`, `W=20 m`, `H=15 m`, `N_G=2.5 km⁻²·yr⁻¹`, `C_D=1`, `A_D=11,461.725 m²`; using default `k=2`, `N_D=5·11,461.725·10⁻⁶=0.0573086256 yr⁻¹`. The previous simple path returned 0.0286543128 yr⁻¹. |
 | Disposition | Added validated `ng_to_nsg_factor` (default 2.0, explicit override for provider-supplied k), computes `N_SG=k·N_G`, and uses `N_SG` in Eq. (A.5). Independent unit and API assertions cover the default and explicit-factor cases; cross-engine default consistency is tested. |
-| Limit | This fixes the event-frequency inconsistency only. The simple risk engine remains partial / indeterminate, and its other factors—including D-019—are not thereby verified. |
+| Limit | This fixes the event-frequency inconsistency only. The simple risk engine remains partial / indeterminate, and the D-019 correction does not verify its other factors or make the assessment complete. |
 | Status | FIXED in current working tree; targeted tests pass. Full release remains NOT VERIFIED. |
 
 ---
@@ -328,11 +329,12 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-12 Phase 2: D-016 (GUI fabricated values/badges), D-017 (rod/pit status wording + unsourced rules), D-018 (PV prescriptions).
 - **Phase 2 line-by-line review COMPLETE** for all first-party Python/TS sources (188-file baseline); ledger at `docs/vv/SOURCE_REVIEW_LEDGER.md`.
 - Research queue: IEC 62305-4 Table A.4 steel-column layout (1 MHz vs 25 kHz) for subsequent+steel; IEC 61643-12 10 m decoupling rule provenance (no bundled copy); provenance of `max_temp` limits (300/200/400/500 °C); provenance of 500 N fastener force.
-- 2026-12-12 Phase 6 (historical): D-002, D-003, D-004 (disposition), D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-017, D-018 were marked RESOLVED; D-016 was later closed; D-019 remains partly BLOCKED. D-001 was also marked RESOLVED at that time, but the 5.1 coefficient conclusion was incorrect and has been superseded by the independent follow-up recorded above.
+- 2026-12-12 Phase 6 (historical): D-002, D-003, D-004 (disposition), D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-017, D-018 were marked RESOLVED; D-016 was later closed; D-019 was initially partly BLOCKED. D-001 was also marked RESOLVED at that time, but the 5.1 coefficient conclusion was incorrect and has been superseded by the independent follow-up recorded above.
 - 2026-12-12 Phase 6: touch_step docstring re-scoped — IEEE 80 Eqs (30)/(31) shock-duration form explicitly NOT the AC 50/60 Hz equations (standards-separation rule).
 - 2026-12-12 Phase 6: characterization snapshots for touch_step / comprehensive_risk / peec_thermal / mesh_method / design_optimization / risk outputs known stale — regenerate via `tests/characterization/generate_baseline.py` at end of remediation (never hand-edit).
-- 2026-12-12 Phase 6: **D-019 filed and PARTIALLY RESOLVED** — Table C.2 `_TABLE_C2_UPPER_BOUND` row 1 l_d, row 2 l_t, row 4 l_t/l_d re-pinned from confirmed OCR cell values (row 2 was non-conservative); all remaining cells flagged `OCR NOT RE-PINNED`; row 3 first values and every L_F/L_O cell remain BLOCKED (OCR interleaving, no independent source found: ANSI preview PDF is TOC/foreword only; ICLP-2014/Ed1/Ed2 tables are different-edition structure-type tables, not the bundled 2024 per-category Table C.2). Three row tests re-proved with pre-fix values retained.
+- 2026-12-12 Phase 6 (historical): D-019 was filed PARTIALLY RESOLVED from the bundled OCR; the row/cell interpretation was later found to be incorrect and is superseded by the supplied-copy verification recorded below.
 - 2026-12-12 Phase 6: **D-016 RESOLVED** — all six GUI hardcode defects removed (fake checksum, hardcoded margin, fixed ki/R, earthing placeholder + unscoped compliance, badge vocabulary, P95 "Confidence" wording); silent UQ/report catches now user-visible with HTTP status checks; new "Calculations (API)" tab exposes 18 previously unsurfaced endpoints whose default payloads are validated against the live API by tests/test_gui_calc_presets.py (HTTP 200 required).
 - 2026-12-12 Phase 9: **D-020 filed and RESOLVED** — real-browser GUI e2e found six API-contract breaks in the GUI solver payloads (UQ ring_radius_m, nodal node_type/total_injection_current_a/segment properties, singular nodal network, earthing conductor_diameter_m) plus a shared-error-state race; all fixed and re-proven by `node tests/e2e/gui_e2e.mjs` → ALL 22 CHECKS PASSED.
 
 - 2026-12-12 independent audit of merged revision `a43b289`: D-001 corrected (5.1→1.5) and D-021 filed/fixed (N_G→N_SG conversion); see `INDEPENDENT_AUDIT_2026-12-12.md`.
+- 2026-12-12: **D-019 RESOLVED** against the user-provided IEC 62305-2:2024 Table C.2 copy. Corrected the merged high/normal cells, restored populated very-high and low L_T/L_D values, and verified every category/factor mapping. Evidence: `TABLE_C2_SOURCE_VERIFICATION.md`; no standard table reproduced.
