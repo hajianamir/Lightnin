@@ -159,3 +159,16 @@ The verdict remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**
 - The full suite exercises existing API/report tests, but this work added no wizard-flow or DOCX/PDF byte-assertion artifact tests and provides no new end-to-end risk/report propagation evidence. IEC 62305-2 component completeness remains blocked; the numeric partial sum and null/indeterminate semantics remain as documented in the feasibility report.
 
 These reruns only resolve the local mypy finding. They do not close D-002/C-16/C-17/T-15, do not constitute an independent audit of other engineering models, and do not change the release decision: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 11. Priority 0 — browser gate verified via CI on exact pushed revision
+
+The documented local dependency setup could not install Chromium's system libraries because the sandbox cannot reach Debian package hosts. Per the CI fallback, the typed-risk patch was committed and pushed to the existing working branch (not `main`), then the full CI workflow including `gui-e2e` was dispatched on the exact commit below.
+
+- Local setup attempt: `npx playwright install --with-deps chromium` — failed because `deb.debian.org` and `deb.debian.org/debian-security` were unreachable; `libnspr4`, `libnss3`, and other packages were unavailable from `apt`.
+- CI dispatch: `gh workflow run .github/workflows/ci.yml --ref arena/1dbf55f4-lightnin`.
+- Tested head: `6095feaf47f4df5f1dfaa4c002f59e602553a1ba`.
+- Run: [AegisLPS Continuous Integration #50794639725](https://github.com/hajianamir/Lightnin/actions/runs/50794639725) — **success** on the exact tested head. `python-tests`, `frontend-build`, `gui-e2e`, and `release-gate` all completed successfully. The `gui-e2e` job installed Playwright Chromium and the `Run GUI end-to-end verification` step succeeded.
+- E2E command in CI: `node tests/e2e/gui_e2e.mjs`. It contains **22 checks**; the script returns success only if every check ran and no failures accumulated, so CI step success establishes **22/22 passed**. Checks cover API and Vite availability; page title/header; separation badge; no solver-error banner; nodal/earthing status; report disclosure and no fabricated values; UQ percentile wording and error state; live API preset response; forbidden-string sweep; and no uncaught page errors.
+- The raw GitHub job log download was not available to this sandbox (`gh run view ... --log` ended with an EOF while accessing GitHub's log-storage endpoint). Therefore this report records the exact run/job result and the script's assertion set, but does not reproduce the per-assertion stdout lines or attach raw stdout/stderr artifacts.
+
+This closes the Priority 0 browser gate **for commit `6095feaf47f4df5f1dfaa4c002f59e602553a1ba` only**. It does not verify any subsequent source changes. Priority 1 component completeness, Priority 2 wizard/report-artifact/IFC coverage, and Priority 3 independent model/provenance work remain open; the release verdict remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
