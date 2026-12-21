@@ -13,7 +13,7 @@ from aegislps_engine.earth_pit import EarthPitEngine, EarthPitSizingInput
 from aegislps_engine.earth_rod_sizing import EarthRodSizingEngine, EarthRodSizingInput
 from aegislps_engine.earthing import EarthingAssessmentInput, EarthingEngine
 from aegislps_engine.hvi_conductor import HVIConductorAssistant, HVIConductorSelectionInput
-from aegislps_engine.ifc_importer import IFCImporter
+from aegislps_engine.ifc_importer import IFCComplexityLimitError, IFCImporter
 from aegislps_engine.lemp_engine import (
     InternalCableLoop,
     LEMPEngine,
@@ -43,7 +43,7 @@ from aegislps_geometry.rolling_sphere import (
 from aegislps_reporting.docx_renderer import DOCXReportRenderer
 from aegislps_reporting.report_renderer import ReportRenderer
 from aegislps_standards.repository import StandardsRepository
-from fastapi import Body, FastAPI, File, Request, Response, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import (
@@ -58,6 +58,7 @@ from pydantic import (
 
 ROLLING_SPHERE_OPTIONAL_BODY = Body(default=None)
 REQUIRED_IFC_UPLOAD = File(...)
+MAX_IFC_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(
     title="AegisLPS Advanced Engineering API",
@@ -519,8 +520,20 @@ def export_dxf_plan(project: Project):
 
 @app.post("/api/v1/imports/ifc")
 async def import_ifc_model(file: UploadFile = REQUIRED_IFC_UPLOAD):
-    content = await file.read()
-    return IFCImporter.parse_ifc_building_elements(content)
+    try:
+        # Bound bytes read even when a client supplies no/misleading Content-Length.
+        content = await file.read(MAX_IFC_UPLOAD_BYTES + 1)
+        if len(content) > MAX_IFC_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"IFC upload exceeds the {MAX_IFC_UPLOAD_BYTES}-byte limit.",
+            )
+        try:
+            return IFCImporter.parse_ifc_building_elements(content)
+        except IFCComplexityLimitError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+    finally:
+        await file.close()
 
 
 @app.post("/api/v1/projects/compute-checksum")
