@@ -116,9 +116,11 @@ def test_both_risk_engines_apply_p_at_and_report_probability_basis():
     )
     assert risk_result.risk_acceptable is None
     assert risk_result.risk_assessment_complete is False
-    assert risk_result.status == "INDETERMINATE (partial R1 components only)"
+    assert risk_result.status == "INDETERMINATE (incomplete Table 3 components)"
+    # Previous disclosure was "not a complete whole-structure R1 assessment";
+    # now state the serialized total and R_T comparison are unavailable.
     assert any(
-        "not a complete whole-structure R1 assessment" in note
+        "Total R1 and comparison with R_T are NOT CALCULABLE" in note
         for note in risk_result.calculation_notes
     )
     assert any("Table B.2 surface_type omitted" in note for note in risk_result.calculation_notes)

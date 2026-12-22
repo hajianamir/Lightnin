@@ -88,6 +88,71 @@ def test_a1_a2_risk_hours_default_8760_and_range_validation():
             RiskAssessmentInput(**_valid_risk_kwargs(), time_in_structure_hours_per_year=bad_hours)
 
 
+def test_exposed_person_hours_are_explicit_and_bounded_for_r_ad():
+    assert (
+        RiskAssessmentInput(**_valid_risk_kwargs()).time_people_exposed_on_structure_hours_per_year
+        is None
+    )
+    assert (
+        ComprehensiveRiskInput(
+            **_valid_comp_kwargs()
+        ).time_people_exposed_on_structure_hours_per_year
+        is None
+    )
+    assert RiskAssessmentInput(**_valid_risk_kwargs()).equipment_exposure_hours_per_year is None
+    assert ComprehensiveRiskInput(**_valid_comp_kwargs()).equipment_exposure_hours_per_year is None
+    assert RiskAssessmentInput(**_valid_risk_kwargs()).internal_system_c_ld is None
+    assert ComprehensiveRiskInput(**_valid_comp_kwargs()).internal_system_c_ld is None
+    for value in (0.0, 8760.0):
+        assert (
+            RiskAssessmentInput(
+                **_valid_risk_kwargs(),
+                time_people_exposed_on_structure_hours_per_year=value,
+            ).time_people_exposed_on_structure_hours_per_year
+            == value
+        )
+        assert (
+            ComprehensiveRiskInput(
+                **_valid_comp_kwargs(),
+                time_people_exposed_on_structure_hours_per_year=value,
+            ).time_people_exposed_on_structure_hours_per_year
+            == value
+        )
+        assert (
+            RiskAssessmentInput(
+                **_valid_risk_kwargs(), equipment_exposure_hours_per_year=value
+            ).equipment_exposure_hours_per_year
+            == value
+        )
+        assert (
+            ComprehensiveRiskInput(
+                **_valid_comp_kwargs(), equipment_exposure_hours_per_year=value
+            ).equipment_exposure_hours_per_year
+            == value
+        )
+    for value in (-0.1, 8760.1, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError):
+            RiskAssessmentInput(
+                **_valid_risk_kwargs(),
+                time_people_exposed_on_structure_hours_per_year=value,
+            )
+        with pytest.raises(ValueError):
+            ComprehensiveRiskInput(
+                **_valid_comp_kwargs(),
+                time_people_exposed_on_structure_hours_per_year=value,
+            )
+    for value in (-0.1, 1.1, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError):
+            RiskAssessmentInput(**_valid_risk_kwargs(), internal_system_c_ld=value)
+        with pytest.raises(ValueError):
+            ComprehensiveRiskInput(**_valid_comp_kwargs(), internal_system_c_ld=value)
+    for value in (-0.1, 8760.1, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError):
+            RiskAssessmentInput(**_valid_risk_kwargs(), equipment_exposure_hours_per_year=value)
+        with pytest.raises(ValueError):
+            ComprehensiveRiskInput(**_valid_comp_kwargs(), equipment_exposure_hours_per_year=value)
+
+
 # ---------------------------------------------------------------------------
 # Rule A.3: RiskAssessmentInput.lps_class required and in {"none","I","II","III","IV"}
 # ---------------------------------------------------------------------------
@@ -378,28 +443,84 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     #         L_T = 1e-2 * t_z/8760 (Table C.2; t_z = 8760 -> 1e-2)
     #   R_B = N_D * P_B * L_F1, with P_B = P_S*P_LPS*r_p*r_f = 1*0.02*1*0.01 = 2e-4,
     #         L_F1 = 5e-2 (Table C.2 normal), t_z/8760 = 1
-    #   R_C = N_D * P_SPD * L_O1, with P_SPD(S1, Class I, coordinated) = 0.01 (Table B.7),
-    #         L_O1 = 5e-4 (Table C.2 normal)
+    #   R_C1 additionally requires P_e from explicit equipment-exposure hours (Annex B.12).
+    #         Without that input the API must return null, not assume P_e=1.
     _nd = risk_body["annual_strikes_nd"]
     _r_a = _nd * 2e-4 * 1e-2
     assert risk_body["p_at_touch_step"] == pytest.approx(2e-4, rel=1e-15)
-    _r_b = _nd * (1.0 * 0.02 * 1.0 * 0.01) * (5e-2 * 1.0)
-    _r_c = _nd * 0.01 * (5e-4 * 1.0)
     assert risk_body["risk_ra_touch_step"] == pytest.approx(_r_a, rel=1e-6)
-    assert risk_body["risk_rc_internal_systems"] == pytest.approx(_r_c, rel=1e-6)
-    assert risk_body["risk_r1_loss_of_life"] == pytest.approx(_r_a + _r_b + _r_c, rel=1e-6)
-    # R1 must sit below the tolerable risk R_T = 1e-5 /yr (IEC 62305-2:2024 Clause 7.3).
-    assert risk_body["risk_r1_loss_of_life"] < risk_body["tolerable_risk_rt"]
+    assert risk_body["risk_rc_internal_systems"] is None
+    assert (
+        "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)"
+        in risk_body["not_calculable_components"]
+    )
+    # This endpoint exposes component values but cannot present their partial sum as total R1.
+    assert risk_body["risk_r1_loss_of_life"] is None
+    assert {
+        "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+        "R_M (near-structure flash component not implemented in this endpoint)",
+        "R_U (line-touch-voltage component not implemented in this endpoint)",
+        "R_V (line-physical-damage component not implemented in this endpoint)",
+        "R_W (line-internal-system component not implemented in this endpoint)",
+        "R_Z (near-line component not implemented in this endpoint)",
+    }.issubset(set(risk_body["not_calculable_components"]))
+    # R_T comparison must remain unavailable until all applicable Table 3 terms exist.
     assert risk_body["risk_acceptable"] is None
     assert risk_body["risk_assessment_complete"] is False
-    assert risk_body["status"] == "INDETERMINATE (partial R1 components only)"
+    assert risk_body["status"] == "INDETERMINATE (incomplete Table 3 components)"
 
     low_loss_kwargs = {**_valid_risk_kwargs(), "loss_category": "low"}
     resp_low_loss = client.post("/api/v1/calculations/risk", json=low_loss_kwargs)
     assert resp_low_loss.status_code == 200
     low_loss_body = resp_low_loss.json()
     assert low_loss_body["risk_ra_touch_step"] is not None
-    assert not any(item.startswith("R_A") for item in low_loss_body["not_calculable_components"])
+    assert not any(item.startswith("R_AT") for item in low_loss_body["not_calculable_components"])
+
+    exposed_person_payload = {
+        **_valid_risk_kwargs(),
+        "time_people_exposed_on_structure_hours_per_year": 2190.0,
+    }
+    exposed_person_response = client.post("/api/v1/calculations/risk", json=exposed_person_payload)
+    assert exposed_person_response.status_code == 200
+    exposed_person_body = exposed_person_response.json()
+    # Eq. (B.3): P_AD = P_TWS(1) * P_am(1) * P_O(1) * P_LPS(0.02).
+    # Table C.1: L_AD=L_D; for this explicit normal-loss fixture L_D=0.1.
+    expected_r_ad = exposed_person_body["annual_strikes_nd"] * 0.02 * (2190.0 / 8760.0) * 0.1
+    assert exposed_person_body["risk_r_ad_direct_strike_person"] == pytest.approx(
+        expected_r_ad, rel=1e-12
+    )
+    assert not any(
+        item.startswith("R_AD") for item in exposed_person_body["not_calculable_components"]
+    )
+    assert exposed_person_body["risk_r1_loss_of_life"] is None
+
+    equipment_payload = {
+        **_valid_risk_kwargs(),
+        "time_in_structure_hours_per_year": 4380.0,
+        "equipment_exposure_hours_per_year": 4380.0,
+        "internal_system_c_ld": 1.0,
+    }
+    equipment_response = client.post("/api/v1/calculations/risk", json=equipment_payload)
+    assert equipment_response.status_code == 200
+    equipment_body = equipment_response.json()
+    # Table 3 R_C1 = N_D * P_C * P_P * P_e * L_C1; each explicit exposure is 0.5.
+    expected_r_c1 = equipment_body["annual_strikes_nd"] * 0.01 * 0.5 * 0.5 * 5e-4
+    assert equipment_body["risk_rc_internal_systems"] == pytest.approx(expected_r_c1, rel=1e-12)
+    assert not any(item.startswith("R_C1") for item in equipment_body["not_calculable_components"])
+    assert equipment_body["risk_r1_loss_of_life"] is None
+
+    # Exposure alone is insufficient: P_C also requires the Table B.9 C_LD topology factor.
+    missing_c_ld = {
+        **_valid_risk_kwargs(),
+        "equipment_exposure_hours_per_year": 8760.0,
+    }
+    missing_c_ld_response = client.post("/api/v1/calculations/risk", json=missing_c_ld)
+    assert missing_c_ld_response.status_code == 200
+    assert missing_c_ld_response.json()["risk_rc_internal_systems"] is None
+    assert any(
+        "internal_system_c_ld from Table B.9" in item
+        for item in missing_c_ld_response.json()["not_calculable_components"]
+    )
 
     resp_comp_ok = client.post(
         "/api/v1/calculations/comprehensive-risk-2024",
@@ -414,8 +535,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert comp_body["risk_components"]["r_b_physical_damage"] == pytest.approx(
         6.6058625618e-7, rel=1e-6
     )
-    # R1 is recomputed independently as the sum of the three calculable components;
-    # the other five Table 3 components stay indeterminate and are not treated as zero.
+    # Five Table 3 components are missing, so no partial sum is published as total R1.
     _components = comp_body["risk_components"]
     assert _components["is_r1_acceptable"] is None
     assert comp_body["risk_assessment_complete"] is False
@@ -425,8 +545,7 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     assert comp_body["risk_acceptance_status"] == "INDETERMINATE"
     assert comp_body["mitigations_required"] == []
     assert "preliminary_mitigation_considerations" in comp_body
-    # D-002: R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE (None) in this build; the
-    # total is the sum of the calculable components only.
+    # D-002: R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE (None); total R1 stays None.
     for _k in (
         "r_m_magnetic_pulse",
         "r_u_touch_voltage_service",
@@ -436,21 +555,71 @@ def test_risk_and_comprehensive_risk_http_endpoints():
     ):
         assert _components[_k] is None, _k
     assert _components["not_calculable_components"] == [
+        "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+        "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)",
         "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
         "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
         "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
         "R_W (needs N_L+N_DJ, P_W, P_e, P_I and zone loss L_W1/L_W2 per Table 3)",
         "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)",
     ]
-    _sum = (
-        _components["r_a_touch_step"]
-        + _components["r_b_physical_damage"]
-        + _components["r_c_internal_surges"]
-    )
-    assert _components["total_risk_r1"] == pytest.approx(_sum, rel=1e-12)
+    assert _components["total_risk_r1"] is None
+    assert _components["is_r1_acceptable"] is None
+    assert comp_body["risk_acceptance_status"] == "INDETERMINATE"
     # R_A uses P_AT from Eq. (B.2), not an independent C_TWS multiplier on L_T.
     # This fixture has Class I, default concrete surface r_t=0.01, no verified TWS
     # performance data, so P_AT=0.02*1*0.01*1=2e-4 and L_T=1e-2.
     _nd_c = comp_body["annual_strikes_nd_direct"]
     assert comp_body["p_at_touch_step"] == pytest.approx(2e-4, rel=1e-15)
     assert _components["r_a_touch_step"] == pytest.approx(_nd_c * 2e-4 * 1e-2, rel=1e-6)
+
+    exposed_comp = client.post(
+        "/api/v1/calculations/comprehensive-risk-2024",
+        json={
+            **_valid_comp_kwargs(),
+            "time_in_structure_hours_per_year": 4380.0,
+            "time_people_exposed_on_structure_hours_per_year": 2190.0,
+            "equipment_exposure_hours_per_year": 4380.0,
+            "internal_system_c_ld": 1.0,
+        },
+    )
+    assert exposed_comp.status_code == 200
+    exposed_comp_body = exposed_comp.json()
+    exposed_components = exposed_comp_body["risk_components"]
+    expected_comp_r_ad = (
+        exposed_comp_body["annual_strikes_nd_direct"] * 0.02 * (2190.0 / 8760.0) * 0.1
+    )
+    assert exposed_components["r_ad_direct_strike_person"] == pytest.approx(
+        expected_comp_r_ad, rel=1e-12
+    )
+    expected_comp_r_c1 = exposed_comp_body["annual_strikes_nd_direct"] * 0.01 * 0.5 * 0.5 * 5e-4
+    assert exposed_components["r_c_internal_surges"] == pytest.approx(expected_comp_r_c1, rel=1e-12)
+    assert exposed_components["total_risk_r1"] is None
+    assert exposed_components["is_r1_acceptable"] is None
+
+
+def test_partial_r1_never_compares_against_tolerable_threshold():
+    # Deliberately high caller-supplied N_G makes even a known component exceed R_T.
+    # The omitted Table 3 terms still prevent a total-risk conclusion.
+    risk_payload = {**_valid_risk_kwargs(), "ng_flashes_per_km2_year": 100_000.0}
+    risk_response = client.post("/api/v1/calculations/risk", json=risk_payload)
+    assert risk_response.status_code == 200
+    risk_body = risk_response.json()
+    assert risk_body["risk_rb_physical_damage"] > risk_body["tolerable_risk_rt"]
+    assert risk_body["risk_r1_loss_of_life"] is None
+    assert risk_body["risk_acceptable"] is None
+
+    comprehensive_payload = {
+        **_valid_comp_kwargs(),
+        "ng_flashes_per_km2_year": 100_000.0,
+    }
+    comprehensive_response = client.post(
+        "/api/v1/calculations/comprehensive-risk-2024",
+        json=comprehensive_payload,
+    )
+    assert comprehensive_response.status_code == 200
+    comprehensive_body = comprehensive_response.json()
+    comp = comprehensive_body["risk_components"]
+    assert comp["r_b_physical_damage"] > comp["tolerable_risk_rt"]
+    assert comp["total_risk_r1"] is None
+    assert comp["is_r1_acceptable"] is None

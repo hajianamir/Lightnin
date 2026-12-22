@@ -44,7 +44,7 @@ Benchmark capture: `docs/vv/BENCHMARKS.md` (script `benchmarks/bench_core.py`, e
 | Defect | Pre-fix (evidence in DEFECT_REGISTER) | Post-fix (oracle) |
 |---|---|---|
 | D-001 | Correct touch threshold = 213.26 V for ρ_s=200, C_s=1, t=0.5 s, 50 kg | Prior 5.1 OCR-based result 331.38 V was incorrect; implementation restored to 1.5. |
-| D-002 | fabricated multipliers on R_M..R_Z | `None` + 5-entry `not_calculable_components`; total = 3-sum |
+| D-002 | fabricated multipliers on R_M..R_Z | unavailable terms remain `None`; both API paths serialize total R1 as `null` and leave the R_T comparison indeterminate while Table 3 components are missing |
 | D-003 | L_T without occupancy time | `l_t = L_T·t_occupancy` (value unchanged for t = 1) |
 | D-005 | k_c missing /2 | k_c = K_S1/2 |
 | D-008 | max_temp invented; constants loose | Table D.2 exact; limit → caller-supplied or `None` |

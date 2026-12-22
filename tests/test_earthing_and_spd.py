@@ -220,6 +220,8 @@ def test_iec62305_2_risk_components():
         fire_risk_rf=0.01,
         has_coordinated_spd=True,
         time_in_structure_hours_per_year=2190.0,
+        equipment_exposure_hours_per_year=8760.0,
+        internal_system_c_ld=1.0,
         loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
     )
     res = engine.evaluate_r1_risk(inp)
@@ -237,9 +239,7 @@ def test_iec62305_2_risk_components():
     # L_T = 1e-2 * (t_z/8760) = 2.5e-3 for this fixture.
     assert res.p_at_touch_step == pytest.approx(2e-4, rel=1e-15)
     assert res.risk_ra_touch_step == pytest.approx(0.100548667764 * 2e-4 * (1e-2 * 0.25), rel=1e-6)
-    assert res.risk_r1_loss_of_life == pytest.approx(
-        res.risk_ra_touch_step + res.risk_rb_physical_damage + res.risk_rc_internal_systems
-    )
+    assert res.risk_r1_loss_of_life is None
     assert res.risk_acceptable is None
     assert res.risk_assessment_complete is False
-    assert res.status == "INDETERMINATE (partial R1 components only)"
+    assert res.status == "INDETERMINATE (incomplete Table 3 components)"

@@ -13,7 +13,8 @@ Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA o
 | 62305-1 Table C.1 | W/R energy classes | VERIFIED | Values asserted where consumed |
 | 62305-1 Table D.2 | Material constants | VERIFIED | Exact Al/steel/Cu/SS constants |
 | 62305-1 Table D.7 / 62305-3 §D.7.2.2 | Inspection periods | VERIFIED | 1 yr visual / 3 yr complete |
-| 62305-2 Table C.1 / Annex B | Risk parameters, fire RF | VERIFIED | Table B.6 gate enforced (422) |
+| 62305-2 Table C.1 / Annex B | Risk parameter tables and fire-risk factors | VERIFIED (limited to implemented factors) | Table B.6 input validation is enforced; this is not complete component coverage |
+| 62305-2 Table 3 / Annexes A–C | Total R1 across applicable risk components and zones | BLOCKED | Limited R_AD and R_C1 terms now require explicit person/equipment exposure hours and R_C1 also requires Table B.9 C_LD, but R_M/R_U/R_V/R_W/R_Z, zone losses/exposure, and line topology remain incomplete; API total and R_T comparison remain null rather than using a partial sum (D-002/C-16/C-17) |
 | 62305-2 Table C.2 | Typical mean loss factors | VERIFIED (limited) | All category/factor cells and merged high/normal mapping checked against supplied copy; recommended upper-range default policy recorded in `TABLE_C2_SOURCE_VERIFICATION.md` (D-019). This does not verify overall risk assessment completeness. |
 | 62305-3 §5.2.2.1–§5.2.2.4 | Angle / sphere / mesh methods | VERIFIED | incl. Table 2 +25 % rule |
 | 62305-3 §6.3, Tables 11–13 | Separation distance | VERIFIED | k_i/k_c/k_m single-sourced |

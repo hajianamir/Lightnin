@@ -1,9 +1,8 @@
 """Shared IEC 62305-2:2024 risk factor lookups and formulas.
 
-Implements Annex B (Tables B.3, B.4, B.5, B.6, B.7 and Eq. B.4) and Annex C
-(Table C.2 loss fractions) as the single source of truth for ``risk.py`` and
-``comprehensive_risk.py``. Range-valued cells use the table's recommended upper
-value by default; optional values can represent an explicitly blank source cell.
+Provides the shared IEC 62305-2:2024 Annex B factor/equation implementation and
+Annex C Table C.2 lookup used by both risk engines. Range-valued Table C.2 cells
+use the configured upper-bound policy; blank source cells remain ``None``.
 """
 
 import math
@@ -269,6 +268,57 @@ def p_lps(lps_class: str | None, protection_variant: str = "standard") -> float:
     return _TABLE_B3_STANDARD_P_LPS[cls]
 
 
+def p_ad_direct_exposure(
+    *,
+    lps_class: str | None,
+    protection_variant: str = "standard",
+    protection_measures: list[str] | None = None,
+    has_tws: bool = False,
+    tws_failure_to_warn_ratio: float | None = None,
+    tws_probability_of_detection: float | None = None,
+    tws_pod_lead_time_min: float | None = None,
+    tws_complies_with_iec_62793: bool = False,
+    tws_protective_actions_activated: bool = False,
+    tws_lead_time_sufficient: bool = False,
+) -> float:
+    """Return ``P_AD`` for a person explicitly exposed on the structure.
+
+    IEC 62305-2:2024 Annex B Eq. (B.3): ``P_AD = P_TWS * P_am * P_O * P_LPS``.
+    This helper is only the probability product excluding ``P_O``; callers
+    account for person exposure through the zone's ``P_P``/exposure data. It
+    shares the validated TWS and Table B.1 inputs with the P_AT path but does
+    not include the Table B.2 surface factor ``r_t``.
+    """
+    measures = [] if protection_measures is None else protection_measures
+    # Reuse the P_AT validator for the shared TWS, measure, and protection-class
+    # input contract; its numeric result is deliberately not used here because
+    # P_AD has no surface-resistance factor.
+    p_at_touch_step(
+        lps_class=lps_class,
+        protection_variant=protection_variant,
+        protection_measures=measures,
+        has_tws=has_tws,
+        tws_failure_to_warn_ratio=tws_failure_to_warn_ratio,
+        tws_probability_of_detection=tws_probability_of_detection,
+        tws_pod_lead_time_min=tws_pod_lead_time_min,
+        tws_complies_with_iec_62793=tws_complies_with_iec_62793,
+        tws_protective_actions_activated=tws_protective_actions_activated,
+        tws_lead_time_sufficient=tws_lead_time_sufficient,
+    )
+
+    p_am_value = math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
+    p_tws_value = p_tws(
+        has_tws=has_tws,
+        failure_to_warn_ratio=tws_failure_to_warn_ratio,
+        probability_of_detection=tws_probability_of_detection,
+        lead_time_min=tws_pod_lead_time_min,
+        complies_with_iec_62793=tws_complies_with_iec_62793,
+        protective_actions_activated=tws_protective_actions_activated,
+        lead_time_sufficient=tws_lead_time_sufficient,
+    )
+    return float(p_lps(lps_class, protection_variant) * p_am_value * p_tws_value)
+
+
 def p_at_touch_step(
     *,
     lps_class: str | None,
@@ -349,20 +399,15 @@ def p_at_touch_step(
         p_am_value = 1.0
         r_t_value = 1.0
 
-    p_tws_value = 1.0
-    if has_tws and all(value is not None for value in tws_inputs):
-        ftwr = _require_present_float("tws_failure_to_warn_ratio", tws_failure_to_warn_ratio)
-        pod = _require_present_float("tws_probability_of_detection", tws_probability_of_detection)
-        lead_time = _require_present_float("tws_pod_lead_time_min", tws_pod_lead_time_min)
-        if isinstance(ftwr, bool) or not math.isfinite(ftwr) or ftwr < 0.0 or ftwr > 1.0:
-            raise ValueError("tws_failure_to_warn_ratio must be finite and in [0, 1].")
-        if isinstance(pod, bool) or not math.isfinite(pod) or pod < 0.0 or pod > 1.0:
-            raise ValueError("tws_probability_of_detection must be finite and in [0, 1].")
-        if isinstance(lead_time, bool) or not math.isfinite(lead_time) or lead_time <= 0.0:
-            raise ValueError("tws_pod_lead_time_min must be finite and > 0.")
-        if tws_credit_applicable:
-            p_tws_value = max(ftwr, 1.0 - pod)
-
+    p_tws_value = p_tws(
+        has_tws=has_tws,
+        failure_to_warn_ratio=tws_failure_to_warn_ratio,
+        probability_of_detection=tws_probability_of_detection,
+        lead_time_min=tws_pod_lead_time_min,
+        complies_with_iec_62793=tws_complies_with_iec_62793,
+        protective_actions_activated=tws_protective_actions_activated,
+        lead_time_sufficient=tws_lead_time_sufficient,
+    )
     if not protection_is_effective:
         p_tws_value = 1.0
     return float(p_lps_value * p_am_value * r_t_value * p_tws_value)
@@ -653,3 +698,432 @@ def loss(category: str) -> LossValues:
             f"Unknown or missing loss category {category!r}; expected one of {tuple(_TABLE_C2_UPPER_BOUND)}."
         )
     return _TABLE_C2_UPPER_BOUND[category]
+
+
+# IEC 62305-2:2024 Annex B equations and line tables not previously exposed by
+# the shared factor module. These helpers are intentionally pure: they evaluate
+# factors only from explicit inputs and do not infer system/site properties.
+_TABLE_B11_B12_UW_KV = (
+    0.35,
+    0.5,
+    1.0,
+    1.5,
+    2.5,
+    4.0,
+    6.0,
+    12.0,
+    16.0,
+    20.0,
+    40.0,
+    60.0,
+    75.0,
+    95.0,
+)
+_TABLE_B11_B12_P_LD: dict[str, tuple[float, ...]] = {
+    "unbonded_or_unshielded": (1.0,) * 14,
+    "screen_5_to_20": (
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.95,
+        0.9,
+        0.8,
+        0.4,
+        0.3,
+        0.15,
+        0.03,
+        0.01,
+        0.007,
+        0.005,
+    ),
+    "screen_1_to_5": (
+        1.0,
+        1.0,
+        0.9,
+        0.8,
+        0.6,
+        0.3,
+        0.1,
+        0.02,
+        0.01,
+        0.007,
+        0.0015,
+        0.001,
+        0.0004,
+        0.0002,
+    ),
+    "screen_le_1": (
+        1.0,
+        0.85,
+        0.6,
+        0.4,
+        0.2,
+        0.04,
+        0.02,
+        0.005,
+        0.002,
+        0.0015,
+        0.0004,
+        0.00015,
+        0.0001,
+        0.00007,
+    ),
+}
+
+
+def _annex_b_probability(name: str, value: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a numeric probability in [0, 1].")
+    result = float(value)
+    if not math.isfinite(result) or not 0.0 <= result <= 1.0:
+        raise ValueError(f"{name} must be a finite probability in [0, 1].")
+    return result
+
+
+def p_spd_from_failure_probabilities(p_q: float, p_up: float) -> float:
+    """Equation (B.1): combine charge and residual-voltage SPD failure modes."""
+    q = _annex_b_probability("p_q", p_q)
+    up = _annex_b_probability("p_up", p_up)
+    return float(1.0 - (1.0 - q) * (1.0 - up))
+
+
+def p_c(p_spd_value: float, c_ld: float) -> float:
+    """Equation (B.5): direct-structure internal-system failure probability."""
+    return float(_annex_b_probability("p_spd", p_spd_value) * _annex_b_probability("c_ld", c_ld))
+
+
+def p_ms(k_s1: float, k_s2: float, k_s3: float) -> float:
+    """Equation (B.7): shielding/wiring probability for nearby-flash coupling."""
+    factors = [
+        _annex_b_probability(n, v) for n, v in (("k_s1", k_s1), ("k_s2", k_s2), ("k_s3", k_s3))
+    ]
+    return float(math.prod(factors) ** 2)
+
+
+def p_m(
+    p_ms_value: float, *, p_spd_value: float | None = None, equipment_withstands: bool = True
+) -> float:
+    """Equation (B.6), including the explicit non-conforming-equipment rule."""
+    if not isinstance(equipment_withstands, bool):
+        raise ValueError("equipment_withstands must be a boolean attestation.")
+    if not equipment_withstands:
+        return 1.0
+    pms = _annex_b_probability("p_ms", p_ms_value)
+    if p_spd_value is None:
+        return pms
+    return float(pms * _annex_b_probability("p_spd", p_spd_value))
+
+
+def p_u(
+    p_am: float, p_eb: float, p_ld: float, p_tws: float, c_ld: float, r_t_value: float
+) -> float:
+    """Equation (B.10): line-strike touch-voltage probability."""
+    return float(
+        math.prod(
+            _annex_b_probability(name, value)
+            for name, value in (
+                ("p_am", p_am),
+                ("p_eb", p_eb),
+                ("p_ld", p_ld),
+                ("p_tws", p_tws),
+                ("c_ld", c_ld),
+                ("r_t", r_t_value),
+            )
+        )
+    )
+
+
+def p_v(
+    p_eb: float, p_ld: float, p_tws: float, c_ld: float, r_f_value: float, r_p_value: float
+) -> float:
+    """Equation (B.11): line-strike physical-damage probability."""
+    return float(
+        math.prod(
+            _annex_b_probability(name, value)
+            for name, value in (
+                ("p_eb", p_eb),
+                ("p_ld", p_ld),
+                ("p_tws", p_tws),
+                ("c_ld", c_ld),
+                ("r_f", r_f_value),
+                ("r_p", r_p_value),
+            )
+        )
+    )
+
+
+def p_w(p_spd_value: float, p_tws: float, p_ld: float, c_ld: float) -> float:
+    """Equation (B.12): line-strike internal-system failure probability."""
+    return float(
+        math.prod(
+            _annex_b_probability(name, value)
+            for name, value in (
+                ("p_spd", p_spd_value),
+                ("p_tws", p_tws),
+                ("p_ld", p_ld),
+                ("c_ld", c_ld),
+            )
+        )
+    )
+
+
+def p_z(p_spd_value: float, p_tws: float, c_li: float) -> float:
+    """Equation (B.13): near-line internal-system failure probability."""
+    return float(
+        math.prod(
+            _annex_b_probability(name, value)
+            for name, value in (("p_spd", p_spd_value), ("p_tws", p_tws), ("c_li", c_li))
+        )
+    )
+
+
+def p_person_exposure(hours_per_year: float, *, p_tws: float = 1.0) -> float:
+    """Equation (B.14): annual probability of a person's presence in a zone."""
+    hours = _require_present_float("hours_per_year", hours_per_year)
+    if isinstance(hours_per_year, bool) or not math.isfinite(hours) or not 0.0 <= hours <= 8760.0:
+        raise ValueError("hours_per_year must be finite and in [0, 8760].")
+    return float((hours / 8760.0) * _annex_b_probability("p_tws", p_tws))
+
+
+def p_equipment_exposure(
+    hours_per_year: float, *, explosive_atmosphere_presence_factor: float | None = None
+) -> float:
+    """Equation (B.15), including the explosive-zone adjustment when supplied."""
+    hours = _require_present_float("hours_per_year", hours_per_year)
+    if isinstance(hours_per_year, bool) or not math.isfinite(hours) or not 0.0 <= hours <= 8760.0:
+        raise ValueError("hours_per_year must be finite and in [0, 8760].")
+    value = hours / 8760.0
+    if explosive_atmosphere_presence_factor is not None:
+        value *= _annex_b_probability(
+            "explosive_atmosphere_presence_factor", explosive_atmosphere_presence_factor
+        )
+    return float(value)
+
+
+def k_s1_or_k_s2_from_mesh_width(
+    mesh_width_m: float, *, meshed_bonding_network: bool = False
+) -> float:
+    """Equations (B.8)/(B.9): mesh-width factor with optional bonded-network credit."""
+    width = _require_present_float("mesh_width_m", mesh_width_m)
+    if isinstance(mesh_width_m, bool) or not math.isfinite(width) or width <= 0.0:
+        raise ValueError("mesh_width_m must be finite and > 0.")
+    if not isinstance(meshed_bonding_network, bool):
+        raise ValueError("meshed_bonding_network must be a boolean attestation.")
+    result = min(1.0, 0.12 * width)
+    return result * 0.5 if meshed_bonding_network else result
+
+
+def k_s3_from_internal_wiring(
+    wiring_class: str, *, circuit_length_m: float, loop_area_m2: float | None = None
+) -> float:
+    """Table B.10/NOTE 4 K_S3 from a declared wiring arrangement and geometry."""
+    values = {
+        "unshielded_uncontrolled_loops": 1.0,
+        "same_conduit_or_small_building_25m2": 0.5,
+        "same_conduit_0_1m_or_10m2": 0.2,
+        "same_cable_or_0_5m2": 0.01,
+        "bonded_shield_or_metal_conduit": 0.0001,
+    }
+    if not isinstance(wiring_class, str) or wiring_class not in values:
+        raise ValueError(f"Unsupported Table B.10 wiring_class {wiring_class!r}.")
+    length = _require_present_float("circuit_length_m", circuit_length_m)
+    if isinstance(circuit_length_m, bool) or not math.isfinite(length) or length <= 0.0:
+        raise ValueError("circuit_length_m must be finite and > 0.")
+    if loop_area_m2 is not None:
+        area = _require_present_float("loop_area_m2", loop_area_m2)
+        if isinstance(loop_area_m2, bool) or not math.isfinite(area) or area < 0.0:
+            raise ValueError("loop_area_m2 must be finite and >= 0.")
+        result = area / 50.0
+    else:
+        result = values[wiring_class]
+    return float(min(1.0, result * min(1.0, length / 100.0)))
+
+
+def p_ld_from_table(
+    equipment_uw_kv: float,
+    *,
+    shield_bonded_to_same_bar: bool,
+    shield_resistance_ohm_per_km: float | None = None,
+) -> float:
+    """Table B.11/B.12 lookup; no interpolation beyond published U_w values."""
+    uw = _require_present_float("equipment_uw_kv", equipment_uw_kv)
+    if isinstance(equipment_uw_kv, bool) or not math.isfinite(uw) or uw <= 0.0:
+        raise ValueError("equipment_uw_kv must be finite and > 0.")
+    if not isinstance(shield_bonded_to_same_bar, bool):
+        raise ValueError("shield_bonded_to_same_bar must be an explicit boolean.")
+    if not shield_bonded_to_same_bar:
+        if shield_resistance_ohm_per_km is not None:
+            raise ValueError(
+                "Shield resistance is inapplicable when the shield is not bonded at entrance."
+            )
+        return 1.0
+    if shield_resistance_ohm_per_km is None:
+        raise ValueError("A bonded shield requires measured shield_resistance_ohm_per_km.")
+    resistance = _require_present_float(
+        "shield_resistance_ohm_per_km", shield_resistance_ohm_per_km
+    )
+    if (
+        isinstance(shield_resistance_ohm_per_km, bool)
+        or not math.isfinite(resistance)
+        or resistance <= 0.0
+    ):
+        raise ValueError("shield_resistance_ohm_per_km must be finite and > 0.")
+    uw_index = next((i for i, value in enumerate(_TABLE_B11_B12_UW_KV) if value == uw), None)
+    if uw_index is None:
+        raise ValueError(
+            f"U_w={uw:g} kV is not an exact Table B.11/B.12 column; interpolation is not specified."
+        )
+    band = (
+        "screen_le_1"
+        if resistance <= 1.0
+        else "screen_1_to_5"
+        if resistance <= 5.0
+        else "screen_5_to_20"
+        if resistance <= 20.0
+        else None
+    )
+    if band is None:
+        raise ValueError("Table B.11/B.12 provide no shield-resistance row for R_s > 20 ohm/km.")
+    return _TABLE_B11_B12_P_LD[band][uw_index]
+
+
+def p_eb_from_table(lps_class: str, *, service_type: str, spd_installed: bool) -> float:
+    """Table B.13 equipotential-bonding probability for incoming-line S3 events."""
+    if not isinstance(spd_installed, bool):
+        raise ValueError("spd_installed must be a boolean.")
+    if not spd_installed:
+        return 1.0
+    if lps_class not in ("I", "II", "III", "IV"):
+        raise ValueError("Table B.13 requires an explicit LPS class I-IV when an SPD is installed.")
+    if service_type not in ("power", "telecommunication"):
+        raise ValueError("service_type must be 'power' or 'telecommunication'.")
+    values = {"I": 0.01, "II": 0.02, "III": 0.05, "IV": 0.05}
+    return values[lps_class]
+
+
+def p_tws(
+    *,
+    has_tws: bool,
+    failure_to_warn_ratio: float | None = None,
+    probability_of_detection: float | None = None,
+    lead_time_min: float | None = None,
+    complies_with_iec_62793: bool = False,
+    protective_actions_activated: bool = False,
+    lead_time_sufficient: bool = False,
+) -> float:
+    """Annex B.1 TWS miss probability, usable by all component equations.
+
+    TWS credit is returned only when compliance, activated protective actions,
+    sufficient lead time, and all manufacturer performance values are attested.
+    Otherwise the standard's no-credit value is 1.0.
+    """
+    if not isinstance(has_tws, bool) or any(
+        not isinstance(value, bool)
+        for value in (complies_with_iec_62793, protective_actions_activated, lead_time_sufficient)
+    ):
+        raise ValueError("TWS applicability inputs must be booleans.")
+    supplied = (failure_to_warn_ratio, probability_of_detection, lead_time_min)
+    if not has_tws and any(value is not None for value in supplied):
+        raise ValueError("TWS performance data cannot be supplied when has_tws is false.")
+    if (
+        any((complies_with_iec_62793, protective_actions_activated, lead_time_sufficient))
+        and not has_tws
+    ):
+        raise ValueError("TWS applicability cannot be attested when has_tws is false.")
+    if any(value is not None for value in supplied) and not all(
+        value is not None for value in supplied
+    ):
+        raise ValueError("TWS FTWR, POD, and lead time must be provided together.")
+    eligible = all((complies_with_iec_62793, protective_actions_activated, lead_time_sufficient))
+    if eligible and not all(value is not None for value in supplied):
+        raise ValueError("Eligible TWS credit requires FTWR, POD, and lead-time performance data.")
+    ftwr = (
+        None
+        if failure_to_warn_ratio is None
+        else _annex_b_probability("failure_to_warn_ratio", failure_to_warn_ratio)
+    )
+    pod = (
+        None
+        if probability_of_detection is None
+        else _annex_b_probability("probability_of_detection", probability_of_detection)
+    )
+    if lead_time_min is not None:
+        lead = _require_present_float("lead_time_min", lead_time_min)
+        if isinstance(lead_time_min, bool) or not math.isfinite(lead) or lead <= 0.0:
+            raise ValueError("lead_time_min must be finite and > 0.")
+    if not eligible or not has_tws:
+        return 1.0
+    if ftwr is None or pod is None:
+        raise ValueError("Eligible TWS credit requires non-null FTWR and POD values.")
+    return max(ftwr, 1.0 - pod)
+
+
+def _annex_b_event_rate(name: str, value: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite non-negative event rate.")
+    result = float(value)
+    if not math.isfinite(result) or result < 0.0:
+        raise ValueError(f"{name} must be a finite non-negative event rate.")
+    return result
+
+
+def calculate_r1_table3_components(
+    *,
+    n_d: float,
+    p_at: float | None,
+    p_ad: float | None,
+    p_b: float,
+    p_c: float | None,
+    p_p: float,
+    p_e: float | None,
+    l_at: float | None,
+    l_ad: float | None,
+    l_b1: float,
+    l_c1: float | None,
+    n_m: float | None = None,
+    p_m: float | None = None,
+    l_m1: float | None = None,
+    n_l_plus_n_dj: float | None = None,
+    p_u: float | None = None,
+    l_ut: float | None = None,
+    p_v: float | None = None,
+    l_v1: float | None = None,
+    p_w: float | None = None,
+    l_w1: float | None = None,
+    n_i: float | None = None,
+    p_z: float | None = None,
+    l_z1: float | None = None,
+    p_p_direct: float | None = None,
+) -> dict[str, float | None]:
+    """Apply Table 3's L1 R1 equations to explicit rates, factors, and losses.
+
+    Missing inputs propagate per component as ``None``; this function never
+    treats an absent rate, probability, exposure, or zone loss as zero. The
+    caller supplies zone-specific P_P/P_e/loss values and the event/probability
+    terms calculated by the Annex A/B helpers.
+    """
+    nd = _annex_b_event_rate("n_d", n_d)
+    pp = _annex_b_probability("p_p", p_p)
+    pp_direct = None if p_p_direct is None else _annex_b_probability("p_p_direct", p_p_direct)
+
+    def term(rate: float | None, *factors: float | None, names: tuple[str, ...]) -> float | None:
+        if rate is None or any(value is None for value in factors):
+            return None
+        rate_value = _annex_b_event_rate("event_rate", rate)
+        factor_values = [
+            _annex_b_probability(name, value) for name, value in zip(names, factors, strict=True)
+        ]
+        return float(rate_value * math.prod(factor_values))
+
+    return {
+        "r_at": term(nd, p_at, pp, l_at, names=("p_at", "p_p", "l_at")),
+        "r_ad": term(nd, p_ad, pp_direct, l_ad, names=("p_ad", "p_p_direct", "l_ad")),
+        "r_b1": term(nd, p_b, pp, l_b1, names=("p_b", "p_p", "l_b1")),
+        "r_c1": term(nd, p_c, pp, p_e, l_c1, names=("p_c", "p_p", "p_e", "l_c1")),
+        "r_m1": term(n_m, p_m, pp, p_e, l_m1, names=("p_m", "p_p", "p_e", "l_m1")),
+        "r_u": term(n_l_plus_n_dj, p_u, pp, l_ut, names=("p_u", "p_p", "l_ut")),
+        "r_v1": term(n_l_plus_n_dj, p_v, pp, l_v1, names=("p_v", "p_p", "l_v1")),
+        "r_w1": term(n_l_plus_n_dj, p_w, pp, p_e, l_w1, names=("p_w", "p_p", "p_e", "l_w1")),
+        "r_z1": term(n_i, p_z, pp, p_e, l_z1, names=("p_z", "p_p", "p_e", "l_z1")),
+    }
