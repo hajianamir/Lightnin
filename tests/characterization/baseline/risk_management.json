@@ -4,18 +4,29 @@
     "P_am=1.0: no Table B.1 touch/step protection measures were attested.",
     "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
     "P_TWS=1.0; no TWS reduction credit was applied because no TWS was attested; complete FTWR/POD/lead-time data were not supplied. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
-    "R1 status is indeterminate: this engine reports only R_A, R_B, and R_C; the remaining IEC 62305-2 Table 3 risk components are not included. The reported component sum is not a complete whole-structure R1 assessment; mitigation suggestions are preliminary."
+    "R_AD is NOT CALCULABLE without explicit exposed-person hours and a valid Table C.2 L_D.",
+    "R_C1 is NOT CALCULABLE without explicit equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9).",
+    "R1 status is indeterminate: this endpoint reports only the available direct-to-structure terms R_AT, R_AD, R_B1, and R_C1. R_M/R_U/R_V/R_W/R_Z are not included. Total R1 and comparison with R_T are NOT CALCULABLE; omitted terms are unknown, not zero. Mitigation suggestions are preliminary."
   ],
   "collection_area_ad_m2": 11461.7,
   "mitigation_recommendations": [],
-  "not_calculable_components": [],
+  "not_calculable_components": [
+    "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+    "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)",
+    "R_M (near-structure flash component not implemented in this endpoint)",
+    "R_U (line-touch-voltage component not implemented in this endpoint)",
+    "R_V (line-physical-damage component not implemented in this endpoint)",
+    "R_W (line-internal-system component not implemented in this endpoint)",
+    "R_Z (near-line component not implemented in this endpoint)"
+  ],
   "p_at_touch_step": 0.0002,
   "risk_acceptable": null,
   "risk_assessment_complete": false,
-  "risk_r1_loss_of_life": 2.43561659e-07,
+  "risk_r1_loss_of_life": null,
+  "risk_r_ad_direct_strike_person": null,
   "risk_ra_touch_step": 2.86543128e-08,
   "risk_rb_physical_damage": 1.43271564e-07,
-  "risk_rc_internal_systems": 7.1635782e-08,
-  "status": "INDETERMINATE (partial R1 components only)",
+  "risk_rc_internal_systems": null,
+  "status": "INDETERMINATE (incomplete Table 3 components)",
   "tolerable_risk_rt": 1e-05
 }

@@ -36,12 +36,21 @@ jobs:
       - name: Run Pytest
         run: |
           pytest tests/ --junitxml=junit.xml
+        env:
+          AEGISLPS_REPORT_TEST_ARTIFACT_DIR: ${{ runner.temp }}/aegislps-report-artifacts
       - name: Upload pytest results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pytest-junit
           path: junit.xml
+      - name: Upload report-byte assertion files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-report-byte-fixtures
+          path: ${{ runner.temp }}/aegislps-report-artifacts/*
+          if-no-files-found: warn
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -89,9 +98,20 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run GUI end-to-end verification
-        run: node tests/e2e/gui_e2e.mjs
+        run: |
+          mkdir -p "${{ runner.temp }}/aegislps-e2e-artifacts"
+          set -o pipefail
+          node tests/e2e/gui_e2e.mjs 2>&1 | tee "${{ runner.temp }}/aegislps-e2e-artifacts/gui-e2e.log"
         env:
           AEGISLPS_INTEGRITY_KEY: ci-e2e-integrity-key-0123456789abcdef0123
+          AEGISLPS_E2E_ARTIFACT_DIR: ${{ runner.temp }}/aegislps-e2e-artifacts
+      - name: Upload browser report downloads
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report-download-bytes
+          path: ${{ runner.temp }}/aegislps-e2e-artifacts/*
+          if-no-files-found: warn
 
   # Phase 10: single required release gate. A release may only proceed when
   # every gate above is green; no continue-on-error, no partial passes.

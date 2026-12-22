@@ -20,6 +20,15 @@ _SI_LENGTH_UNIT_RE = re.compile(
 )
 _IFCROOF_RE = re.compile(r"\bIFCROOF\s*\((.*?)\)\s*;", re.IGNORECASE | re.DOTALL)
 
+# Operational resource limits for untrusted STEP text; these are upload/parser
+# bounds, not engineering limits or assumptions about the imported structure.
+MAX_IFC_CARTESIAN_POINTS = 100_000
+
+
+class IFCComplexityLimitError(ValueError):
+    """Raised when an IFC STEP payload exceeds the parser's entity limit."""
+
+
 _SI_PREFIX_SCALE: dict[str, float] = {
     "$": 1.0,
     ".METRE.": 1.0,
@@ -110,7 +119,14 @@ class IFCImporter:
             return _failed_parse("IFC STEP payload contains no DATA section.")
 
         data_section = data_match.group(1)
-        total_keyword_hits = len(_CARTESIAN_KEYWORD_RE.findall(data_section))
+        total_keyword_hits = 0
+        for _ in _CARTESIAN_KEYWORD_RE.finditer(data_section):
+            total_keyword_hits += 1
+            if total_keyword_hits > MAX_IFC_CARTESIAN_POINTS:
+                raise IFCComplexityLimitError(
+                    "IFC STEP payload exceeds the maximum of "
+                    f"{MAX_IFC_CARTESIAN_POINTS} IFCCARTESIANPOINT entities."
+                )
         point_matches = list(_CARTESIAN_POINT_RE.finditer(data_section))
         if total_keyword_hits != len(point_matches):
             return _failed_parse("Malformed IFCCARTESIANPOINT coordinate list in IFC DATA section.")

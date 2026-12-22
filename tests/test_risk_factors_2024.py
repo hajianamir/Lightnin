@@ -8,12 +8,29 @@ from aegislps_engine.comprehensive_risk import (
 )
 from aegislps_engine.risk import RiskAssessmentInput, RiskManagementEngine
 from aegislps_engine.risk_factors import (
+    calculate_r1_table3_components,
+    k_s1_or_k_s2_from_mesh_width,
+    k_s3_from_internal_wiring,
     loss,
     map_fire_risk_rf,
+    p_ad_direct_exposure,
     p_b,
+    p_c,
+    p_eb_from_table,
+    p_equipment_exposure,
+    p_ld_from_table,
     p_lps,
+    p_m,
+    p_ms,
+    p_person_exposure,
     p_s,
     p_spd,
+    p_spd_from_failure_probabilities,
+    p_tws,
+    p_u,
+    p_v,
+    p_w,
+    p_z,
     r_f,
     r_p,
     table_b9_line_factors,
@@ -60,6 +77,25 @@ def test_table_b3_row6_class_i_framework_natural_downconductor():
 def test_table_b3_row7_class_i_metal_roof_full_protection():
     """IEC 62305-2:2024 Table B.3, row 7 (p. 56): LPS I + metal roof + complete air-termination + framework -> P_LPS = 0.001."""
     assert p_lps("I", "metal_roof_full_protection") == 0.001
+
+
+def test_p_ad_direct_exposure_probability_uses_b3_not_surface_factor():
+    # Annex B Eq. (B.3): P_AD = P_TWS * P_am * P_O * P_LPS. P_O=1 is the
+    # exposed-person case; surface resistance r_t belongs to P_AT, not P_AD.
+    assert p_ad_direct_exposure(lps_class="I") == pytest.approx(0.02)
+    assert p_ad_direct_exposure(
+        lps_class="I", protection_measures=["warning_notice"]
+    ) == pytest.approx(0.002)
+    assert p_ad_direct_exposure(
+        lps_class="I",
+        has_tws=True,
+        tws_failure_to_warn_ratio=0.05,
+        tws_probability_of_detection=0.95,
+        tws_pod_lead_time_min=10.0,
+        tws_complies_with_iec_62793=True,
+        tws_protective_actions_activated=True,
+        tws_lead_time_sufficient=True,
+    ) == pytest.approx(0.001)
 
 
 # ---------------------------------------------------------------------------
@@ -260,18 +296,15 @@ def test_table_c2_populated_touch_loss_values_flow_through_both_engines():
             )
         )
         assert fast.risk_ra_touch_step is not None
-        assert fast.risk_r1_loss_of_life == pytest.approx(
-            fast.risk_ra_touch_step + fast.risk_rb_physical_damage + fast.risk_rc_internal_systems
-        )
-        assert "R_A" not in " ".join(fast.not_calculable_components)
+        assert fast.risk_r1_loss_of_life is None
+        assert fast.risk_acceptable is None
+        assert len(fast.not_calculable_components) >= 5
+        assert not any(item.startswith("R_AT") for item in fast.not_calculable_components)
         assert full.risk_components.r_a_touch_step is not None
-        assert full.risk_components.total_risk_r1 == pytest.approx(
-            full.risk_components.r_a_touch_step
-            + full.risk_components.r_b_physical_damage
-            + full.risk_components.r_c_internal_surges
-        )
+        assert full.risk_components.total_risk_r1 is None
+        assert full.risk_components.is_r1_acceptable is None
         assert not any(
-            item.startswith("R_A") for item in full.risk_components.not_calculable_components
+            item.startswith("R_AT") for item in full.risk_components.not_calculable_components
         )
 
 
@@ -404,6 +437,8 @@ def test_cross_engine_consistency_pb_pspd_and_loss(
         "has_coordinated_spd": has_spd,
         "loss_category": loss_category,
         "time_in_structure_hours_per_year": 4380.0,
+        "equipment_exposure_hours_per_year": 8760.0,
+        "internal_system_c_ld": 1.0,
     }
 
     res_r = risk_eng.evaluate_r1_risk(RiskAssessmentInput(**common))
@@ -458,6 +493,8 @@ def test_t_occupancy_consistency_at_8760_hours():
             fire_risk_rf=0.01,
             has_coordinated_spd=True,
             time_in_structure_hours_per_year=8760.0,
+            equipment_exposure_hours_per_year=8760.0,
+            internal_system_c_ld=1.0,
             loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
         )
     )
@@ -473,6 +510,8 @@ def test_t_occupancy_consistency_at_8760_hours():
             has_coordinated_spd=True,
             has_tws_early_warning=True,
             time_in_structure_hours_per_year=8760.0,
+            equipment_exposure_hours_per_year=8760.0,
+            internal_system_c_ld=1.0,
             loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
         )
     )
@@ -684,3 +723,121 @@ def test_incoming_service_line_validation():
         IncomingServiceLine(line_length_m=-1.0)
     with pytest.raises(ValueError):
         IncomingServiceLine(line_length_m=float("nan"))
+
+
+# ---------------------------------------------------------------------------
+# Annex B equations/tables B.1, B.5-B.15 — pure factor oracles
+# ---------------------------------------------------------------------------
+
+
+def test_annex_b_equation_oracles_and_line_table_lookups():
+    # Independent equation products, intentionally not reusing engine internals.
+    assert p_spd_from_failure_probabilities(0.1, 0.2) == pytest.approx(1 - 0.9 * 0.8)
+    assert p_tws(has_tws=False) == 1.0
+    assert p_tws(
+        has_tws=True,
+        failure_to_warn_ratio=0.04,
+        probability_of_detection=0.95,
+        lead_time_min=10.0,
+        complies_with_iec_62793=True,
+        protective_actions_activated=True,
+        lead_time_sufficient=True,
+    ) == pytest.approx(0.05)
+    assert p_c(0.01, 0.3) == pytest.approx(0.003)
+    assert p_ms(0.5, 0.4, 0.2) == pytest.approx((0.5 * 0.4 * 0.2) ** 2)
+    assert p_m(0.04) == pytest.approx(0.04)
+    assert p_m(0.04, p_spd_value=0.1) == pytest.approx(0.004)
+    assert p_m(0.04, p_spd_value=0.1, equipment_withstands=False) == 1.0
+    assert p_u(0.1, 0.2, 0.3, 0.4, 0.5, 0.006) == pytest.approx(0.1 * 0.2 * 0.3 * 0.4 * 0.5 * 0.006)
+    assert p_v(0.2, 0.3, 0.4, 0.5, 0.1, 0.2) == pytest.approx(0.2 * 0.3 * 0.4 * 0.5 * 0.1 * 0.2)
+    assert p_w(0.1, 0.2, 0.3, 0.4) == pytest.approx(0.1 * 0.2 * 0.3 * 0.4)
+    assert p_z(0.1, 0.2, 0.3) == pytest.approx(0.1 * 0.2 * 0.3)
+    assert p_person_exposure(4380.0, p_tws=0.2) == pytest.approx(0.1)
+    assert p_equipment_exposure(4380.0, explosive_atmosphere_presence_factor=0.2) == pytest.approx(
+        0.1
+    )
+    assert k_s1_or_k_s2_from_mesh_width(5.0) == pytest.approx(0.6)
+    assert k_s1_or_k_s2_from_mesh_width(5.0, meshed_bonding_network=True) == pytest.approx(0.3)
+    assert k_s3_from_internal_wiring("same_cable_or_0_5m2", circuit_length_m=50.0) == pytest.approx(
+        0.005
+    )
+    assert k_s3_from_internal_wiring(
+        "unshielded_uncontrolled_loops", circuit_length_m=100.0, loop_area_m2=10.0
+    ) == pytest.approx(0.2)
+    assert p_ld_from_table(
+        2.5, shield_bonded_to_same_bar=True, shield_resistance_ohm_per_km=0.8
+    ) == pytest.approx(0.2)
+    assert p_ld_from_table(2.5, shield_bonded_to_same_bar=False) == 1.0
+    assert p_eb_from_table("I", service_type="power", spd_installed=True) == pytest.approx(0.01)
+    assert p_eb_from_table("IV", service_type="telecommunication", spd_installed=False) == 1.0
+
+
+def test_annex_b_table_helpers_reject_unknown_or_unverifiable_values():
+    with pytest.raises(ValueError, match="not an exact Table"):
+        p_ld_from_table(2.0, shield_bonded_to_same_bar=True, shield_resistance_ohm_per_km=1.0)
+    with pytest.raises(ValueError, match="requires measured shield_resistance"):
+        p_ld_from_table(2.5, shield_bonded_to_same_bar=True)
+    with pytest.raises(ValueError, match="no shield-resistance row"):
+        p_ld_from_table(2.5, shield_bonded_to_same_bar=True, shield_resistance_ohm_per_km=25.0)
+    with pytest.raises(ValueError, match="Unsupported Table B.10"):
+        k_s3_from_internal_wiring("not-a-standard-category", circuit_length_m=10.0)
+
+
+def test_table3_l1_component_equations_share_one_null_preserving_calculator():
+    components = calculate_r1_table3_components(
+        n_d=10.0,
+        p_at=0.1,
+        p_ad=0.2,
+        p_b=0.3,
+        p_c=0.4,
+        p_p=0.5,
+        p_e=0.6,
+        l_at=0.01,
+        l_ad=0.02,
+        l_b1=0.03,
+        l_c1=0.04,
+        n_m=11.0,
+        p_m=0.12,
+        l_m1=0.05,
+        n_l_plus_n_dj=13.0,
+        p_u=0.14,
+        l_ut=0.06,
+        p_v=0.16,
+        l_v1=0.07,
+        p_w=0.18,
+        l_w1=0.08,
+        n_i=17.0,
+        p_z=0.2,
+        l_z1=0.09,
+        p_p_direct=0.25,
+    )
+    expected = {
+        "r_at": 10.0 * 0.1 * 0.5 * 0.01,
+        "r_ad": 10.0 * 0.2 * 0.25 * 0.02,
+        "r_b1": 10.0 * 0.3 * 0.5 * 0.03,
+        "r_c1": 10.0 * 0.4 * 0.5 * 0.6 * 0.04,
+        "r_m1": 11.0 * 0.12 * 0.5 * 0.6 * 0.05,
+        "r_u": 13.0 * 0.14 * 0.5 * 0.06,
+        "r_v1": 13.0 * 0.16 * 0.5 * 0.07,
+        "r_w1": 13.0 * 0.18 * 0.5 * 0.6 * 0.08,
+        "r_z1": 17.0 * 0.2 * 0.5 * 0.6 * 0.09,
+    }
+    assert components == pytest.approx(expected)
+
+    partial = calculate_r1_table3_components(
+        n_d=10.0,
+        p_at=0.1,
+        p_ad=None,
+        p_b=0.3,
+        p_c=None,
+        p_p=0.5,
+        p_e=None,
+        l_at=0.01,
+        l_ad=0.02,
+        l_b1=0.03,
+        l_c1=0.04,
+    )
+    assert partial["r_at"] == pytest.approx(10.0 * 0.1 * 0.5 * 0.01)
+    assert partial["r_b1"] == pytest.approx(10.0 * 0.3 * 0.5 * 0.03)
+    assert partial["r_ad"] is None
+    assert partial["r_c1"] is None

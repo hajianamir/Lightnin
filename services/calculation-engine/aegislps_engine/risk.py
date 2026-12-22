@@ -4,11 +4,14 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aegislps_engine.risk_factors import (
+    calculate_r1_table3_components,
     loss,
     map_fire_risk_rf,
+    p_ad_direct_exposure,
     p_at_touch_step,
     p_at_touch_step_notes,
     p_b,
+    p_c,
     p_lps,
     p_s,
     p_spd,
@@ -37,6 +40,33 @@ def _validate_risk_inputs(inputs: "RiskAssessmentInput") -> None:
         raise ValueError(
             f"time_in_structure_hours_per_year must be finite and in [0, 8760], got {hrs!r}."
         )
+    exposed_hrs = inputs.time_people_exposed_on_structure_hours_per_year
+    if exposed_hrs is not None and (
+        isinstance(exposed_hrs, bool)
+        or not math.isfinite(exposed_hrs)
+        or exposed_hrs < 0.0
+        or exposed_hrs > 8760.0
+    ):
+        raise ValueError(
+            "time_people_exposed_on_structure_hours_per_year must be finite "
+            f"and in [0, 8760], got {exposed_hrs!r}."
+        )
+    equipment_hrs = inputs.equipment_exposure_hours_per_year
+    if equipment_hrs is not None and (
+        isinstance(equipment_hrs, bool)
+        or not math.isfinite(equipment_hrs)
+        or equipment_hrs < 0.0
+        or equipment_hrs > 8760.0
+    ):
+        raise ValueError(
+            "equipment_exposure_hours_per_year must be finite and in [0, 8760], "
+            f"got {equipment_hrs!r}."
+        )
+    c_ld = inputs.internal_system_c_ld
+    if c_ld is not None and (
+        isinstance(c_ld, bool) or not math.isfinite(c_ld) or c_ld < 0.0 or c_ld > 1.0
+    ):
+        raise ValueError(f"internal_system_c_ld must be finite and in [0, 1], got {c_ld!r}.")
 
     if isinstance(inputs.number_of_occupants, bool) or inputs.number_of_occupants < 0:
         raise ValueError(f"number_of_occupants must be >= 0, got {inputs.number_of_occupants!r}.")
@@ -172,6 +202,15 @@ class RiskAssessmentInput(BaseModel):
         100  # Unused in current R1 component formulas; retained for schema compatibility
     )
     time_in_structure_hours_per_year: float = 8760.0  # IEC 62305-2:2024 Clause B.11 Eq. (B.14) NOTE 1 (p. 70): t_z / 8760 = 1 when unknown
+    time_people_exposed_on_structure_hours_per_year: float | None = (
+        None  # Required for R_AD; Clause B.11, Eq. (B.14)
+    )
+    equipment_exposure_hours_per_year: float | None = (
+        None  # Required for P_e in R_C1; Clause B.12, Eq. (B.15)
+    )
+    internal_system_c_ld: float | None = (
+        None  # Requires line shielding/bonding topology per Table B.9
+    )
 
     @field_validator(
         "structure_length_m",
@@ -183,6 +222,9 @@ class RiskAssessmentInput(BaseModel):
         "fire_risk_rf",
         "number_of_occupants",
         "time_in_structure_hours_per_year",
+        "time_people_exposed_on_structure_hours_per_year",
+        "equipment_exposure_hours_per_year",
+        "internal_system_c_ld",
         "tws_failure_to_warn_ratio",
         "tws_probability_of_detection",
         "tws_pod_lead_time_min",
@@ -227,10 +269,11 @@ class RiskAssessmentResult(BaseModel):
     annual_strikes_nd: float
     p_at_touch_step: float
     calculation_notes: list[str] = Field(default_factory=list)
-    risk_ra_touch_step: float | None  # None when Table C.2 has no L_T for this category
-    risk_rb_physical_damage: float  # Risk due to physical fire/destruction
-    risk_rc_internal_systems: float  # Risk due to electronic overvoltage surges
-    risk_r1_loss_of_life: float  # Total R1 risk
+    risk_ra_touch_step: float | None  # R_AT; None when Table C.2 has no L_T for this category
+    risk_r_ad_direct_strike_person: float | None  # R_AD; needs explicit roof/exposed-person time
+    risk_rb_physical_damage: float  # R_B1: risk to people from physical damage
+    risk_rc_internal_systems: float | None  # R_C1; requires equipment exposure P_e
+    risk_r1_loss_of_life: float | None  # Complete R1 total; None while Table 3 terms are omitted
     tolerable_risk_rt: float = 1e-5  # Tolerable threshold for loss of human life
     risk_acceptable: bool | None
     not_calculable_components: list[str] = Field(default_factory=list)
@@ -251,7 +294,8 @@ class RiskManagementEngine:
       where:
       - R_A = N_D * P_A * L_A
       - R_B = N_D * P_B * L_B  with P_B = P_S * P_LPS * r_p * r_f (Eq. B.4)
-      - R_C = N_D * P_C * L_C  with P_SPD from Table B.7 (source S1)
+      - R_C1 = N_D * P_C * P_P * P_e * L_C1, with P_e requiring explicit
+        equipment-exposure hours per IEC 62305-2:2024 Annex B.12 (Eq. B.15)
       and L_F1, L_O1 from Table C.2 (upper-bound rule, Clause C.2) scaled by t_occupancy.
     - Quantitative evaluation against tolerable risk threshold R_T = 1.0 x 10^-5
     """
@@ -283,6 +327,18 @@ class RiskManagementEngine:
             protection_variant=inputs.protection_variant,
             protection_measures=inputs.touch_step_protection_measures,
             surface_type=inputs.touch_step_surface_type,
+            has_tws=inputs.has_tws_early_warning,
+            tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
+            tws_probability_of_detection=inputs.tws_probability_of_detection,
+            tws_pod_lead_time_min=inputs.tws_pod_lead_time_min,
+            tws_complies_with_iec_62793=inputs.tws_complies_with_iec_62793,
+            tws_protective_actions_activated=inputs.tws_protective_actions_activated,
+            tws_lead_time_sufficient=inputs.tws_lead_time_sufficient,
+        )
+        p_ad_value = p_ad_direct_exposure(
+            lps_class=inputs.lps_class,
+            protection_variant=inputs.protection_variant,
+            protection_measures=inputs.touch_step_protection_measures,
             has_tws=inputs.has_tws_early_warning,
             tws_failure_to_warn_ratio=inputs.tws_failure_to_warn_ratio,
             tws_probability_of_detection=inputs.tws_probability_of_detection,
@@ -334,29 +390,69 @@ class RiskManagementEngine:
         t_occupancy = inputs.time_in_structure_hours_per_year / 8760.0
         # Table C.2 values are shared by loss category. An unavailable L_T value
         # leaves R_A not calculable; no value is inferred in that case.
-        l_t = None if loss_vals.l_t is None else loss_vals.l_t * t_occupancy
-        l_f = loss_vals.l_f1 * t_occupancy
-        l_o = loss_vals.l_o1 * t_occupancy
-
-        # Risk components; preserve missing R_A instead of inventing a default.
-        r_a = None if l_t is None else float(nd * p_at_value * l_t)
-        r_b = float(nd * pb_val * l_f)
-        r_c = float(nd * pspd_s1 * l_o)
-        computable_components = [r_b, r_c]
+        exposed_person_hours = inputs.time_people_exposed_on_structure_hours_per_year
+        equipment_hours = inputs.equipment_exposure_hours_per_year
+        p_e = None if equipment_hours is None else equipment_hours / 8760.0
+        c_ld = inputs.internal_system_c_ld
+        p_c_value = None if c_ld is None else p_c(pspd_s1, c_ld)
+        table3 = calculate_r1_table3_components(
+            n_d=nd,
+            p_at=p_at_value,
+            p_ad=p_ad_value,
+            p_b=pb_val,
+            p_c=p_c_value,
+            p_p=t_occupancy,
+            p_p_direct=None if exposed_person_hours is None else exposed_person_hours / 8760.0,
+            p_e=p_e,
+            l_at=loss_vals.l_t,
+            l_ad=loss_vals.l_d,
+            l_b1=loss_vals.l_f1,
+            l_c1=loss_vals.l_o1,
+        )
+        r_a = table3["r_at"]
+        r_ad = table3["r_ad"]
+        r_b = table3["r_b1"]
+        r_c = table3["r_c1"]
+        # This legacy endpoint calculates only the direct-to-structure terms;
+        # omitted Table 3 terms are unknown, not zero. Do not publish their
+        # partial sum as total R1 or compare it with R_T.
         not_calculable_components = []
+        if r_ad is None:
+            not_calculable_components.append(
+                "R_AD (needs explicit exposed-person time and Table C.2 L_D)"
+            )
+        if r_c is None:
+            not_calculable_components.append(
+                "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)"
+            )
+        not_calculable_components.extend(
+            [
+                "R_M (near-structure flash component not implemented in this endpoint)",
+                "R_U (line-touch-voltage component not implemented in this endpoint)",
+                "R_V (line-physical-damage component not implemented in this endpoint)",
+                "R_W (line-internal-system component not implemented in this endpoint)",
+                "R_Z (near-line component not implemented in this endpoint)",
+            ]
+        )
         if r_a is None:
             not_calculable_components.append(
-                "R_A (Table C.2 has no L_T value for this loss category)"
+                "R_AT (Table C.2 has no L_T value for this loss category)"
             )
-        else:
-            computable_components.append(r_a)
+        if r_ad is None:
+            p_at_notes.append(
+                "R_AD is NOT CALCULABLE without explicit exposed-person hours and a valid Table C.2 L_D."
+            )
+        if r_c is None:
+            p_at_notes.append(
+                "R_C1 is NOT CALCULABLE without explicit equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
+            )
 
-        total_r1 = float(sum(computable_components))
+        total_r1 = None
         rt = 1e-5
-        acceptable = total_r1 <= rt
+        acceptable = None
 
         mitigations = []
-        if not acceptable:
+        if acceptable is False:
             if r_b > 0.5 * rt:
                 mitigations.append(
                     "Upgrade LPS to Class I mesh and air termination rods to reduce R_B"
@@ -373,10 +469,9 @@ class RiskManagementEngine:
                     "Apply 5cm asphalt or gravel surface layer around down conductors to reduce R_A"
                 )
 
-        # This engine currently sums only the direct-to-structure components R_A,
-        # R_B and R_C. It omits other Table 3 risk components, so comparing this
-        # partial sum to R_T cannot establish whole-structure R1 acceptability.
-        status = "INDETERMINATE (partial R1 components only)"
+        # This legacy endpoint only calculates the direct-to-structure terms.
+        # The whole R1 total and its comparison with R_T remain NOT CALCULABLE.
+        status = "INDETERMINATE (incomplete Table 3 components)"
 
         return RiskAssessmentResult(
             collection_area_ad_m2=round(float(ad), 1),
@@ -384,10 +479,11 @@ class RiskManagementEngine:
             p_at_touch_step=float(p_at_value),
             calculation_notes=p_at_notes
             + [
-                "R1 status is indeterminate: this engine reports only R_A, R_B, and R_C; "
-                "the remaining IEC 62305-2 Table 3 risk components are not included. "
-                "The reported component sum is not a complete whole-structure R1 assessment; "
-                "mitigation suggestions are preliminary."
+                "R1 status is indeterminate: this endpoint reports only the available "
+                "direct-to-structure terms R_AT, R_AD, R_B1, and R_C1. R_M/R_U/R_V/R_W/R_Z "
+                "are not included. Total R1 and comparison with R_T are NOT CALCULABLE; "
+                "omitted terms are unknown, not zero. "
+                "Mitigation suggestions are preliminary."
             ]
             + (
                 [
@@ -398,9 +494,10 @@ class RiskManagementEngine:
                 else []
             ),
             risk_ra_touch_step=r_a,
+            risk_r_ad_direct_strike_person=r_ad,
             risk_rb_physical_damage=float(r_b),
-            risk_rc_internal_systems=float(r_c),
-            risk_r1_loss_of_life=float(total_r1),
+            risk_rc_internal_systems=r_c,
+            risk_r1_loss_of_life=total_r1,
             tolerable_risk_rt=rt,
             risk_acceptable=None,
             not_calculable_components=not_calculable_components,

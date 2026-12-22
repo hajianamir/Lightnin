@@ -9,8 +9,11 @@
       "Table B.2 surface_type omitted; assumed 'agricultural_concrete' (r_t=0.01).",
       "P_TWS=1.0; no TWS reduction credit was applied because complete FTWR/POD/lead-time data were not supplied; IEC 62793 compliance was not attested; TWS-activated protective actions were not attested; sufficient lead time for the actions was not attested. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
-      "R1 status is indeterminate: only R_A + R_B + R_C are calculable in this build. R_M/R_U/R_V/R_W/R_Z are reported as NOT CALCULABLE because their Annex B probability products (Table 3) are not implemented; the pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002). Do not use the partial sum to establish compliance with R_T.",
-      "Mitigation suggestions are preliminary because the displayed R1 component sum is partial and not a complete standards-verified assessment."
+      "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "Mitigation considerations are preliminary and are not a standards-verified assessment.",
+      "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
+      "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
     ],
     "collection_area_ad_structure_m2": 13211.7,
     "collection_area_al_services_m2": 0.0,
@@ -25,6 +28,8 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
+        "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+        "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)",
         "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
         "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
         "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
@@ -32,15 +37,16 @@
         "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
+      "r_ad_direct_strike_person": null,
       "r_b_physical_damage": 6.60586256e-07,
-      "r_c_internal_surges": 3.30293128e-07,
+      "r_c_internal_surges": null,
       "r_m_magnetic_pulse": null,
       "r_u_touch_voltage_service": null,
       "r_v_physical_damage_service": null,
       "r_w_internal_surges_service": null,
       "r_z_incoming_telecom": null,
       "tolerable_risk_rt": 1e-05,
-      "total_risk_r1": 1.12299664e-06
+      "total_risk_r1": null
     },
     "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"
@@ -58,8 +64,11 @@
       "Line power-line-1: C_E omitted; assumed rural factor 1.0 (Table A.4), the maximum listed value.",
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
       "N_I is not calculated for line power-line-1: equipment_uw_kv is required to determine A_I under IEC 62305-2:2024 Annex A.5.",
-      "R1 status is indeterminate: only R_A + R_B + R_C are calculable in this build. R_M/R_U/R_V/R_W/R_Z are reported as NOT CALCULABLE because their Annex B probability products (Table 3) are not implemented; the pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002). Do not use the partial sum to establish compliance with R_T.",
-      "Mitigation suggestions are preliminary because the displayed R1 component sum is partial and not a complete standards-verified assessment."
+      "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "Mitigation considerations are preliminary and are not a standards-verified assessment.",
+      "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
+      "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
     ],
     "collection_area_ad_structure_m2": 13211.7,
     "collection_area_al_services_m2": 40000.0,
@@ -74,6 +83,8 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
+        "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+        "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)",
         "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
         "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
         "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
@@ -81,15 +92,16 @@
         "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
+      "r_ad_direct_strike_person": null,
       "r_b_physical_damage": 6.60586256e-07,
-      "r_c_internal_surges": 3.30293128e-07,
+      "r_c_internal_surges": null,
       "r_m_magnetic_pulse": null,
       "r_u_touch_voltage_service": null,
       "r_v_physical_damage_service": null,
       "r_w_internal_surges_service": null,
       "r_z_incoming_telecom": null,
       "tolerable_risk_rt": 1e-05,
-      "total_risk_r1": 1.12299664e-06
+      "total_risk_r1": null
     },
     "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"
@@ -107,8 +119,11 @@
       "Line power-line-1: C_E omitted; assumed rural factor 1.0 (Table A.4), the maximum listed value.",
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
       "N_I is not calculated for line power-line-1: equipment_uw_kv is required to determine A_I under IEC 62305-2:2024 Annex A.5.",
-      "R1 status is indeterminate: only R_A + R_B + R_C are calculable in this build. R_M/R_U/R_V/R_W/R_Z are reported as NOT CALCULABLE because their Annex B probability products (Table 3) are not implemented; the pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002). Do not use the partial sum to establish compliance with R_T.",
-      "Mitigation suggestions are preliminary because the displayed R1 component sum is partial and not a complete standards-verified assessment."
+      "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "Mitigation considerations are preliminary and are not a standards-verified assessment.",
+      "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
+      "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
     ],
     "collection_area_ad_structure_m2": 13211.7,
     "collection_area_al_services_m2": 40000.0,
@@ -123,6 +138,8 @@
     "risk_components": {
       "is_r1_acceptable": null,
       "not_calculable_components": [
+        "R_AD (needs explicit exposed-person time and Table C.2 L_D)",
+        "R_C1 (needs equipment_exposure_hours_per_year and internal_system_c_ld from Table B.9)",
         "R_M (needs N_M, P_M, P_e and zone loss L_M1/L_M2 per Table 3)",
         "R_U (needs N_L+N_DJ, P_U, P_UT and L_U per Table 3)",
         "R_V (needs N_L+N_DJ, P_V, P_e and zone loss L_V1/L_V2 per Table 3)",
@@ -130,15 +147,16 @@
         "R_Z (needs N_I, P_Z, P_e, P_I and zone loss L_Z1/L_Z2 per Table 3)"
       ],
       "r_a_touch_step": 1.32117251e-07,
+      "r_ad_direct_strike_person": null,
       "r_b_physical_damage": 6.60586256e-07,
-      "r_c_internal_surges": 3.30293128e-07,
+      "r_c_internal_surges": null,
       "r_m_magnetic_pulse": null,
       "r_u_touch_voltage_service": null,
       "r_v_physical_damage_service": null,
       "r_w_internal_surges_service": null,
       "r_z_incoming_telecom": null,
       "tolerable_risk_rt": 1e-05,
-      "total_risk_r1": 1.12299664e-06
+      "total_risk_r1": null
     },
     "risk_components_provisional": true,
     "status": "INDETERMINATE (unverified Annex A/B factors)"

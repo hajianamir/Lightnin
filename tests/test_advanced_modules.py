@@ -73,6 +73,8 @@ def test_risk_management_engine():
         fire_risk_rf=0.01,
         has_coordinated_spd=True,
         time_in_structure_hours_per_year=2190.0,
+        equipment_exposure_hours_per_year=8760.0,
+        internal_system_c_ld=1.0,
         loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
     )
     res = risk_eng.evaluate_r1_risk(inp)
@@ -88,7 +90,7 @@ def test_risk_management_engine():
     assert res.risk_rc_internal_systems == pytest.approx(7.1635782022e-8, rel=1e-6)
     assert res.risk_acceptable is None
     assert res.risk_assessment_complete is False
-    assert res.status == "INDETERMINATE (partial R1 components only)"
+    assert res.status == "INDETERMINATE (incomplete Table 3 components)"
 
 
 def test_dxf_exporter():

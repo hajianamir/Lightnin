@@ -5,10 +5,11 @@
  * built application in a real Chromium browser, and asserts the D-016 fixes
  * plus core user flows:
  *
- *   1. Application renders (title/header).
- *   2. "Compute All Solvers" produces the scoped separation badge vocabulary.
- *   3. Report snapshot shows no fabricated values (checksum / margin / earthing
- *      placeholder) and carries the keyed-HMAC disclosure.
+ *   1. Application renders (title/header), then the project wizard configures,
+ *      creates, saves, and runs a real project through the shared API.
+ *   2. "Compute All Solvers" produces scoped statuses without solver-error banners.
+ *   3. Report snapshot has no fabricated values and DOCX/PDF browser downloads
+ *      are byte-checked and persisted as CI artifacts.
  *   4. UQ tab labels percentiles as percentiles, never as "95% Confidence".
  *   5. Calculations (API) tab runs a real preset against the live API.
  *   6. Forbidden strings never appear anywhere in the rendered page.
@@ -23,6 +24,8 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -33,12 +36,18 @@ const WEB_PORT = 5173
 const BASE_URL = `http://127.0.0.1:${WEB_PORT}`
 
 const failures = []
+const checkResults = []
 let step = 0
 function check(name, ok, detail = '') {
   step += 1
   const status = ok ? 'PASS' : 'FAIL'
-  console.log(`[e2e ${String(step).padStart(2, '0')}] ${status} — ${name}${detail ? ` (${detail})` : ''}`)
-  if (!ok) failures.push(name)
+  const rendered = `[e2e ${String(step).padStart(2, '0')}] ${status} — ${name}${detail ? ` (${detail})` : ''}`
+  console.log(rendered)
+  checkResults.push({ status, name, detail })
+  if (!ok) {
+    failures.push(name)
+    console.error(`::error title=GUI E2E assertion failed::${name}${detail ? ` — ${detail}` : ''}`)
+  }
 }
 
 const children = []
@@ -62,6 +71,24 @@ async function waitForHttp(url, timeoutMs = 60000) {
     await sleep(500)
   }
   return false
+}
+
+async function captureBrowserDownload(page, buttonName) {
+  try {
+    const downloadPromise = page.waitForEvent('download', { timeout: 45000 })
+    await page.getByRole('button', { name: buttonName }).click()
+    const download = await downloadPromise
+    const tempPath = await download.path()
+    if (!tempPath) throw new Error('browser did not provide a download path')
+    const bytes = await readFile(tempPath)
+    const artifactDir = process.env.AEGISLPS_E2E_ARTIFACT_DIR || path.join(tmpdir(), 'aegislps-gui-e2e-artifacts')
+    await mkdir(artifactDir, { recursive: true })
+    const artifactPath = path.join(artifactDir, download.suggestedFilename())
+    await writeFile(artifactPath, bytes)
+    return { filename: download.suggestedFilename(), bytes, artifactPath, error: '' }
+  } catch (err) {
+    return { filename: '', bytes: Buffer.alloc(0), artifactPath: '', error: String(err) }
+  }
 }
 
 async function launchBrowser() {
@@ -129,6 +156,78 @@ async function main() {
   await page.getByText('AegisLPS', { exact: true }).first().waitFor({ timeout: 30000 })
   check('header brand renders', true)
 
+  // 3.1a Full project creation/configuration wizard; finish applies its values
+  // to the shared UI state before the real solver/API flow below.
+  await page.getByRole('button', { name: /New Project Wizard/ }).click()
+  const wizard = page.getByTestId('project-wizard')
+  check('project wizard opens at step 1', (await wizard.innerText()).includes('Step 1 of 5'))
+  await wizard.getByTestId('wizard-project-name').fill('E2E Wizard Substation')
+  await wizard.getByTestId('wizard-lps-class').selectOption('II')
+  check(
+    'wizard captures project name and LPS class',
+    (await wizard.getByTestId('wizard-project-name').inputValue()) === 'E2E Wizard Substation' &&
+      (await wizard.getByTestId('wizard-lps-class').inputValue()) === 'II',
+  )
+  await wizard.getByRole('button', { name: 'Next Step' }).click()
+  await wizard.getByTestId('wizard-length').fill('38')
+  await wizard.getByTestId('wizard-width').fill('22')
+  await wizard.getByTestId('wizard-height').fill('18')
+  await wizard.getByTestId('wizard-roof-type').selectOption('flat')
+  check(
+    'wizard configures building dimensions and roof',
+    (await wizard.getByTestId('wizard-length').inputValue()) === '38' &&
+      (await wizard.getByTestId('wizard-width').inputValue()) === '22' &&
+      (await wizard.getByTestId('wizard-height').inputValue()) === '18' &&
+      (await wizard.getByTestId('wizard-roof-type').inputValue()) === 'flat',
+  )
+  await wizard.getByRole('button', { name: 'Next Step' }).click()
+  await wizard.getByTestId('wizard-air-method').selectOption('sphere')
+  await wizard.getByTestId('wizard-rod-height').fill('3.0')
+  const wizardAirMethod = await wizard.getByTestId('wizard-air-method').inputValue()
+  const wizardRodHeight = await wizard.getByTestId('wizard-rod-height').inputValue()
+  check('wizard configures air-termination method',
+    wizardAirMethod === 'sphere' && Number(wizardRodHeight) === 3,
+    `method=${wizardAirMethod}, rodHeight=${wizardRodHeight}`)
+  await wizard.getByRole('button', { name: 'Next Step' }).click()
+  await wizard.getByTestId('wizard-soil-resistivity').fill('180')
+  await wizard.getByTestId('wizard-earthing-type').selectOption('type_b_ring')
+  check('wizard configures earthing inputs',
+    (await wizard.getByTestId('wizard-soil-resistivity').inputValue()) === '180' &&
+      (await wizard.getByTestId('wizard-earthing-type').inputValue()) === 'type_b_ring')
+  await wizard.getByRole('button', { name: 'Next Step' }).click()
+  await wizard.getByTestId('wizard-target-name').fill('Rooftop HVAC Unit')
+  await wizard.getByTestId('wizard-clearance').fill('1.5')
+  check('wizard configures target and clearance',
+    (await wizard.getByTestId('wizard-target-name').inputValue()) === 'Rooftop HVAC Unit' &&
+      (await wizard.getByTestId('wizard-clearance').inputValue()) === '1.5')
+  await wizard.getByRole('button', { name: 'Initialize Project in 3D' }).click()
+  await wizard.waitFor({ state: 'hidden', timeout: 10000 })
+  const appliedGeometry =
+    (await page.locator('aside input[type="number"]').nth(0).inputValue()) === '38' &&
+    (await page.locator('aside input[type="number"]').nth(1).inputValue()) === '22' &&
+    (await page.locator('aside input[type="number"]').nth(2).inputValue()) === '18' &&
+    (await page.locator('aside select').first().inputValue()) === 'II'
+  check('wizard creates project and applies class/geometry to workspace', appliedGeometry)
+  const appliedSiteInputs =
+    (await page.locator('aside input[type="number"]').nth(3).inputValue()) === '1.5' &&
+    (await page.locator('aside input[type="number"]').nth(4).inputValue()) === '180'
+  check('wizard applies clearance and soil inputs to workspace', appliedSiteInputs)
+  const lpsDownload = await captureBrowserDownload(page, 'Save Project (.lps)')
+  let exportedProject = null
+  try {
+    exportedProject = JSON.parse(lpsDownload.bytes.toString('utf8'))
+  } catch {
+    exportedProject = null
+  }
+  check(
+    'wizard project export preserves name and configured building values',
+    exportedProject?.name === 'E2E Wizard Substation' &&
+      exportedProject?.building?.length_m === 38 &&
+      exportedProject?.building?.width_m === 22 &&
+      exportedProject?.building?.height_m === 18,
+  )
+  check('wizard project export saved as CI artifact', existsSync(lpsDownload.artifactPath))
+
   // 3.2 Compute All Solvers → scoped separation badge vocabulary.
   await page.getByRole('button', { name: 'Compute All Solvers' }).click()
   const badgeRe = /SEPARATION: (PASS|FAIL|REVIEW REQUIRED)/
@@ -165,6 +264,7 @@ async function main() {
   await sleep(500)
   body = await page.evaluate(() => document.body.innerText)
   check('report snapshot discloses server-side keyed HMAC requirement', body.includes('keyed HMAC'))
+  check('wizard geometry appears in report snapshot', body.includes('38m x 22m x 18m'))
   check('no fabricated checksum digest rendered', !body.includes('3a0e5fd3'))
   check('no hardcoded separation margin rendered', !body.includes('+0.35m margin'))
   check('no earthing placeholder rendered', !body.includes('1.83 ohm'))
@@ -176,6 +276,18 @@ async function main() {
     'earthing value scoped (no unscoped "< 10 ohm" claim)',
     !body.includes('Compliant < 10 ohm'),
   )
+
+  // Download reports through the real UI/API path, verify their bytes, and
+  // persist the exact files so CI uploads an inspectable artifact.
+  const docxDownload = await captureBrowserDownload(page, 'Export DOCX Report')
+  const docxHasZipHeader = docxDownload.bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+  check('DOCX browser download has OOXML ZIP signature', docxHasZipHeader, docxDownload.error)
+  check('DOCX browser download saved as CI artifact', existsSync(docxDownload.artifactPath))
+  const pdfDownload = await captureBrowserDownload(page, 'Export PDF Report')
+  const pdfHasSignature = pdfDownload.bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))
+  const pdfHasEof = pdfDownload.bytes.subarray(-2048).includes(Buffer.from('%%EOF'))
+  check('PDF browser download has PDF signature and EOF marker', pdfHasSignature && pdfHasEof, pdfDownload.error)
+  check('PDF browser download saved as CI artifact', existsSync(pdfDownload.artifactPath))
 
   // 3.4 UQ tab — percentile wording, never "95% Confidence".
   await page.getByRole('button', { name: 'UQ & Sensitivity' }).click()
@@ -232,6 +344,16 @@ async function main() {
 
   await browser.close()
 
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const rows = checkResults.map(({ status, name, detail }) =>
+      `| ${status} | ${name.replaceAll('|', '\\|')} | ${detail.replaceAll('|', '\\|')} |`,
+    )
+    await appendFile(
+      process.env.GITHUB_STEP_SUMMARY,
+      `\n### GUI E2E assertions (${checkResults.length})\n\n| Result | Check | Detail |\n|---|---|---|\n${rows.join('\n')}\n`,
+    )
+  }
+
   console.log('')
   if (failures.length === 0) {
     console.log(`GUI E2E: ALL ${step} CHECKS PASSED`)
@@ -269,9 +391,14 @@ function cleanup() {
 }
 
 main()
-  .catch((err) => {
+  .catch(async (err) => {
+    const message = String(err?.message || err)
     console.error('GUI E2E: FATAL', err)
-    failures.push(`fatal: ${err?.message || err}`)
+    console.error(`::error title=GUI E2E fatal::${message}`)
+    failures.push(`fatal: ${message}`)
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n### GUI E2E fatal error\n\n${message}\n`)
+    }
     process.exitCode = 1
   })
   .finally(cleanup)

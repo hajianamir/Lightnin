@@ -123,7 +123,7 @@ def near_line_collection_area_m2(line_length_m: float, equipment_uw_kv: float) -
     """Equivalent area for flashes near a line, Eq. (A.12)."""
     length = _positive_finite("line_length_m", line_length_m)
     uw = _positive_finite("equipment_uw_kv", equipment_uw_kv)
-    r_i = 2000.0 / uw**1.8
+    r_i = 2000.0 / math.pow(uw, 1.8)
     return 2.0 * r_i * length
 
 

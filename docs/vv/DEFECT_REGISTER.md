@@ -42,9 +42,9 @@ gap · **S4** cosmetic/process.
 | Function | `ComprehensiveRisk2024Engine.evaluate_risk` |
 | Commit | `120f205f20729a2044e1038442e371f184c5d75d` |
 | Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcoded L_T=1e-2 regardless of `loss_category`. This historical Table C.2 value description was based on the earlier OCR interpretation and is superseded by D-019's 2026-12-12 visual verification; the current category mapping uses the checked Table C.2 values. |
-| Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, notes list the unverified multipliers. No false pass is emitted. |
-| Disposition | Remove fabricated fixed multipliers; retain unsupported components as NOT CALCULABLE until required event rates, Annex B line/structure probabilities, exposure terms, risk zones, and zone losses are represented and independently verified. The supplied Annex B equations were reviewed against the current API; the missing data are not determined by the standard and cannot be safely defaulted. |
-| Status | PARTIALLY RESOLVED — fabricated values removed; `None` propagation, partial-sum disclosure, and indeterminate acceptance are tested. Source-based prerequisites are now correctly named in the API. D-002 remains BLOCKED for total-risk completion; see `IEC_62305-2_COMPONENT_FEASIBILITY.md`. |
+| Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, and identifies unavailable components. No false pass is emitted. |
+| Disposition | Remove fabricated fixed multipliers; retain unsupported components as NOT CALCULABLE until required event rates, Annex B line/structure probabilities, exposure terms, risk zones, and zone losses are represented and independently verified. The supplied Annex B equations were reviewed against the current API; missing site data are not determined by the standard and cannot be safely defaulted. |
+| Status | PARTIALLY RESOLVED — fabricated values removed. Current Priority 1 work changes `total_risk_r1`/`risk_r1_loss_of_life` to `None` whenever any applicable Table 3 component is unavailable, and keeps the R_T comparison indeterminate. Two limited Table 3 terms now calculate only with explicit inputs: R_AD requires exposed-person hours, and R_C1 requires equipment exposure hours for P_e and explicit C_LD topology from Table B.9. API and equation regressions cover both and total-null propagation. D-002 remains BLOCKED for complete Table 3 calculation and independent verification; see `IEC_62305-2_COMPONENT_FEASIBILITY.md`. |
 
 ---
 
@@ -314,6 +314,18 @@ gap · **S4** cosmetic/process.
 | Limit | This fixes the event-frequency inconsistency only. The simple risk engine remains partial / indeterminate, and the D-019 correction does not verify its other factors or make the assessment complete. |
 | Status | FIXED in current working tree; targeted tests pass. Full release remains NOT VERIFIED. |
 
+## D-022 — IFC upload had no byte or entity-complexity bound
+
+| Field | Value |
+|---|---|
+| Severity | S2 (unbounded user payload could consume disk, memory, and parser time) |
+| State | FIXED AND CI-VERIFIED on `a6290b26aea16707e6c256e931d4fa34398dc834` (2026-12-12) |
+| File | `services/api/aegislps_api/main.py`, `services/calculation-engine/aegislps_engine/ifc_importer.py` |
+| Finding | `/api/v1/imports/ifc` previously read the entire uploaded file into memory and parsed an unbounded number of `IFCCARTESIANPOINT` entities. |
+| Disposition | Limit the route's read to 10 MiB plus one detection byte and return HTTP 413 above the bound. Limit parser complexity to 100,000 Cartesian-point entities; raise a typed exception mapped by the API to HTTP 413 before allocating the point-match list. Both are documented as operational resource bounds, not engineering assumptions. |
+| Verification | `tests/test_ifc_upload_limits.py` checks oversized upload → 413, point-count over limit while under byte limit → 413, and valid within-limit round-trip. Focused suite: 35 passed; full Python suite: 1475 passed, 2 skipped, 1 xfailed. Full CI including GUI e2e passed on exact commit `a6290b26aea16707e6c256e931d4fa34398dc834`, run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308). |
+| Limit | Multipart decoding occurs in the framework before endpoint execution; these checks bound application-side file reading and IFC parser work, not an upstream proxy's raw request-body/spool storage. Internet-facing deployments still require an upstream request-body cap. |
+
 ---
 
 ## Log of new findings
@@ -341,3 +353,4 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 
 - 2026-12-12 follow-up: IEEE Std 80-2013 HTML source on main (commit `2d0454e`) resolves the lightning-surge scope question: Scope 1.1 excludes quantitative lightning surge analysis. The touch/step API response now enforces visible AC-only scope and disclaims lightning-surge support; no IEEE80 lightning-impulse claim is made.
 - 2026-12-12 follow-up: IEC 62561-2:2025 and IEC 62561-5:2023 source tables now populate generic coating criteria and load-class test forces; physical product suitability/certification and IEC 62561-7 compound values remain product-specific.
+- 2026-12-12 continuation: D-022 filed and verified on `a6290b26aea16707e6c256e931d4fa34398dc834`; added 10 MiB upload and 100,000-point parser bounds with API 413 round-trip tests. Full CI, including GUI e2e, passed in run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308).

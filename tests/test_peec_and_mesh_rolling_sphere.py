@@ -200,6 +200,8 @@ def test_comprehensive_risk_2024_8_components():
         fire_risk_rf=0.01,
         has_coordinated_spd=True,
         has_tws_early_warning=True,
+        equipment_exposure_hours_per_year=8760.0,
+        internal_system_c_ld=1.0,
         loss_category="normal",  # Test fixture assumption: normal-loss structure. Not a default.
         incoming_lines=[IncomingServiceLine(service_type="aerial_power", line_length_m=500.0)],
     )
@@ -234,9 +236,9 @@ def test_comprehensive_risk_2024_8_components():
     assert comp.r_v_physical_damage_service is None
     assert comp.r_w_internal_surges_service is None
     assert comp.r_z_incoming_telecom is None
-    # Total covers the calculable components only (R_A + R_B + R_C).
-    _components_sum = comp.r_a_touch_step + comp.r_b_physical_damage + comp.r_c_internal_surges
-    assert comp.total_risk_r1 == pytest.approx(_components_sum, rel=1e-12)
+    # Omitted Table 3 components are unknown, not zero; no partial total is exposed.
+    assert comp.total_risk_r1 is None
+    assert comp.is_r1_acceptable is None
     assert comp.is_r1_acceptable is None
     assert res.risk_assessment_complete is False
     assert res.status == "INDETERMINATE (unverified Annex A/B factors)"
