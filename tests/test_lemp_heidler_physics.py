@@ -6,7 +6,7 @@ from aegislps_engine.lemp_engine import HEIDLER_IEC_62305_1, LEMPEngine
 
 
 def test_heidler_parameter_table_matches_iec_62305_1():
-    """D.1: Module-level HEIDLER_IEC_62305_1 matches IEC 62305-1 Table A.1 values."""
+    """D.1: Module-level HEIDLER_IEC_62305_1 matches IEC 62305-1:2024 Table B.1 values (D-027)."""
     assert set(HEIDLER_IEC_62305_1.keys()) == {
         "first_positive_10_350",
         "subsequent_negative_025_100",

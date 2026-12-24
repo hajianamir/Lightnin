@@ -11,6 +11,28 @@ Reproduce:
 
 The script exits non-zero if any independent oracle mismatch — performance numbers are never accepted without oracle agreement.
 
+## Current run (2026-12-23)
+
+Same environment type, 200 iterations, exit code **0**. The older tables below are kept as recorded.
+
+| Engine | Mean | p50 | p95 | max |
+|---|---|---|---|---|
+| Separation distance | 0.0337 ms | 0.0242 ms | 0.0758 ms | 0.1023 ms |
+| Touch/step (AC screen) | 0.0152 ms | 0.0142 ms | 0.0205 ms | 0.0691 ms |
+| Risk fast path (partial) | 0.0455 ms | 0.0362 ms | 0.1019 ms | 0.1338 ms |
+| Zoned risk, Annex F house | 0.0787 ms | 0.0747 ms | 0.0986 ms | 0.1363 ms |
+| Rolling-sphere point check | 0.0039 ms | 0.0036 ms | 0.0047 ms | 0.0229 ms |
+| UQ Monte Carlo, 200 samples (20 iterations) | 0.5273 ms | 0.5259 ms | 0.5780 ms | 0.7869 ms |
+
+| Oracle | Expected | Actual | Match |
+|---|---|---|---|
+| Touch tolerance (AC screen case) | 213.3 V | 213.3 V | ✓ |
+| Separation required s | > 0 | 1.200 m | ✓ |
+| Fast-path R_B by hand; total R1 withheld | 2.29234×10⁻⁷ | 2.29235×10⁻⁷, R1 `null` | ✓ |
+| Annex F house, Table F.8 | 1.793×10⁻⁵ | 1.7929×10⁻⁵ | ✓ |
+
+The former "Risk R1 finite" oracle was withdrawn because the fast path no longer returns a total (D-026).
+
 ## 1. Latency (200 iterations unless noted)
 
 | Engine | Mean | p50 | p95 | max |

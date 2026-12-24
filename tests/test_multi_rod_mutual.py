@@ -27,6 +27,26 @@ IEEE_142_TABLE_4_6 = {
 }
 
 
+def test_single_rod_formula_rejects_inputs_outside_the_thin_rod_domain():
+    """D-028: the thin-rod asymptote gave -5.88 ohm for a stub shorter than its radius."""
+    with pytest.raises(ValueError, match="Thin-rod formula"):
+        single_vertical_rod_resistance(rho=100.0, L=0.005, a=0.01)
+    # L/a = 0.7 is just above the sign change (e/4), so the old value was positive (~1 ohm)
+    # but far below the enclosing hemisphere rho / (2 pi sqrt(L^2 + a^2)) = 1304 ohm.
+    with pytest.raises(ValueError, match="Thin-rod formula"):
+        single_vertical_rod_resistance(rho=100.0, L=0.007, a=0.01)
+    with pytest.raises(ValueError, match="Thin-rod formula"):
+        array_resistance_identical_rods(rho=100.0, L=0.005, a=0.01, n=2, s=1.0)
+
+
+@pytest.mark.parametrize("ratio", [1.6, 2.0, 5.0, 100.0, 1000.0])
+def test_single_rod_resistance_is_never_below_the_enclosing_hemisphere(ratio):
+    radius = 0.01
+    length = ratio * radius
+    hemisphere = 100.0 / (2.0 * math.pi * math.hypot(length, radius))
+    assert single_vertical_rod_resistance(100.0, length, radius) >= hemisphere
+
+
 def test_resistance_functions_retain_length_keyword_compatibility():
     assert single_vertical_rod_resistance(rho=100.0, L=10.0, a=0.01) == pytest.approx(
         single_vertical_rod_resistance(100.0, 10.0, 0.01)

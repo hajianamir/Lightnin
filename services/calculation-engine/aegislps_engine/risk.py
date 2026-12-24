@@ -482,7 +482,8 @@ class RiskManagementEngine:
                 "R1 status is indeterminate: this endpoint reports only the available "
                 "direct-to-structure terms R_AT, R_AD, R_B1, and R_C1. R_M/R_U/R_V/R_W/R_Z "
                 "are not included. Total R1 and comparison with R_T are NOT CALCULABLE; "
-                "omitted terms are unknown, not zero. "
+                "omitted terms are unknown, not zero. Use the zoned-risk-2024 endpoint for "
+                "an assessment covering every Table 3 component. "
                 "Mitigation suggestions are preliminary."
             ]
             + (

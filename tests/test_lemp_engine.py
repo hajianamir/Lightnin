@@ -16,7 +16,7 @@ def test_heidler_first_positive_stroke_properties():
     )
     # Peak current must reach ~100 kA
     assert pytest.approx(np.max(current_ka), 0.05) == 100.0
-    # Analytic stationary point of Heidler 10/350 (IEC 62305-1 Table A.1: tau1=19 us, tau2=485 us,
+    # Analytic stationary point of Heidler 10/350 (IEC 62305-1:2024 Table B.1: tau1=19 us, tau2=485 us,
     # eta=0.93, n=10): 10 / (t * (1 + (t/19)^10)) = 1 / 485 -> t_peak = 31.4278 us (grid step ~0.1001 us);
     # analytic peak di/dt = 13.6624 kA/us.
     peak_time = t_us[np.argmax(current_ka)]
@@ -45,7 +45,7 @@ def test_lemp_induction_and_shielding_attenuation():
     )
 
     # 1. Unshielded Case: IEC 62305-4:2024 Eq. (A.6) H_0,max = i_max / (2 * pi * s_a)
-    # With Table A.1 Heidler i_max(31.4278 us) = 100.1271 kA and s_a = 2.0 m: H_0,max = 7967.86 A/m.
+    # With Table B.1 Heidler i_max(31.4278 us) = 100.1271 kA and s_a = 2.0 m: H_0,max = 7967.86 A/m.
     shield_none = ShieldingGrid(is_shielded=False)
     res_unshielded = engine.calculate_lemp_induction(waveform, shield_none, loop)
     assert res_unshielded.grid_shielding_factor_kms == 1.0

@@ -17,9 +17,10 @@ repo root — follow it; this skill is the operational cheat sheet.
 ## Ground truth (check before claiming anything)
 
 - **Release verdict:** `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`
-  (blocked: D-019, IEC 62305-2 Table C.2 cells). Source: `docs/vv/RELEASE_REPORT.md`.
+  (unverified models, product/site evidence). Source: `docs/vv/RELEASE_REPORT.md` §18.
   Never soften this status anywhere.
-- **Defects:** `docs/vv/DEFECT_REGISTER.md` (D-001…D-020; D-019 partial/blocked).
+- **Defects:** `docs/vv/DEFECT_REGISTER.md` (D-001…D-036; all fixed or dispositioned —
+  remaining blockers are evidence/verification gaps, listed in the release report).
 - **Verification package index:** `docs/vv/README.md`.
 - **Clause oracles (read-only):** `docs/62305-{1,2,3,4}-2024.md`,
   `docs/80-2013.md`, `docs/81-2025.md`, `docs/142-2007.md`. Cite clause ids and
@@ -43,7 +44,7 @@ sed -n '1475,1500p' docs/62305-3-2024.md
 .venv/bin/pytest tests/test_<area>.py -q
 .venv/bin/ruff check . && .venv/bin/ruff format . && .venv/bin/ruff format --check .
 .venv/bin/mypy --config-file mypy.toml
-.venv/bin/pytest tests/ -q          # must end: 1464 passed, 2 skipped, 1 xfailed
+.venv/bin/pytest tests/ -q          # must end: 1571 passed, 2 skipped, 1 xfailed
 npm test && npm run build --workspace=apps/web
 node tests/e2e/gui_e2e.mjs          # must end: ALL 22 CHECKS PASSED
 ```
@@ -77,10 +78,8 @@ node tests/e2e/gui_e2e.mjs          # must end: ALL 22 CHECKS PASSED
 
 ## Known traps
 
-- **Table C.2 (62305-2) is BLOCKED (D-019):** OCR rows interleave; only the
-  first two value groups per row line (`L_T`/`L_D`) are pinnable; row 3
-  `L_T`/`L_D` are absent; `L_F`/`L_O` ambiguous. Do not guess cells, do not
-  search the web again for the table (exhausted).
+- **Table C.2 (62305-2):** read `rowspan` in `docs/IEC_62305-2-2024.html`; `L_T`/`L_D`
+  span all four rows (D-033). Annex F case studies are the oracles for risk changes.
 - **62305-3 tables:** Table 5 = spacing, Table 7 = cross-sections, Table 8 =
   rod diameters. Locate with `grep -n "Table N –" | tail -1`.
 - **GUI path:** `apps/web/src/App.tsx` — no `components/` directory for it.

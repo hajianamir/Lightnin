@@ -10,7 +10,7 @@
       "P_TWS=1.0; no TWS reduction credit was applied because complete FTWR/POD/lead-time data were not supplied; IEC 62793 compliance was not attested; TWS-activated protective actions were not attested; sufficient lead time for the actions was not attested. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
       "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
-      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero. Use the zoned-risk-2024 endpoint, which takes the line, internal-system and zone inputs these components need.",
       "Mitigation considerations are preliminary and are not a standards-verified assessment.",
       "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
       "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
@@ -65,7 +65,7 @@
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
       "N_I is not calculated for line power-line-1: equipment_uw_kv is required to determine A_I under IEC 62305-2:2024 Annex A.5.",
       "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
-      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero. Use the zoned-risk-2024 endpoint, which takes the line, internal-system and zone inputs these components need.",
       "Mitigation considerations are preliminary and are not a standards-verified assessment.",
       "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
       "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."
@@ -120,7 +120,7 @@
       "N_M is not calculated: structure_equipment_uw_kv is required to determine A_M from IEC 62305-2:2024 Annex A.3.",
       "N_I is not calculated for line power-line-1: equipment_uw_kv is required to determine A_I under IEC 62305-2:2024 Annex A.5.",
       "R1 status is indeterminate: R_AD may also be NOT CALCULABLE without explicit exposed-person hours; R_C1 requires explicit equipment exposure hours for P_e; R_M/R_U/R_V/R_W/R_Z are NOT CALCULABLE because required Annex A/B event rates, probabilities, exposure factors, topology and zone losses are not established by the current inputs. The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 multipliers (defect D-002).",
-      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero.",
+      "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every applicable Table 3 component is calculable; missing components are not zero. Use the zoned-risk-2024 endpoint, which takes the line, internal-system and zone inputs these components need.",
       "Mitigation considerations are preliminary and are not a standards-verified assessment.",
       "R_AD is not calculable without explicit time_people_exposed_on_structure_hours_per_year.",
       "R_C1 is not calculable without equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9)."

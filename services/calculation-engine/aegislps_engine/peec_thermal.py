@@ -104,8 +104,8 @@ class ConductorStressResult(BaseModel):
     established (Eq. D.7), which is not a pass/fail verdict."""
     peak_repulsive_force_n_per_m: float
     recommended_fastener_spacing_m: float | None = None
-    """None when no fastener holder capacity was supplied (IEC 62561-4 is not
-    available to this build — D-009)."""
+    """Maximum pitch (m). None when no fastener holder capacity was supplied
+    (IEC 62561-4 type-test forces are not an installed-holder rating — D-009)."""
     status: str
     engineering_insights: list[str] = Field(default_factory=list)
 
@@ -408,8 +408,8 @@ class PEECThermalEngine:
         is produced.
 
         ``fastener_holder_capacity_n``: optional holder pull-out capacity of the
-        actual fastener product (IEC 62561-4 is not available to this build, so no
-        default is assumed — D-009).  When omitted, no fastener pitch is produced.
+        actual fastener product (IEC 62561-4 type-test forces are not an
+        installed-holder rating, so no default is assumed — D-009).  When omitted, no fastener pitch is produced.
         """
         if not isinstance(props.material, str) or props.material not in cls.MATERIAL_CONSTANTS:
             raise ValueError(
@@ -469,8 +469,8 @@ class PEECThermalEngine:
         f_per_m = float((cls.MU_0 / (2.0 * np.pi)) * (i_branch**2) / d_m)
 
         # D-009: fastener pitch only when the caller supplies the holder
-        # capacity of the actual product (IEC 62561-4 governs fasteners but is
-        # not available to this build; the pre-fix 500 N default was unsourced).
+        # capacity of the actual product (IEC 62561-4 defines fastener type tests,
+        # not an installed rating; the pre-fix 500 N default was unsourced).
         if fastener_holder_capacity_n is None:
             fastener_pitch_m: float | None = None
         else:
@@ -483,9 +483,13 @@ class PEECThermalEngine:
                 raise ValueError(
                     "fastener_holder_capacity_n must be a finite number > 0 when supplied."
                 )
-            fastener_pitch_m = float(
-                min(1.0, max(0.2, float(fastener_holder_capacity_n) / max(1.0, f_per_m)))
-            )
+            # D-025: the pitch is an upper bound, so it may only be reduced. The
+            # former 0.2 m floor raised it above capacity / (F/L) and overloaded
+            # each holder. Truncate (never round up) to 0.1 mm for reporting.
+            capacity_n = float(fastener_holder_capacity_n)
+            pitch_limit_m = min(1.0, capacity_n / max(1.0, f_per_m))
+            truncated_m = math.floor(pitch_limit_m * 1e4 + 1e-9) / 1e4
+            fastener_pitch_m = truncated_m if truncated_m > 0.0 else pitch_limit_m
 
         insights = [
             f"Action integral W/R: {w_over_r * 1e-6:.2f} MJ/ohm for LPS Class {lps_class} "
@@ -502,11 +506,17 @@ class PEECThermalEngine:
             "(Eq. D.10 form, equal i1 = i2 = i_peak/2 sharing assumed; unequal "
             "sharing not evaluated).",
             (
-                f"Recommended mechanical support clip spacing: <= {fastener_pitch_m:.2f} m "
+                f"Recommended mechanical support clip spacing: <= {fastener_pitch_m:.4g} m "
                 "for the supplied holder capacity."
+                + (
+                    " This pitch is governed by the electrodynamic force; if it cannot be "
+                    "installed, increase the conductor separation or the holder capacity."
+                    if fastener_pitch_m < 1.0
+                    else ""
+                )
                 if fastener_pitch_m is not None
                 else "Fastener pitch NOT CALCULABLE: holder capacity not supplied "
-                "(IEC 62561-4 unavailable to this build)."
+                "(IEC 62561-4 type-test forces are not an installed-holder rating)."
             ),
         ]
 
@@ -523,9 +533,7 @@ class PEECThermalEngine:
             ),
             thermal_stress_safe=is_safe,
             peak_repulsive_force_n_per_m=round(f_per_m, 1),
-            recommended_fastener_spacing_m=(
-                round(fastener_pitch_m, 2) if fastener_pitch_m is not None else None
-            ),
+            recommended_fastener_spacing_m=fastener_pitch_m,
             status=status,
             engineering_insights=insights,
         )

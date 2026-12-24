@@ -74,7 +74,16 @@ def _wenner_kernel_difference(t: float) -> float:
 
 
 def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:  # noqa: N803 - compatibility with IEC notation
-    """Single vertical rod resistance R1 = (rho / (2*pi*L)) * [ln(4*L/a) - 1]."""
+    """Single vertical rod resistance R1 = (rho / (2*pi*L)) * [ln(4*L/a) - 1].
+
+    The expression is Dwight's thin-rod asymptote (L >> a). It turns negative below
+    L/a = e/4 and is already too low somewhat above that. A rod of length L and
+    radius a lies inside the hemisphere of radius sqrt(L^2 + a^2), and an electrode
+    cannot have a lower resistance than one that encloses it, so
+    R1 >= rho / (2*pi*sqrt(L^2 + a^2)). Inputs for which the asymptote violates that
+    bound (L/a below about 1.6) are outside its domain and raise ``ValueError``
+    (D-028).
+    """
     length_m = L
     if (
         isinstance(rho, bool)
@@ -88,7 +97,14 @@ def single_vertical_rod_resistance(rho: float, L: float, a: float) -> float:  # 
         raise ValueError(
             f"rho, length_m, and a must be finite and > 0, got rho={rho!r}, length_m={length_m!r}, a={a!r}."
         )
-    return float((rho / (2.0 * np.pi * length_m)) * (np.log((4.0 * length_m) / a) - 1.0))
+    thin_rod_factor = float(np.log((4.0 * length_m) / a) - 1.0)
+    if thin_rod_factor < length_m / math.hypot(length_m, a):
+        raise ValueError(
+            f"Thin-rod formula is not applicable to L={length_m!r} m, a={a!r} m "
+            f"(L/a={length_m / a:.3g}): it requires L >> a and here gives less than the "
+            "resistance of the enclosing hemisphere."
+        )
+    return float((rho / (2.0 * np.pi * length_m)) * thin_rod_factor)
 
 
 def mutual_resistance_rods(rho: float, L: float, s: float) -> float:  # noqa: N803 - compatibility with IEC notation

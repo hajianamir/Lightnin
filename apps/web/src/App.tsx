@@ -6,7 +6,14 @@ import {
   loadProjectFromFile,
   saveProjectToLocalStorage,
 } from './utils/projectStorage'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import {
+  isLpsClass,
+  LPS_CLASS_PARAMETERS,
+  separationVerdict,
+  type LpsClass,
+} from './utils/lpsDisplay'
+import { solverInputsKey, type SolverInputs } from './utils/solverInputs'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import calcPresets from './calculationPresets.json'
 
 const ThreeDScene = lazy(() => import('./components/ThreeDScene'))
@@ -16,7 +23,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'3d' | '2d' | 'separation' | 'nodal' | 'earthing' | 'uq' | 'risk' | 'reports' | 'calculations'>('3d')
 
   // Engineering Parameters
-  const [lpsClass, setLpsClass] = useState<'I' | 'II' | 'III'>('I')
+  const [lpsClass, setLpsClass] = useState<LpsClass>('I')
   const [buildingLength, setBuildingLength] = useState(30)
   const [buildingWidth, setBuildingWidth] = useState(20)
   const [buildingHeight, setBuildingHeight] = useState(15)
@@ -49,6 +56,10 @@ export default function App() {
   const [nodalError, setNodalError] = useState<string | null>(null)
   const [earthError, setEarthError] = useState<string | null>(null)
   const solverError = [sepError, nodalError, earthError].filter(Boolean).join('  •  ') || null
+  // D-036: inputs of the most recent completed solver run; a later edit makes
+  // the displayed results stale until the user recomputes.
+  const [lastRunInputs, setLastRunInputs] = useState<SolverInputs | null>(null)
+  const runSeqRef = useRef(0)
 
   // D-016: generic runner for API endpoints not otherwise exposed in the GUI
   const [calcPresetId, setCalcPresetId] = useState<string>(calcPresets.presets[0].id)
@@ -63,25 +74,24 @@ export default function App() {
   const [calcRunError, setCalcRunError] = useState<string | null>(null)
   const [calcRunResult, setCalcRunResult] = useState<string | null>(null)
 
-  // IEC 62305-3:2024 Table 11 (ki) — per-class values, never a fixed Class I
-  const kiForClass = useMemo(() => {
-    switch (lpsClass) {
-      case 'I': return 0.08
-      case 'II': return 0.06
-      case 'III': return 0.04
-      default: return 0.08
-    }
-  }, [lpsClass])
+  // IEC 62305-3:2024 Table 11 (ki) and Table 2 (rolling sphere radius) per class
+  const { ki: kiForClass, sphereRadiusM: sphereRadius } = LPS_CLASS_PARAMETERS[lpsClass]
+  const verdict = calcResult ? separationVerdict(calcResult) : null
 
-  // Rolling sphere radius per IEC 62305-3:2024 Table 2
-  const sphereRadius = useMemo(() => {
-    switch (lpsClass) {
-      case 'I': return 20.0
-      case 'II': return 30.0
-      case 'III': return 45.0
-      default: return 20.0
-    }
-  }, [lpsClass])
+  // D-036: results are valid only for the inputs that produced them.
+  const currentInputs: SolverInputs = {
+    lpsClass,
+    buildingLength,
+    buildingWidth,
+    buildingHeight,
+    physicalClearance,
+    soilResistivity,
+  }
+  const hasResults = Boolean(calcResult || nodalResult || earthingResult || uqResult)
+  const resultsStale =
+    hasResults &&
+    lastRunInputs !== null &&
+    solverInputsKey(currentInputs) !== solverInputsKey(lastRunInputs)
 
   const rodHeight = 3.0
   const rods = useMemo(() => [
@@ -115,22 +125,40 @@ export default function App() {
     }
   }
 
-  const runAllCalculations = async () => {
+  // D-036: `inputs` lets the wizard pass its freshly collected values — this
+  // callback's closure still sees the previous render's state. The header
+  // button omits it and therefore uses the current render's inputs. Results
+  // are applied only while this run is still the newest, and lastRunInputs is
+  // recorded only after every solver has settled, so displayed results can
+  // always be traced to one exact input set.
+  const runAllCalculations = async (inputs?: SolverInputs) => {
+    const p: SolverInputs = inputs ?? currentInputs
+    const runId = ++runSeqRef.current
+    const superseded = () => runId !== runSeqRef.current
+    // Derived from p so the payload never mixes previous-project geometry
+    // (targetEquipment / downConductors come from component state).
+    const runTarget = { x: 4.0, z: 3.0 }
+    const runDowns = [
+      { id: 'dc-1', x: -p.buildingLength / 2, z: -p.buildingWidth / 2 },
+      { id: 'dc-2', x: p.buildingLength / 2, z: -p.buildingWidth / 2 },
+      { id: 'dc-3', x: p.buildingLength / 2, z: p.buildingWidth / 2 },
+      { id: 'dc-4', x: -p.buildingLength / 2, z: p.buildingWidth / 2 },
+    ]
     try {
       // 1. Separation Distance
       const sepPayload = {
-        name: `Facility L${lpsClass}`,
-        lps_class: lpsClass,
-        building: { length_m: buildingLength, width_m: buildingWidth, height_m: buildingHeight, roof_type: "flat" },
-        nodes: [{ id: "n1", x: 0, y: 0, z: buildingHeight, node_type: "air_termination" }],
+        name: `Facility L${p.lpsClass}`,
+        lps_class: p.lpsClass,
+        building: { length_m: p.buildingLength, width_m: p.buildingWidth, height_m: p.buildingHeight, roof_type: "flat" },
+        nodes: [{ id: "n1", x: 0, y: 0, z: p.buildingHeight, node_type: "air_termination" }],
         segments: [],
         separation_points: [{
           id: "sp-hvac",
           name: "Rooftop HVAC Unit",
-          x: targetEquipment.x, y: targetEquipment.z, z: buildingHeight,
+          x: runTarget.x, y: runTarget.z, z: p.buildingHeight,
           associated_node_id: "n1",
           insulation_medium: "air",
-          physical_distance_m: physicalClearance
+          physical_distance_m: p.physicalClearance
         }]
       }
       const sepRes = await fetch('/api/v1/calculations/separation-distance', {
@@ -139,6 +167,7 @@ export default function App() {
         body: JSON.stringify(sepPayload)
       })
       const sepData = await sepRes.json()
+      if (superseded()) return
       if (!sepRes.ok || !Array.isArray(sepData) || sepData.length === 0) {
         setCalcResult(null)
         setSepError(`Separation calculation failed: ${typeof sepData?.detail === 'string' ? sepData.detail : JSON.stringify(sepData?.detail ?? sepData)}`)
@@ -153,10 +182,10 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nodes: [
-            { id: "c1", x: downConductors[0].x, y: downConductors[0].z, z: buildingHeight, node_type: "conductor" },
-            { id: "c2", x: downConductors[1].x, y: downConductors[1].z, z: buildingHeight, node_type: "conductor" },
-            { id: "e1", x: downConductors[0].x, y: downConductors[0].z, z: 0, node_type: "earth_point" },
-            { id: "e2", x: downConductors[1].x, y: downConductors[1].z, z: 0, node_type: "earth_point" }
+            { id: "c1", x: runDowns[0].x, y: runDowns[0].z, z: p.buildingHeight, node_type: "conductor" },
+            { id: "c2", x: runDowns[1].x, y: runDowns[1].z, z: p.buildingHeight, node_type: "conductor" },
+            { id: "e1", x: runDowns[0].x, y: runDowns[0].z, z: 0, node_type: "earth_point" },
+            { id: "e2", x: runDowns[1].x, y: runDowns[1].z, z: 0, node_type: "earth_point" }
           ],
           segments: [
             // D-020: cross_section_mm2/resistivity_ohm_m are required segment
@@ -173,10 +202,11 @@ export default function App() {
           earth_nodes: ["e1", "e2"],
           // D-020: total_injection_current_a is required; use the IEC 62305-1:2024
           // Table 3 first-positive peak current for the selected LPS class [A].
-          total_injection_current_a: lpsClass === 'I' ? 200000 : lpsClass === 'II' ? 150000 : 100000
+          total_injection_current_a: p.lpsClass === 'I' ? 200000 : p.lpsClass === 'II' ? 150000 : 100000
         })
       })
       const nData = await nodalRes.json()
+      if (superseded()) return
       if (!nodalRes.ok) {
         setNodalResult(null)
         setNodalError(`Nodal kc calculation failed: ${typeof nData?.detail === 'string' ? nData.detail : JSON.stringify(nData?.detail ?? nData)}`)
@@ -190,16 +220,17 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          lps_class: lpsClass,
-          soil: { is_two_layer: false, rho_upper_ohm_m: soilResistivity },
+          lps_class: p.lpsClass,
+          soil: { is_two_layer: false, rho_upper_ohm_m: p.soilResistivity },
           electrode_type: "type_b_ring",
           // D-020: conductor_diameter_m is required; 10 mm ring conductor is the
           // default input (project earthing design may override).
           conductor_diameter_m: 0.01,
-          ring_radius_m: Math.min(buildingLength, buildingWidth) / 2
+          ring_radius_m: Math.min(p.buildingLength, p.buildingWidth) / 2
         })
       })
       const eData = await earthRes.json()
+      if (superseded()) return
       if (!earthRes.ok) {
         setEarthingResult(null)
         setEarthError(`Earthing calculation failed: ${typeof eData?.detail === 'string' ? eData.detail : JSON.stringify(eData?.detail ?? eData)}`)
@@ -214,28 +245,35 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           num_samples: 1500,
-          lps_class: lpsClass,
-          target_clearance_d_m: physicalClearance,
-          nominal_path_length_m: buildingHeight,
-          nominal_soil_rho_ohm_m: soilResistivity,
+          lps_class: p.lpsClass,
+          target_clearance_d_m: p.physicalClearance,
+          nominal_path_length_m: p.buildingHeight,
+          nominal_soil_rho_ohm_m: p.soilResistivity,
           // D-020: ring_radius_m is required by UQSimulationConfig; derive the
           // inscribed earthing-ring radius from the building footprint.
-          ring_radius_m: Math.min(buildingLength, buildingWidth) / 2
+          ring_radius_m: Math.min(p.buildingLength, p.buildingWidth) / 2
         })
       })
       const uData = await uqRes.json()
+      if (superseded()) return
       if (!uqRes.ok) {
         setUqError(typeof uData?.detail === 'string' ? uData.detail : JSON.stringify(uData?.detail ?? uData))
         setUqResult(null)
+        setLastRunInputs(p)
         return
       }
       setUqError(null)
       setUqResult(uData)
+      // Every solver settled for p: the displayed results now match it.
+      setLastRunInputs(p)
     } catch (err: any) {
       // D-016: failures must be visible to the user, not only the console.
+      if (superseded()) return
       console.error("Calculation execution failed:", err)
       setUqError(`UQ calculation failed: ${err?.message || 'network error'}`)
       setUqResult(null)
+      // Deliberately NOT setLastRunInputs(p): a throw can leave results from
+      // an earlier run on screen, so p cannot be claimed as their input set.
     }
   }
 
@@ -504,8 +542,11 @@ export default function App() {
                 if (file) {
                   try {
                     const loaded = await loadProjectFromFile(file)
+                    if (!isLpsClass(loaded.lps_class)) {
+                      throw new Error(`Unknown LPS class "${loaded.lps_class}" in project file.`)
+                    }
                     setProjectName(loaded.name)
-                    setLpsClass(loaded.lps_class as any)
+                    setLpsClass(loaded.lps_class)
                     setBuildingLength(loaded.building.length_m)
                     setBuildingWidth(loaded.building.width_m)
                     setBuildingHeight(loaded.building.height_m)
@@ -549,7 +590,7 @@ export default function App() {
           </button>
         </div>
         <button
-          onClick={runAllCalculations}
+          onClick={() => { void runAllCalculations() }}
           style={{
             padding: '8px 16px',
             background: '#2563eb',
@@ -571,6 +612,17 @@ export default function App() {
         </div>
       )}
 
+      {/* D-036: results on screen belong to an earlier input set. */}
+      {resultsStale && (
+        <div
+          role="status"
+          data-testid="stale-results-banner"
+          style={{ padding: '8px 20px', background: 'rgba(245, 158, 11, 0.15)', borderBottom: '1px solid #f59e0b', color: '#fbbf24', fontSize: '12px' }}
+        >
+          Inputs changed since the last solver run — displayed results may not match the current inputs. Press "Compute All Solvers" to refresh.
+        </div>
+      )}
+
       {/* Main Workspace Body */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Left Side Parameters Inspector */}
@@ -581,10 +633,11 @@ export default function App() {
 
           <div style={{ marginBottom: '14px' }}>
             <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>LPS Protection Class:</label>
-            <select value={lpsClass} onChange={e => setLpsClass(e.target.value as any)} style={{ width: '100%', padding: '8px', borderRadius: '4px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
+            <select value={lpsClass} onChange={e => setLpsClass(e.target.value as LpsClass)} style={{ width: '100%', padding: '8px', borderRadius: '4px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
               <option value="I">Class I (ki = 0.08, R = 20m)</option>
               <option value="II">Class II (ki = 0.06, R = 30m)</option>
-              <option value="III">Class III/IV (ki = 0.04, R = 45m)</option>
+              <option value="III">Class III (ki = 0.04, R = 45m)</option>
+              <option value="IV">Class IV (ki = 0.04, R = 60m)</option>
             </select>
           </div>
 
@@ -654,12 +707,10 @@ export default function App() {
           )}
 
           {/* Quick Result Badge */}
-          {calcResult && (
-            <div style={{ padding: '12px', borderRadius: '6px', background: calcResult.pass_compliance ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)', border: `1px solid ${calcResult.pass_compliance ? '#10b981' : '#ef4444'}` }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: calcResult.pass_compliance ? '#34d399' : '#f87171' }}>
-                {calcResult.status === 'WARNING' ? 'SEPARATION: REVIEW REQUIRED (WARNING)'
-                  : calcResult.pass_compliance ? 'SEPARATION: PASS (s_actual >= s_required)'
-                  : 'SEPARATION: FAIL (s_actual < s_required)'}
+          {calcResult && verdict && (
+            <div style={{ padding: '12px', borderRadius: '6px', background: `${verdict.color}26`, border: `1px solid ${verdict.color}` }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: verdict.color }}>
+                SEPARATION: {verdict.label} ({verdict.detail}){resultsStale ? ' — STALE (inputs changed)' : ''}
               </span>
               <div style={{ fontSize: '11px', marginTop: '4px' }}>Req: {calcResult.required_distance_s_m.toFixed(3)}m | Margin: {calcResult.safety_margin_m.toFixed(3)}m</div>
             </div>
@@ -814,7 +865,7 @@ export default function App() {
                     <p><b>Protection Level:</b> Class {lpsClass} (ki={kiForClass} per IEC 62305-3:2024 Table 11, Sphere Radius R={sphereRadius}m per Table 2)</p>
                   </div>
                   <div>
-                    <p><b>Separation Clearance:</b> {calcResult ? (calcResult.pass_compliance ? `PASSED (+${calcResult.safety_margin_m.toFixed(3)}m margin)` : `FAILED (margin ${calcResult.safety_margin_m.toFixed(3)}m)`) : 'Not yet computed'}</p>
+                    <p><b>Separation Clearance:</b> {verdict ? `${verdict.label} (margin ${calcResult.safety_margin_m.toFixed(3)}m)` : 'Not yet computed'}</p>
                     <p><b>Earthing Resistance:</b> {earthingResult ? `${earthingResult.stationary_resistance_r_ohm} ohm (reported value; IEC 62305-3 sets no universal ohmic limit — compare to the project earthing design target)` : 'Not yet computed'}</p>
                     <p><b>SHA-256 HMAC Checksum:</b> {null /* D-014/D-016: never display a fabricated digest */}Not computed in the browser — generate the DOCX report to seal it with the server-side keyed HMAC (requires AEGISLPS_INTEGRITY_KEY)</p>
                   </div>
@@ -914,10 +965,10 @@ export default function App() {
           {activeTab === 'separation' && (
             <div style={{ padding: '30px', height: '100%', overflowY: 'auto' }}>
               <h2 style={{ fontSize: '18px', color: '#38bdf8', marginTop: 0 }}>IEC 62305-3 §6.3 Separation Distance Engine</h2>
-              {calcResult && (
+              {calcResult && verdict && (
                 <div style={{ background: '#1e293b', padding: '20px', borderRadius: '8px', marginTop: '16px' }}>
                   <div style={{ fontSize: '14px', marginBottom: '8px' }}>
-                    <b>Compliance Status:</b> <span style={{ color: calcResult.pass_compliance ? '#10b981' : '#ef4444', fontWeight: 800 }}>{calcResult.pass_compliance ? 'PASS' : 'FAIL'}</span>
+                    <b>Separation Check:</b> <span style={{ color: verdict.color, fontWeight: 800 }}>{verdict.label}</span> ({verdict.detail}){resultsStale ? ' — STALE (inputs changed)' : ''}
                   </div>
                   <div>Required Distance (s): <b>{calcResult.required_distance_s_m.toFixed(4)} m</b></div>
                   <div>Actual Physical Clearance: <b>{calcResult.actual_distance_m.toFixed(4)} m</b></div>
@@ -1061,14 +1112,25 @@ export default function App() {
         isOpen={isWizardOpen}
         onClose={() => setIsWizardOpen(false)}
         onComplete={(pData) => {
+          // D-036: build the solver inputs from the wizard's values directly —
+          // this closure still sees the previous render's state, so reading it
+          // after the setters below would run the solvers on the old project.
+          const inputs: SolverInputs = {
+            lpsClass: pData.lpsClass,
+            buildingLength: pData.length,
+            buildingWidth: pData.width,
+            buildingHeight: pData.height,
+            physicalClearance: pData.clearance,
+            soilResistivity: pData.soilResistivity,
+          }
           setProjectName(pData.name)
-          setLpsClass(pData.lpsClass)
-          setBuildingLength(pData.length)
-          setBuildingWidth(pData.width)
-          setBuildingHeight(pData.height)
-          setSoilResistivity(pData.soilResistivity)
-          setPhysicalClearance(pData.clearance)
-          runAllCalculations()
+          setLpsClass(inputs.lpsClass)
+          setBuildingLength(inputs.buildingLength)
+          setBuildingWidth(inputs.buildingWidth)
+          setBuildingHeight(inputs.buildingHeight)
+          setSoilResistivity(inputs.soilResistivity)
+          setPhysicalClearance(inputs.physicalClearance)
+          void runAllCalculations(inputs)
         }}
       />
 

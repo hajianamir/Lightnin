@@ -59,15 +59,21 @@ def test_access_restrictions_give_zero_table_b1_probability():
 
 
 def test_annex_b2_note2_prevents_credit_without_lps_or_natural_lps():
-    # Protection-measure/surface reductions are not credited on an unprotected structure.
-    assert (
-        p_at_touch_step(
-            lps_class="none",
-            protection_measures=["warning_notice"],
-            surface_type="asphalt_linoleum_wood",
-        )
-        == 1.0
-    )
+    # NOTE 2 withholds Table B.1 measures only. r_t describes the existing surface and
+    # stays in Eq. (B.2): Annex F gives R_AT = 0,036e-5 for unprotected concrete ground
+    # (Table F.35, Z1) and ~0 for the unprotected house on linoleum (Table F.8). The
+    # earlier expectation of 1.0 also dropped r_t (D-030).
+    assert p_at_touch_step(
+        lps_class="none",
+        protection_measures=["warning_notice"],
+        surface_type="asphalt_linoleum_wood",
+    ) == pytest.approx(1e-5)
+
+
+def test_unprotected_structure_r_at_matches_annex_f_table_f35():
+    # Hospital zone Z1: N_D = 1,79e-1, P_P = 175/8760, L_T = 1e-2, concrete r_t = 1e-2.
+    p_at = p_at_touch_step(lps_class="none", surface_type="agricultural_concrete")
+    assert 1.79e-1 * p_at * (175.0 / 8760.0) * 1e-2 == pytest.approx(0.036e-5, rel=0.01)
 
 
 def test_natural_lps_measure_allows_table_b1_credit_without_classed_lps():
@@ -206,7 +212,7 @@ def test_tws_credit_requires_applicability_actions_and_sufficient_lead_time():
         tws_probability_of_detection=0.95,
         tws_pod_lead_time_min=10.0,
         **all_applicable,
-    ) == pytest.approx(1.0)
+    ) == pytest.approx(1e-2)  # default concrete r_t only; no TWS credit (D-030)
 
 
 def test_tws_applicability_attestations_are_strict_booleans():

@@ -1,6 +1,6 @@
 # Compliance Matrix (Deliverable 13)
 
-**Status:** NOT VERIFIED for engineering reliance. IEEE 80 is explicitly scoped to an AC grounding-fault screen; its lightning-surge use is excluded. Partial IEC risk scope and other unverified engineering models remain. See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
+**Status:** NOT VERIFIED for engineering reliance. IEEE 80 is explicitly scoped to an AC grounding-fault screen; its lightning-surge use is excluded. Unverified engineering models and product/site evidence remain. See `RELEASE_REPORT.md` and `INDEPENDENT_AUDIT_2026-12-12.md`.
 **Recorded:** 2026-12-12
 
 Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA or EN into one "compliant" verdict. States: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT APPLICABLE`, `OUT OF SCOPE`.
@@ -14,8 +14,8 @@ Frameworks are listed **strictly separately**. No row combines IEC, IEEE, NFPA o
 | 62305-1 Table D.2 | Material constants | VERIFIED | Exact Al/steel/Cu/SS constants |
 | 62305-1 Table D.7 / 62305-3 §D.7.2.2 | Inspection periods | VERIFIED | 1 yr visual / 3 yr complete |
 | 62305-2 Table C.1 / Annex B | Risk parameter tables and fire-risk factors | VERIFIED (limited to implemented factors) | Table B.6 input validation is enforced; this is not complete component coverage |
-| 62305-2 Table 3 / Annexes A–C | Total R1 across applicable risk components and zones | BLOCKED | Limited R_AD and R_C1 terms now require explicit person/equipment exposure hours and R_C1 also requires Table B.9 C_LD, but R_M/R_U/R_V/R_W/R_Z, zone losses/exposure, and line topology remain incomplete; API total and R_T comparison remain null rather than using a partial sum (D-002/C-16/C-17) |
-| 62305-2 Table C.2 | Typical mean loss factors | VERIFIED (limited) | All category/factor cells and merged high/normal mapping checked against supplied copy; recommended upper-range default policy recorded in `TABLE_C2_SOURCE_VERIFICATION.md` (D-019). This does not verify overall risk assessment completeness. |
+| 62305-2 Tables 3/4 / Annexes A–C | Risk R across all components and zones; frequency of damage F | VERIFIED (declared inputs) | `zoned-risk-2024` matches the Annex F house, office and hospital tables (C-29). `risk` and `comprehensive-risk-2024` stay partial and return a null total. Annex E surroundings risk and TWS credit are OUT OF SCOPE |
+| 62305-2 Table C.2 | Typical mean loss factors | VERIFIED (limited) | All category/factor cells and merged high/normal mapping checked against supplied copy; recommended upper-range default policy recorded in `TABLE_C2_SOURCE_VERIFICATION.md` (D-019); low-row L_T/L_D corrected by D-033. This does not verify overall risk assessment completeness. |
 | 62305-3 §5.2.2.1–§5.2.2.4 | Angle / sphere / mesh methods | VERIFIED | incl. Table 2 +25 % rule |
 | 62305-3 §6.3, Tables 11–13 | Separation distance | VERIFIED | k_i/k_c/k_m single-sourced |
 | 62305-3 §5.4.2.2 | Earth ≤10 Ω (Fig-5 scope) | VERIFIED | Scope-limited, never a universal claim |

@@ -267,8 +267,11 @@ def test_table_c2_populated_cells_match_provided_primary_copy():
         5e-4,
     )
 
+    # D-033: the L_T and L_D cells span all four rows (rowspan="4" in the bundled HTML).
+    # Annex F uses L_T = 1e-2 (F.7, F.16, F.17) and L_D = 1e-1 (F.17, F.31) for low-loss
+    # zones. The earlier expectation (2e-2, 2e-2) was the neighbouring L_F1/L_F2 range.
     low = loss("low")
-    assert (low.l_t, low.l_d) == (2e-2, 2e-2)
+    assert (low.l_t, low.l_d) == (1e-2, 1e-1)
     assert (low.l_f1, low.l_f2, low.l_o1, low.l_o2) == (2e-2, 2e-2, 1e-4, 1e-4)
 
 
@@ -338,8 +341,14 @@ def test_equation_b4_pb_product_all_combinations(
     provisions: str,
     fire_level: str,
 ):
-    """IEC 62305-2:2024 Eq. (B.4) (p. 57): P_B = P_S * P_LPS * r_p * r_f across all valid combinations."""
-    expected = p_s(structure_type) * p_lps(lps_class, variant) * r_p(provisions) * r_f(fire_level)
+    """IEC 62305-2:2024 Eq. (B.4) (p. 57): P_B = P_S * P_LPS * r_p * r_f across all valid combinations.
+
+    D-029: Table B.4 NOTE 1 sets P_S = 1 once an LPS is installed; the tabulated P_S is
+    for structures without one. Published check: R_B falls 5,770 -> 0,577 (x 0,1, not
+    x 0,05) in Annex F Tables F.21/F.23 when a class II LPS is added to a concrete building.
+    """
+    p_s_value = p_s(structure_type) if lps_class in (None, "none", "unprotected") else 1.0
+    expected = p_s_value * p_lps(lps_class, variant) * r_p(provisions) * r_f(fire_level)
     actual = p_b(
         lps_class=lps_class,
         fire_risk_level=fire_level,
@@ -770,6 +779,28 @@ def test_annex_b_equation_oracles_and_line_table_lookups():
     assert p_ld_from_table(2.5, shield_bonded_to_same_bar=False) == 1.0
     assert p_eb_from_table("I", service_type="power", spd_installed=True) == pytest.approx(0.01)
     assert p_eb_from_table("IV", service_type="telecommunication", spd_installed=False) == 1.0
+
+
+def test_k_s3_loop_area_already_contains_the_circuit_length():
+    """D-032: B.6 NOTE 4 gives K_S3 = S/50 with S = w * l; S must not be length-scaled again."""
+    wiring = "unshielded_uncontrolled_loops"
+    # w = 0.5 m, l = 50 m -> S = 25 m2 -> K_S3 = 0.5, equal to the footnote a scaling.
+    assert k_s3_from_internal_wiring(
+        wiring, circuit_length_m=50.0, loop_area_m2=25.0
+    ) == pytest.approx(0.5)
+    assert k_s3_from_internal_wiring(wiring, circuit_length_m=50.0) == pytest.approx(0.5)
+    # w = 0.25 m, l = 200 m -> S = 50 m2 -> K_S3 = 1: longer circuits scale up, capped at 1.
+    row_c = "same_conduit_or_small_building_25m2"
+    assert k_s3_from_internal_wiring(row_c, circuit_length_m=200.0) == pytest.approx(1.0)
+    assert k_s3_from_internal_wiring(row_c, circuit_length_m=900.0) == 1.0
+
+
+def test_p_ad_measures_need_an_lps_or_natural_lps():
+    """D-031: Table 2 footnote h — S1 protection measures need an LPS or natural LPS."""
+    assert p_ad_direct_exposure(lps_class="none", protection_measures=["warning_notice"]) == 1.0
+    assert p_ad_direct_exposure(
+        lps_class="II", protection_measures=["warning_notice"]
+    ) == pytest.approx(0.05 * 0.1)
 
 
 def test_annex_b_table_helpers_reject_unknown_or_unverifiable_values():

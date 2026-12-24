@@ -44,7 +44,7 @@ gap · **S4** cosmetic/process.
 | Finding | `r_m = nd·0.1·pspd_s2·l_c`; `r_u = nl·p_lps·l_a·0.5`; `r_v = nl·p_b·l_b·0.5`; `r_w = nl·pspd_s3·l_c·0.5`; `r_z = nl·0.2·pspd_s4·l_c·0.5`. Fixed multipliers 0.1/0.5/0.2 are not traced to IEC 62305-2:2024 Table 3. Table 3 defines e.g. `R_M1 = N_M·P_M·P_e·L_M1`, `R_U = (N_L+N_DJ)·P_U·P_UT·L_U`, `R_Z = N_I·P_Z·P_e·L_Z1` etc. (verified from `docs/62305-2-2024.md` lines 1545–1600). Also `l_a = 1e-2·t_occ` hardcoded L_T=1e-2 regardless of `loss_category`. This historical Table C.2 value description was based on the earlier OCR interpretation and is superseded by D-019's 2026-12-12 visual verification; the current category mapping uses the checked Table C.2 values. |
 | Disclosure | Engine self-labels `INDETERMINATE`, `risk_assessment_complete=False`, `is_r1_acceptable=None`, and identifies unavailable components. No false pass is emitted. |
 | Disposition | Remove fabricated fixed multipliers; retain unsupported components as NOT CALCULABLE until required event rates, Annex B line/structure probabilities, exposure terms, risk zones, and zone losses are represented and independently verified. The supplied Annex B equations were reviewed against the current API; missing site data are not determined by the standard and cannot be safely defaulted. |
-| Status | PARTIALLY RESOLVED — fabricated values removed. Current Priority 1 work changes `total_risk_r1`/`risk_r1_loss_of_life` to `None` whenever any applicable Table 3 component is unavailable, and keeps the R_T comparison indeterminate. Two limited Table 3 terms now calculate only with explicit inputs: R_AD requires exposed-person hours, and R_C1 requires equipment exposure hours for P_e and explicit C_LD topology from Table B.9. API and equation regressions cover both and total-null propagation. D-002 remains BLOCKED for complete Table 3 calculation and independent verification; see `IEC_62305-2_COMPONENT_FEASIBILITY.md`. |
+| Status | PARTIALLY RESOLVED — fabricated values removed. Current Priority 1 work changes `total_risk_r1`/`risk_r1_loss_of_life` to `None` whenever any applicable Table 3 component is unavailable, and keeps the R_T comparison indeterminate. Two limited Table 3 terms now calculate only with explicit inputs: R_AD requires exposed-person hours, and R_C1 requires equipment exposure hours for P_e and explicit C_LD topology from Table B.9. API and equation regressions cover both and total-null propagation. D-002 remains BLOCKED for complete Table 3 calculation and independent verification; see `IEC_62305-2_COMPONENT_FEASIBILITY.md`. **2026-12-23:** the complete Table 3 calculation is available in `zoned_risk.py` with Annex F as published oracles (C-29); these two endpoints remain partial by design. |
 
 ---
 
@@ -284,7 +284,7 @@ gap · **S4** cosmetic/process.
 | Findings | The earlier OCR-based repinning assigned values to the wrong category rows, overlooked row-spanning cells, and misread the row/column assignments. The user-provided IEC 62305-2:2024 Table C.2 page was inspected by visual row/column position. All category values are now pinned; the shared high/normal `L_T`/`L_D` cells are used for both categories, while very-high `L_T` is 10⁻² and very-high `L_D` uses the merged upper default 10⁻¹; low `L_T` and `L_D` both use the range upper default 2×10⁻². |
 | Policy | For range-valued populated cells, the implementation uses the table's recommended highest-value default. This is labeled as a default policy, not an obligatory site value. |
 | Disposition | Replaced the prior OCR mapping with the visually checked row/column mapping and applied the recommended upper-bound default to ranges. All four categories have populated `L_T` and `L_D` values, including merged row-spanning cells. Regression expectations independently pin every category/factor, and engine tests confirm `R_A` is calculated and included for all four categories. The verification record stores source identity/hash and method but does not reproduce the copyrighted table. |
-| Status | RESOLVED for Table C.2 transcription and code mapping. Overall risk assessment remains incomplete/indeterminate; this does not close other release blockers. |
+| Status | RESOLVED for Table C.2 transcription and code mapping. Overall risk assessment remains incomplete/indeterminate; this does not close other release blockers. **2026-12-23:** the low-row L_T/L_D reading was wrong; see D-033. |
 
 ---
 
@@ -328,6 +328,202 @@ gap · **S4** cosmetic/process.
 
 ---
 
+## D-023 — Annex H k_c ignored an explicitly declared structure shield
+
+| Field | Value |
+|---|---|
+| Severity | S2 (U_i1 overstated, 33× in the audit case) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/induced_voltage.py` |
+| Finding | `k_c` was selected from the legacy `shield_type` before `structure_shield_type` was resolved. `structure_shield_type="mesh"`, w = 0.5 m, n = 1 gave k_c = 1.0. |
+| Evidence | IEC 62305-4:2024 Table H.2: shielded structure k_c = K_S1/2 = 0.12 × 0.5 / 2 = 0.03. |
+| Disposition | Resolve both shield roles first and select k_c from the structure role. |
+| Verification | `test_kc_follows_the_resolved_structure_shield`. |
+
+---
+
+## D-024 — n_shields product applied to k_S1
+
+| Field | Value |
+|---|---|
+| Severity | S3 (U_i2/U_i3 understated for n_shields ≥ 2) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/induced_voltage.py` |
+| Finding | The `n_shields` exponent was applied to k_S1 and k_S2. |
+| Evidence | IEC 62305-4:2024 Table H.3 NOTE defines the multi-shield product for k_S2 only. |
+| Disposition | k_S1 always uses one shield; `n_shields` affects k_S2 and is disclosed in the notes. |
+| Verification | `test_n_shields_multiplies_k_s2_only` (U_i2, U_i3 change by k, not k²). |
+
+---
+
+## D-025 — Fastener pitch raised to 0.2 m when the holder needs less
+
+| Field | Value |
+|---|---|
+| Severity | S2 (16× overload in the audit case) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/peec_thermal.py` |
+| Finding | `max(0.2, capacity / (F/L))` turned an upper bound into a larger one: Class I, d = 0.05 m, 500 N holder returned 0.20 m, i.e. 8 000 N per holder. Rounding to 0.01 m could also round up. |
+| Evidence | Hand calculation: 2×10⁻⁷ × (10⁵ A)² / 0.05 m = 40 000 N/m; 500 / 40 000 = 0.0125 m. |
+| Disposition | Floor removed; result truncated to 0.1 mm, never rounded up; the 1.0 m ceiling is unchanged. The insight text says when the force governs. The stale statement that IEC 62561-4 is unavailable was corrected. |
+| Verification | `test_fastener_pitch_never_exceeds_holder_capacity`: pitch × F/L ≤ capacity over 20 spacing/capacity cases. |
+
+---
+
+## D-026 — Benchmark exited 1 on an oracle the engine had withdrawn
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `benchmarks/bench_core.py` |
+| Finding | `risk_r1_finite` required a finite R1 although the fast path returns `None` by design (D-002/C-16). |
+| Evidence | Audit run and reproduction on `b286c34`: exit 1, `r1: null`. |
+| Disposition | Replaced by a hand-calculated R_B with an assertion that total R1 stays withheld, and by the Annex F house result (Table F.8). |
+| Verification | Exit 0. `test_benchmark_oracles_stay_in_step_with_the_engines` runs the script inside pytest so it cannot go stale unnoticed. |
+
+---
+
+## D-027 — Heidler parameters attributed to Table A.1
+
+| Field | Value |
+|---|---|
+| Severity | S3 (traceability; values were correct) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/lemp_engine.py`, `tests/test_lemp_engine.py`, `tests/test_lemp_heidler_physics.py` |
+| Finding | IEC 62305-1:2024 Table A.1 holds the CIGRE statistical parameters. |
+| Evidence | IEC 62305-1:2024 Annex B Table B.1 (Eq. (B.1): k, τ₁, τ₂, n = 10). |
+| Disposition | Citations corrected. The C3 row in `docs/KNOWN_ISSUES.md` keeps its original text with a correction note. |
+| Verification | Values unchanged; existing Heidler tests. |
+
+---
+
+## D-028 — Thin-rod formula returned a negative resistance
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/earthing.py` |
+| Finding | `single_vertical_rod_resistance` returned −5.88 Ω for L = 0.005 m, a = 0.01 m, and implausibly low positive values just above L/a = e/4. |
+| Evidence | The formula is Dwight's asymptote for L ≫ a. A rod lies inside the hemisphere of radius √(L² + a²), so R ≥ ρ / (2π√(L² + a²)). |
+| Disposition | `ValueError` (API 422) whenever the formula falls below that bound (L/a below about 1.6), which also covers the negative range. Rod arrays inherit the guard. |
+| Verification | `test_single_rod_formula_rejects_inputs_outside_the_thin_rod_domain`, `test_single_rod_resistance_is_never_below_the_enclosing_hemisphere`. |
+
+---
+
+## D-029 — P_S credited together with an LPS
+
+| Field | Value |
+|---|---|
+| Severity | S2 (R_B understated 2× for concrete/metal-frame structures with an LPS) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`p_b`) |
+| Finding | P_B multiplied the Table B.4 value P_S = 0.5 by P_LPS. Not in the 2026-12-23 audit report; found while matching Annex F. |
+| Evidence | IEC 62305-2:2024 Table B.4 NOTE 1: with an LPS installed P_S = 1. Annex F: adding a class II LPS to the concrete office changes R_B from 5,770 to 0,577 (Tables F.21/F.23), a factor 0,1 = 0,05/0,5. |
+| Disposition | `p_b` uses P_S = 1 when an LPS class is declared. Affects both existing risk endpoints. |
+| Verification | `test_equation_b4_pb_product_all_combinations` (original oracle was `p_s(structure_type) * P_LPS * r_p * r_f` for every class); Annex F tests. |
+
+---
+
+## D-030 — Surface factor r_t dropped for structures without an LPS
+
+| Field | Value |
+|---|---|
+| Severity | S3 (R_AT overstated 10²–10⁵ times) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`p_at_touch_step`) |
+| Finding | B.2 NOTE 2 was applied to r_t as well as to P_am. NOTE 2 concerns protection measures; r_t describes the existing surface. |
+| Evidence | Annex F, no LPS: R_AT = 0,036×10⁻⁵ on concrete (Table F.35 Z1), 0,002×10⁻⁵ on marble (F.21 Z1), ≈ 0 in the masonry house on linoleum (F.8). Without r_t the house would give about 10×10⁻⁵. |
+| Disposition | r_t always applies; Table B.1 measures and TWS stay gated. |
+| Verification | `test_annex_b2_note2_prevents_credit_without_lps_or_natural_lps` (original expectation 1.0, now 1e-5), `test_tws_credit_requires_applicability_actions_and_sufficient_lead_time` (original 1.0, now 1e-2), `test_unprotected_structure_r_at_matches_annex_f_table_f35`. |
+
+---
+
+## D-031 — P_AD credited measures without an LPS
+
+| Field | Value |
+|---|---|
+| Severity | S2 (R_AD understated up to 10× with a warning notice) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`p_ad_direct_exposure`) |
+| Finding | Table B.1 and TWS reductions were applied to R_AD for unprotected structures. |
+| Evidence | IEC 62305-2:2024 Table 2 footnote h: for source S1, protection measures count only with an LPS or a natural LPS framework. |
+| Disposition | Same gate as P_AT. |
+| Verification | `test_p_ad_measures_need_an_lps_or_natural_lps`. |
+
+---
+
+## D-032 — K_S3 scaled twice by circuit length
+
+| Field | Value |
+|---|---|
+| Severity | S3 (P_MS understated up to 4× at 50 m; helper was not yet used by an endpoint) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`k_s3_from_internal_wiring`) |
+| Finding | With `loop_area_m2`, S/50 was multiplied again by l/100. Circuits longer than 100 m were not scaled up. |
+| Evidence | IEC 62305-2:2024 B.6 NOTE 4: K_S3 = S/50 with S = w × l; Table B.10 footnote a refers to 100 m circuits. |
+| Disposition | No second scaling; tabulated values scale with l/100 in both directions, capped at 1. |
+| Verification | `test_k_s3_loop_area_already_contains_the_circuit_length`. |
+
+---
+
+## D-033 — Table C.2 low-loss L_T and L_D were the L_F range
+
+| Field | Value |
+|---|---|
+| Severity | S2 (R_AD understated 5×, R_AT overstated 2× for low-loss zones) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`loss`) |
+| Finding | The low row had L_T = L_D = 2×10⁻², the upper value of the neighbouring L_F1/L_F2 cells. This contradicts the D-019 record, which reported the low cells as separately populated ranges. |
+| Evidence | (1) In `docs/IEC_62305-2-2024.html` the L_T and L_D cells carry `rowspan="4"` and so cover the low row. (2) Annex F labels zones "Low loss zone" with L_T = 10⁻² (Tables F.7, F.16, F.17, F.30, F.31) and L_D = 10⁻¹ (F.17, F.31). (3) Table F.21 R_AD = 2,259×10⁻⁵ is reproduced only with 10⁻¹. |
+| Disposition | Low row set to L_T = 10⁻², L_D = 10⁻¹. The PDF page used for D-019 is not in the repository, so its visual reading could not be repeated. **Owner confirmed the corrected reading against printed p. 73 on 2026-12-23.** |
+| Verification | `test_table_c2_populated_cells_match_provided_primary_copy` (original low-row expectation (2e-2, 2e-2)); Annex F tests. |
+
+---
+
+## D-034 — PEEC endpoint did not expose its optional limits
+
+| Field | Value |
+|---|---|
+| Severity | S4 |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `services/api/aegislps_api/main.py` |
+| Finding | `max_permitted_temperature_c` and `fastener_holder_capacity_n` existed in the engine but could not be sent through the API, so the API never returned a thermal verdict or a pitch. |
+| Evidence | Audit finding 8. |
+| Disposition | Both fields added as optional, validated (no booleans or strings; capacity > 0) and passed on. Included in the GUI preset as null. |
+| Verification | `test_api_exposes_temperature_limit_and_holder_capacity`. |
+
+---
+
+## D-035 — GUI had no Class IV and showed WARNING as PASS
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §17 |
+| File | `apps/web/src/App.tsx`, `ProjectWizard.tsx`, `utils/lpsDisplay.ts` |
+| Finding | Class IV was merged into III (R = 45 m). Opening a saved Class IV project displayed Class I values (k_i 0.08, R 20 m). The Separation tab and the report preview showed a WARNING result as PASS/PASSED. |
+| Evidence | IEC 62305-3:2024 Table 2 (R = 60 m) and Table 11 (k_i = 0.04). |
+| Disposition | One class table and one verdict helper feed every panel. WARNING is never a plain PASS; a shortfall with warnings reads "FAIL, REVIEW WARNINGS" (the sidebar previously hid it). Unknown classes in project files are rejected. |
+| Verification | `lpsDisplay.test.ts`; browser checks for tab/badge agreement and Class IV in `tests/e2e/gui_e2e.mjs`. |
+
+---
+
+## D-036 — GUI results can belong to earlier inputs
+
+| Field | Value |
+|---|---|
+| Severity | S3 |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §18 |
+| File | `apps/web/src/App.tsx`, `utils/solverInputs.ts` |
+| Finding | Finishing the project wizard calls `runAllCalculations()` before React applies the new state, so the solvers run with the previous project's inputs. Editing an input also leaves the old results on screen without marking them stale. |
+| Evidence | Code reading: the callback closes over the previous render's state. |
+| Disposition | `runAllCalculations` now takes an explicit `SolverInputs` object; the wizard passes its collected values directly instead of reading stale state. Every run records the inputs it used (`lastRunInputs`); when the displayed inputs no longer match, a `role="status"` banner and a `— STALE (inputs changed)` marker on the separation badge/tab tell the user to recompute. A run-sequence guard drops responses from superseded runs, and a thrown run does not claim its inputs as the results' input set. |
+| Verification | `solverInputs.test.ts` (key changes on every field); browser checks in `tests/e2e/gui_e2e.mjs`: the wizard's automatic run must show required + margin = 1.5 m (the wizard clearance, not the 1.1 m default), editing a class must raise the stale banner, and a recompute must clear it. Reverting only `App.tsx` makes those browser checks fail. |
+
+---
+
 ## Log of new findings
 
 _(append chronologically; each entry gets a D-xxx ID above)_
@@ -354,3 +550,8 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-12 follow-up: IEEE Std 80-2013 HTML source on main (commit `2d0454e`) resolves the lightning-surge scope question: Scope 1.1 excludes quantitative lightning surge analysis. The touch/step API response now enforces visible AC-only scope and disclaims lightning-surge support; no IEEE80 lightning-impulse claim is made.
 - 2026-12-12 follow-up: IEC 62561-2:2025 and IEC 62561-5:2023 source tables now populate generic coating criteria and load-class test forces; physical product suitability/certification and IEC 62561-7 compound values remain product-specific.
 - 2026-12-12 continuation: D-022 filed and verified on `a6290b26aea16707e6c256e931d4fa34398dc834`; added 10 MiB upload and 100,000-point parser bounds with API 413 round-trip tests. Full CI, including GUI e2e, passed in run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308).
+- 2026-12-23: D-023…D-028, D-034 and D-035 filed from the independent audit's eight findings and fixed. D-029…D-033 were found while matching the IEC 62305-2 Annex F case studies and fixed. D-036 filed, OPEN.
+- 2026-12-23: **D-036 FIXED** — wizard runs use explicit inputs, results carry their input set and show a stale banner/marker after any edit; browser checks added and shown to fail without the fix.
+- 2026-12-23: **D-033 owner-confirmed** — the corrected low-row L_T = 10⁻² / L_D = 10⁻¹ reading was confirmed against printed p. 73.
+- 2026-12-23: **D-002** — every Table 3 component (L1 and L2) and Table 4 frequency is now calculated by `zoned_risk.py` from explicit inputs and matches the Annex F house, office and hospital tables. The two older endpoints stay partial and still withhold total R1.
+- 2026-12-23: **D-019** low-loss L_T/L_D superseded by D-033; the other Table C.2 cells were re-checked against the HTML and are unchanged.

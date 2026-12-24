@@ -6,7 +6,7 @@
     "P_TWS=1.0; no TWS reduction credit was applied because no TWS was attested; complete FTWR/POD/lead-time data were not supplied. This follows IEC 62305-2:2024 Annex B.1 Notes 1–2.",
     "R_AD is NOT CALCULABLE without explicit exposed-person hours and a valid Table C.2 L_D.",
     "R_C1 is NOT CALCULABLE without explicit equipment exposure (P_e) and line shielding/bonding factor C_LD (Table B.9).",
-    "R1 status is indeterminate: this endpoint reports only the available direct-to-structure terms R_AT, R_AD, R_B1, and R_C1. R_M/R_U/R_V/R_W/R_Z are not included. Total R1 and comparison with R_T are NOT CALCULABLE; omitted terms are unknown, not zero. Mitigation suggestions are preliminary."
+    "R1 status is indeterminate: this endpoint reports only the available direct-to-structure terms R_AT, R_AD, R_B1, and R_C1. R_M/R_U/R_V/R_W/R_Z are not included. Total R1 and comparison with R_T are NOT CALCULABLE; omitted terms are unknown, not zero. Use the zoned-risk-2024 endpoint for an assessment covering every Table 3 component. Mitigation suggestions are preliminary."
   ],
   "collection_area_ad_m2": 11461.7,
   "mitigation_recommendations": [],

@@ -13,8 +13,8 @@ A lightning-protection engineering suite: verified calculation engines
 clause-level oracles from the bundled standards texts in `docs/`.
 
 **Current release verdict: `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`**
-(blocked item: D-019, IEC 62305-2 Table C.2 loss-factor cells). Details:
-`docs/vv/RELEASE_REPORT.md`. Never soften, remove, or reword this status in any
+(unverified engineering models and product/site evidence remain; see
+`docs/vv/RELEASE_REPORT.md` §18). Never soften, remove, or reword this status in any
 artifact.
 
 ## 2. Hard rules (violating these fails review)
@@ -67,10 +67,10 @@ python3 -m venv .venv
 .venv/bin/ruff check .                 # lint
 .venv/bin/ruff format --check .        # formatting (run `ruff format .` to fix)
 .venv/bin/mypy --config-file mypy.toml # types
-.venv/bin/pytest tests/ -q             # expect 1464 passed, 2 skipped, 1 xfailed
-npm ci && npm test                     # vitest (5 tests)
+.venv/bin/pytest tests/ -q             # expect 1571 passed, 2 skipped (Python < 3.12), 1 xfailed
+npm ci && npm test                     # vitest (10 tests)
 npm run build --workspace=apps/web     # tsc (strict) + vite build
-node tests/e2e/gui_e2e.mjs             # real-browser e2e, 22 checks, exit 0 required
+node tests/e2e/gui_e2e.mjs             # real-browser e2e, 40 checks, exit 0 required
 .venv/bin/python benchmarks/bench_core.py --iterations 200   # exit 0 = oracles matched
 ```
 
@@ -118,11 +118,11 @@ full suite once. For a single test: `pytest tests/x.py::test_name -q`.
 
 ## 6. Pitfalls that have burned previous agents
 
-- `docs/62305-2-2024.md` Table C.2 OCR: rows interleave across wrapped lines;
-  only the first two value groups on a row line are safely pinnable
-  (`L_T`/`L_D`). `L_F`/`L_O` cells and row 3 `L_T`/`L_D` are **BLOCKED (D-019)**
-  — do not "fix" them from guesswork, do not re-run web searches for them
-  (exhausted; see DEFECT_REGISTER).
+- The bundled standards are HTML (`docs/IEC_62305-{1,2,3,4}-2024.html`). Read table
+  markup, not flattened text: IEC 62305-2 Table C.2 `L_T`/`L_D` use `rowspan="4"`,
+  and missing that caused D-019 and D-033.
+- IEC 62305-2 Annex F has fully worked case studies. Use them as oracles for any risk
+  change (`tests/test_zoned_risk_annex_f.py`); they exposed D-029, D-030 and D-033.
 - `docs/62305-3-2024.md`: Table 5 = down-conductor spacing; **Table 7** =
   cross-sections; **Table 8** = rod diameters (`grep -n "Table 8 –" | tail -1`).
 - GUI lives at `apps/web/src/App.tsx` (there is no `components/` dir for it).
@@ -140,11 +140,14 @@ full suite once. For a single test: `pytest tests/x.py::test_name -q`.
 - The sandbox may lack browsers for e2e: `E2E_FORCE_SPARTICUZ=1
   E2E_NSS_LIB_DIR=<path> node tests/e2e/gui_e2e.mjs` uses the npm-bundled
   Chromium; GitHub Actions uses `npx playwright install --with-deps chromium`.
+  The NSS/NSPR libraries are in the same package: brotli-decompress and untar
+  `node_modules/@sparticuz/chromium/bin/al2023.tar.br` outside the repo and pass its
+  `lib/` as both `E2E_NSS_LIB_DIR` and `LD_LIBRARY_PATH`.
 
 ## 7. Where to find things
 
 - Verification package index: `docs/vv/README.md`
-- Every defect ever filed: `docs/vv/DEFECT_REGISTER.md` (D-001…D-020)
+- Every defect ever filed: `docs/vv/DEFECT_REGISTER.md` (D-001…D-036)
 - Oracles for standards values: `docs/vv/RESEARCH_BIBLIOGRAPHY.md` §A
 - CI definition: `.github/workflows/ci.yml` (`python-tests`, `frontend-build`,
   `gui-e2e`, aggregate `release-gate`)

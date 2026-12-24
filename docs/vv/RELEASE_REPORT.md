@@ -218,3 +218,32 @@ This closes the Priority 0 browser gate **for commit `6095feaf47f4df5f1dfaa4c002
 - Corrected the feasibility record's Table 3 formulas to distinguish P_P from P_e and R_V1 from R_V2. The fast and comprehensive APIs remain incomplete: no risk-zone aggregation; R_M/R_U/R_V/R_W/R_Z are not fully wired to Annex B; incoming-line adjacent structure rate/topology and SPD applicability remain unresolved; the C_LD API value has no provenance linkage; equipment withstand and shielding/wiring cascade still need explicit validated inputs. The line/source-specific P_SPD tables and complete B1..B15 API/report round-trip are not yet verified.
 - Local evidence on the working tree: full Python suite **1483 passed, 2 skipped, 1 xfailed**; frontend tests (**5 passed**) and production build passed; Ruff check/format, configured mypy, and `git diff --check` passed. GUI e2e was attempted locally: API and Vite startup checks passed, but Chromium could not launch because `libnspr4.so` is absent in this sandbox. Exact-head CI then verified commit `09683dc4269753d80dd91a4335fd9fedc22c5079`: [workflow run #50997842293](https://github.com/hajianamir/Lightnin/actions/runs/50997842293) succeeded across Python, frontend, GUI e2e, and release-gate jobs.
 - This is more Annex B infrastructure, not Annex B completion. D-002/C-16/C-17/T-15 remain BLOCKED and release decision remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 17. Audit remediation and complete IEC 62305-2 risk calculation (2026-12-23)
+
+**Base:** `b286c345d9f2844bc37b874e9ce6202f6dc4ab76`, branch `arena/df1925c2-lightnin`. The results below are local; remote CI has not run on this change set.
+
+- **Audit findings 1–8 fixed:** D-023 to D-028, D-034 and D-035, each with a regression whose expected value comes from the standard or a hand calculation. Putting the original engine and API defects back made these tests fail.
+- **C-16/C-17/T-15/D-002:** `zoned_risk.py` and `/api/v1/calculations/zoned-risk-2024` calculate all Table 3 components for L1 and L2, the Table 4 frequencies and the per-zone comparisons with R_T and F_T. Every published risk and frequency value of the Annex F house, office and hospital studies is reproduced to its printed precision plus 0.5 % for the rounded inputs Annex F uses.
+- **Defects found by that comparison and fixed:** D-029 to D-033. D-029, D-031 and D-033 had understated risk in the existing endpoints. D-033 reverses part of the D-019 record; the owner should confirm printed p. 73.
+- **Existing expectations changed:** three assertions and one parametrized oracle encoded the wrong readings. The original values are kept in the defect register and next to the assertions.
+- **Local gates:** Ruff check and format, configured mypy; pytest 1571 passed, 2 skipped (packages need Python ≥ 3.12), 1 xfailed; Vitest 10 passed; web build; `bench_core.py --iterations 200` exit 0; GUI e2e 40 of 40 in a real Chromium.
+
+**Still open**
+
+- Risk: Annex E surroundings, TWS credit and DOCX/PDF reporting are not part of the zoned engine. Declared inputs are not verified.
+- C-25/D-004 flat-strip resistance stays NOT CALCULABLE; IEEE 80 lightning-surge use stays OUT OF SCOPE.
+- D-017 and similar product/sizing aspects need product data. No independent party has reviewed this change set.
+
+The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 18. D-036 stale GUI results fixed; D-033 low-row reading owner-confirmed (2026-12-23)
+
+**Base:** `06478ce` on `arena/df1925c2-lightnin`. Local results only; remote CI has not run on this change set.
+
+- **D-036 fixed.** `runAllCalculations` takes an explicit `SolverInputs` object; the project wizard passes its collected values directly instead of reading the previous render's state, so the automatic post-wizard run belongs to the project the user just created. Every completed run records its inputs; while the on-screen inputs differ, a `role="status"` banner and a `— STALE (inputs changed)` marker on the separation badge and tab tell the user to recompute. A run-sequence guard drops responses from superseded runs, and a run that throws does not claim its inputs as the results' input set.
+- **Tests:** `apps/web/src/utils/solverInputs.test.ts` covers the input key. Browser checks in `tests/e2e/gui_e2e.mjs` assert (1) the wizard's automatic run shows required + margin = 1.5 m — the wizard clearance, not the previous 1.1 m default; (2) editing a class raises the stale banner while the verdict stays visible and marked STALE; (3) a recompute clears the banner.
+- **D-033 owner confirmation:** the owner confirmed the corrected Table C.2 low-row reading (`L_T` = 10⁻², `L_D` = 10⁻¹) against printed p. 73 on 2026-12-23; recorded in `TABLE_C2_SOURCE_VERIFICATION.md` and D-033.
+- **Local gates:** ruff check and format (114 files); configured mypy (7 files); pytest **1571 passed, 2 skipped, 1 xfailed**; Vitest **13 passed** (3 files); `tsc && vite build` succeeded; `bench_core.py --iterations 200` exit 0; GUI e2e **44 of 44 passed** in a real Chromium (`@sparticuz/chromium` fallback). Reverting only `App.tsx` to the pre-fix state made exactly the three D-036 browser checks fail (clearance sum 1.1 instead of 1.5; no stale banner; no STALE marker), then they passed again after restoring the fix.
+
+The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.

@@ -1,5 +1,12 @@
 # IEC 62305-2:2024 — Remaining Risk-Component Feasibility Review
 
+> **Superseded 2026-12-23.** The input model this review asked for now exists: `zoned_risk.py`
+> takes zones, line sections, adjacent structures, shielding/bonding/isolation, SPDs per system
+> and source, exposure times and losses, and calculates every component below. Its oracles are
+> the Annex F case studies (C-29). The review still describes the `risk` and
+> `comprehensive-risk-2024` endpoints, which keep the smaller input model. The text below is the
+> original record.
+
 **Review date:** 2026-12-12
 **Disposition:** Completion is **not feasible with the current input/API model** without adding substantial site-, zone-, line-, and equipment-specific data. The Annex B equations in the supplied source do not justify defaulting missing factors to constants. The five components remain NOT CALCULABLE and the total R1 assessment remains partial and indeterminate. This is a documented feasibility finding, not evidence that Annex B or the total-risk assessment is complete.
 

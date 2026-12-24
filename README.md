@@ -9,9 +9,9 @@
 > ### ⚠️ Verification status
 > **Current verdict: `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`**
 > Release blockers include the unverified application of IEEE 80 grounding-fault
-> equations as a lightning-impulse touch/step limit (**D-001 scope**) and incomplete,
-> provisional IEC 62305-2 risk engines. The provided IEC 62305-2:2024 Table C.2 has
-> now been checked; see [`Table C.2 verification`](docs/vv/TABLE_C2_SOURCE_VERIFICATION.md).
+> equations as a lightning-impulse touch/step limit (**D-001 scope**), unverified
+> engineering models and missing product/site evidence. The zoned IEC 62305-2 risk engine
+> matches the Annex F case studies, but its inputs are not verified by the software.
 > The release verdict remains NOT VERIFIED; see the [`follow-up audit`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md)
 > and [`release report`](docs/vv/RELEASE_REPORT.md).
 > This software is a **verification tool, not a certification**. It must never be
@@ -26,11 +26,11 @@
 - **Air-termination geometry** — rolling sphere (Table 2 radii 20/30/45/60 m), protective angle, mesh method (§5.2.2.4 a–f incl. the Table 2 +25 % rule), arbitrary-mesh screening.
 - **Touch & step potentials** — IEEE Std 80-2013 Eqs. (30)/(31) as an explicitly labelled lightning-impulse adaptation (never the AC 50/60 Hz form).
 - **Earthing** — Dwight multi-rod arrays, Type-B ring assessment, rod/pit sizing with IEC 62305-3 Table 8 minima; unsupported inputs return *not calculable*, never plausible-looking numbers.
-- **Risk (IEC 62305-2)** — R1 fast path and an 8-component comprehensive model with `not_calculable` propagation and Table B.6 fire-risk gating.
+- **Risk (IEC 62305-2)** — zoned engine for every Table 3 risk component and the Table 4 frequency of damage, checked against the Annex F house, office and hospital case studies. Two older endpoints return partial components and withhold total R1.
 - **LEMP / induced voltage (IEC 62305-4 Annex H)** — `k_c = K_S1/2`, shielding-role separation, SPD coordination (C.2.3) and multi-service topology screening (C.2.6).
 - **Supporting engines** — nodal current sharing, PEEC thermal/electrodynamic stress, UQ Monte-Carlo screening, rod-placement optimiser, BOM/lifecycle takeoff, PV clearance & bonding, HVI conductor screening.
 - **Reports** — DOCX/PDF with SHA-256 input fingerprints, provenance tables, scope notices, and a FIPS 198-1 keyed-HMAC integrity seal (an integrity check — *not* a digital signature).
-- **Web workbench** — React + Vite + three.js GUI driving the same verified core through the API, plus a Direct-API calculator tab covering 18 endpoints.
+- **Web workbench** — React + Vite + three.js GUI driving the same verified core through the API, plus a Direct-API calculator tab covering 19 endpoints.
 
 ## Architecture
 
@@ -108,7 +108,7 @@ npm run dev --workspace=apps/web
 # Python: lint, format, types, full suite
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/mypy --config-file mypy.toml
-.venv/bin/pytest tests/ -q                     # 1464 passed, 2 skipped, 1 xfailed
+.venv/bin/pytest tests/ -q                     # 1571 passed, 2 skipped, 1 xfailed
 
 # Frontend: unit tests, types, build, audit
 npm test                                        # vitest
@@ -116,7 +116,7 @@ npm run build --workspace=apps/web              # tsc + vite build
 npm audit --audit-level=moderate
 
 # GUI end-to-end (real Chromium + real API + Vite)
-node tests/e2e/gui_e2e.mjs                      # 22 checks; nonzero exit on any failure
+node tests/e2e/gui_e2e.mjs                      # 40 checks; nonzero exit on any failure
 
 # Benchmarks (latency + independent oracles; exits nonzero on oracle mismatch)
 .venv/bin/python benchmarks/bench_core.py --iterations 200
@@ -131,7 +131,7 @@ CI (`.github/workflows/ci.yml`) runs `python-tests`, `frontend-build`, and `gui-
 | **Release verdict & outstanding work** | [`docs/vv/RELEASE_REPORT.md`](docs/vv/RELEASE_REPORT.md) |
 | **Independent audit follow-up** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md) |
 | Deliverables index (15/15) | [`docs/vv/README.md`](docs/vv/README.md) |
-| Defect register (D-001…D-020) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
+| Defect register (D-001…D-036) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
 | Calculation register (every formula + oracle) | [`docs/vv/CALCULATION_REGISTER.md`](docs/vv/CALCULATION_REGISTER.md) |
 | Traceability matrix (clause → code → test) | [`docs/vv/TRACEABILITY_MATRIX.md`](docs/vv/TRACEABILITY_MATRIX.md) |
 | Standards register & framework separation | [`docs/vv/STANDARDS_REGISTER.md`](docs/vv/STANDARDS_REGISTER.md) |

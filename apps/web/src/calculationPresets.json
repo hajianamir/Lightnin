@@ -124,7 +124,7 @@
     },
     {
       "id": "comprehensive-risk-2024",
-      "label": "Comprehensive risk (8 components)",
+      "label": "Comprehensive risk (partial: S1 components only)",
       "endpoint": "/api/v1/calculations/comprehensive-risk-2024",
       "method": "POST",
       "payload": {
@@ -138,6 +138,85 @@
         "has_coordinated_spd": false,
         "has_tws_early_warning": false,
         "fire_risk_rf": 0.01
+      }
+    },
+    {
+      "id": "zoned-risk-2024",
+      "label": "Zoned risk R and damage frequency F (IEC 62305-2 Annex F house)",
+      "endpoint": "/api/v1/calculations/zoned-risk-2024",
+      "method": "POST",
+      "payload": {
+        "structure_length_m": 15.0,
+        "structure_width_m": 20.0,
+        "structure_height_m": 6.0,
+        "nsg_per_km2_year": 8.0,
+        "ng_to_nsg_factor": 2.0,
+        "structure_location": "isolated",
+        "structure_type": "wood_masonry",
+        "lps_class": "none",
+        "surroundings_can_be_endangered": false,
+        "lines": [
+          {
+            "id": "power",
+            "sections": [
+              {
+                "length_m": 1000.0,
+                "routing": "aerial",
+                "installation": "lv_telecom_or_data",
+                "environment": "rural"
+              }
+            ],
+            "adjacent_structure": null,
+            "u_w_kv": 2.5,
+            "shielding": "aerial_unshielded",
+            "bonding_spd_lpl": "none"
+          },
+          {
+            "id": "telecom",
+            "sections": [
+              {
+                "length_m": 800.0,
+                "routing": "aerial",
+                "installation": "lv_telecom_or_data",
+                "environment": "rural"
+              }
+            ],
+            "adjacent_structure": null,
+            "u_w_kv": 1.5,
+            "shielding": "aerial_unshielded",
+            "bonding_spd_lpl": "none"
+          }
+        ],
+        "zones": [
+          {
+            "id": "inside",
+            "surface_type": "asphalt_linoleum_wood",
+            "persons_exposed_to_direct_strike": false,
+            "fire_risk_level": "fire_low",
+            "fire_provisions": "none",
+            "internal_systems": [
+              {
+                "id": "power",
+                "line_id": "power",
+                "u_w_kv": 2.5,
+                "wiring": "same_conduit_0_1m_or_10m2",
+                "coordinated_spd_lpl": "none"
+              },
+              {
+                "id": "telecom",
+                "line_id": "telecom",
+                "u_w_kv": 1.5,
+                "wiring": "unshielded_uncontrolled_loops",
+                "coordinated_spd_lpl": "none"
+              }
+            ],
+            "loss_category": "low",
+            "internal_failure_endangers_life": false,
+            "internal_failure_causes_physical_damage": false,
+            "persons_hours_per_year": 4380.0,
+            "tolerable_frequency_ft": 0.1
+          }
+        ]
       }
     },
     {
@@ -301,7 +380,9 @@
           "initial_temperature_c": 20.0
         },
         "lps_class": "I",
-        "parallel_conductor_spacing_m": 0.1
+        "parallel_conductor_spacing_m": 0.1,
+        "max_permitted_temperature_c": null,
+        "fastener_holder_capacity_n": null
       }
     },
     {
