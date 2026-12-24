@@ -477,7 +477,7 @@ gap · **S4** cosmetic/process.
 | File | `services/calculation-engine/aegislps_engine/risk_factors.py` (`loss`) |
 | Finding | The low row had L_T = L_D = 2×10⁻², the upper value of the neighbouring L_F1/L_F2 cells. This contradicts the D-019 record, which reported the low cells as separately populated ranges. |
 | Evidence | (1) In `docs/IEC_62305-2-2024.html` the L_T and L_D cells carry `rowspan="4"` and so cover the low row. (2) Annex F labels zones "Low loss zone" with L_T = 10⁻² (Tables F.7, F.16, F.17, F.30, F.31) and L_D = 10⁻¹ (F.17, F.31). (3) Table F.21 R_AD = 2,259×10⁻⁵ is reproduced only with 10⁻¹. |
-| Disposition | Low row set to L_T = 10⁻², L_D = 10⁻¹. The PDF page used for D-019 is not in the repository, so its visual reading could not be repeated; the owner should confirm it on printed p. 73. |
+| Disposition | Low row set to L_T = 10⁻², L_D = 10⁻¹. The PDF page used for D-019 is not in the repository, so its visual reading could not be repeated. **Owner confirmed the corrected reading against printed p. 73 on 2026-12-23.** |
 | Verification | `test_table_c2_populated_cells_match_provided_primary_copy` (original low-row expectation (2e-2, 2e-2)); Annex F tests. |
 
 ---
@@ -515,12 +515,12 @@ gap · **S4** cosmetic/process.
 | Field | Value |
 |---|---|
 | Severity | S3 |
-| State | OPEN (filed 2026-12-23) |
-| File | `apps/web/src/App.tsx` |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §18 |
+| File | `apps/web/src/App.tsx`, `utils/solverInputs.ts` |
 | Finding | Finishing the project wizard calls `runAllCalculations()` before React applies the new state, so the solvers run with the previous project's inputs. Editing an input also leaves the old results on screen without marking them stale. |
 | Evidence | Code reading: the callback closes over the previous render's state. |
-| Disposition | Not fixed in this change set. Pressing "Compute All Solvers" gives results for the displayed inputs. |
-| Verification | None yet. |
+| Disposition | `runAllCalculations` now takes an explicit `SolverInputs` object; the wizard passes its collected values directly instead of reading stale state. Every run records the inputs it used (`lastRunInputs`); when the displayed inputs no longer match, a `role="status"` banner and a `— STALE (inputs changed)` marker on the separation badge/tab tell the user to recompute. A run-sequence guard drops responses from superseded runs, and a thrown run does not claim its inputs as the results' input set. |
+| Verification | `solverInputs.test.ts` (key changes on every field); browser checks in `tests/e2e/gui_e2e.mjs`: the wizard's automatic run must show required + margin = 1.5 m (the wizard clearance, not the 1.1 m default), editing a class must raise the stale banner, and a recompute must clear it. Reverting only `App.tsx` makes those browser checks fail. |
 
 ---
 
@@ -551,5 +551,7 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-12 follow-up: IEC 62561-2:2025 and IEC 62561-5:2023 source tables now populate generic coating criteria and load-class test forces; physical product suitability/certification and IEC 62561-7 compound values remain product-specific.
 - 2026-12-12 continuation: D-022 filed and verified on `a6290b26aea16707e6c256e931d4fa34398dc834`; added 10 MiB upload and 100,000-point parser bounds with API 413 round-trip tests. Full CI, including GUI e2e, passed in run [#50795836308](https://github.com/hajianamir/Lightnin/actions/runs/50795836308).
 - 2026-12-23: D-023…D-028, D-034 and D-035 filed from the independent audit's eight findings and fixed. D-029…D-033 were found while matching the IEC 62305-2 Annex F case studies and fixed. D-036 filed, OPEN.
+- 2026-12-23: **D-036 FIXED** — wizard runs use explicit inputs, results carry their input set and show a stale banner/marker after any edit; browser checks added and shown to fail without the fix.
+- 2026-12-23: **D-033 owner-confirmed** — the corrected low-row L_T = 10⁻² / L_D = 10⁻¹ reading was confirmed against printed p. 73.
 - 2026-12-23: **D-002** — every Table 3 component (L1 and L2) and Table 4 frequency is now calculated by `zoned_risk.py` from explicit inputs and matches the Annex F house, office and hospital tables. The two older endpoints stay partial and still withhold total R1.
 - 2026-12-23: **D-019** low-loss L_T/L_D superseded by D-033; the other Table C.2 cells were re-checked against the HTML and are unchanged.

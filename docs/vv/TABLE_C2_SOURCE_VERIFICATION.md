@@ -8,8 +8,9 @@
 > In the bundled `docs/IEC_62305-2-2024.html` both cells span all four category rows, and the
 > standard's own Annex F uses `L_T` = 10⁻² and `L_D` = 10⁻¹ for low-loss zones (Tables F.7, F.16,
 > F.17, F.30, F.31). Code and test now use those values. The PDF named above is not in the
-> repository, so its page was not re-read; the owner should confirm it. All other cells agree
-> with the HTML. The original record follows.
+> repository, so its page was not re-read. **Owner confirmation 2026-12-23:** the owner confirmed
+> the corrected low-row reading against printed p. 73. All other cells agree with the HTML.
+> The original record follows.
 
 ## Review method
 

@@ -7,6 +7,8 @@
  *
  *   1. Application renders (title/header), then the project wizard configures,
  *      creates, saves, and runs a real project through the shared API.
+ *   1a. D-036: the wizard's automatic run belongs to the wizard's inputs, and
+ *       editing an input marks the displayed results stale until recompute.
  *   2. "Compute All Solvers" produces scoped statuses without solver-error banners.
  *   3. Report snapshot has no fabricated values and DOCX/PDF browser downloads
  *      are byte-checked and persisted as CI artifacts.
@@ -228,6 +230,29 @@ async function main() {
   )
   check('wizard project export saved as CI artifact', existsSync(lpsDownload.artifactPath))
 
+  // D-036: the wizard's automatic solver run must use the wizard's inputs
+  // (clearance 1.5 m), not the previous render's state (default 1.1 m).
+  // Badge invariant: required + margin = actual clearance passed to the API.
+  try {
+    await page.waitForFunction(
+      () => document.body.innerText.includes('SEPARATION:'),
+      { timeout: 60000 },
+    )
+  } catch {
+    /* absence is reported by the check below */
+  }
+  const autoRunBadge = await page.evaluate(() => {
+    const m = document.body.innerText.match(/Req: ([\d.]+)m \| Margin: ([-\d.]+)m/)
+    return m ? { req: parseFloat(m[1]), margin: parseFloat(m[2]) } : null
+  })
+  check(
+    'wizard automatic solver run uses the wizard clearance (D-036)',
+    autoRunBadge !== null && Math.abs(autoRunBadge.req + autoRunBadge.margin - 1.5) < 0.002,
+    autoRunBadge
+      ? `req=${autoRunBadge.req} margin=${autoRunBadge.margin} sum=${autoRunBadge.req + autoRunBadge.margin}`
+      : 'badge not found',
+  )
+
   // 3.2 Compute All Solvers → scoped separation badge vocabulary.
   await page.getByRole('button', { name: 'Compute All Solvers' }).click()
   const badgeRe = /SEPARATION: (PASS|FAIL|REVIEW REQUIRED)/
@@ -257,6 +282,41 @@ async function main() {
     Boolean(verdicts.tab) && verdicts.tab === verdicts.sidebar,
     JSON.stringify(verdicts),
   )
+
+  // D-036: editing an input must mark the existing results stale, and a
+  // recompute with the new inputs must clear the warning.
+  await page.locator('aside select').first().selectOption('III')
+  let staleBannerShown = false
+  try {
+    await page.waitForFunction(
+      () => document.body.innerText.includes('may not match the current inputs'),
+      { timeout: 10000 },
+    )
+    staleBannerShown = true
+  } catch {
+    staleBannerShown = false
+  }
+  check('editing an input shows the stale-results banner (D-036)', staleBannerShown)
+  const staleBadgeText = await page.evaluate(
+    () => document.body.innerText.match(/SEPARATION: (PASS|FAIL|REVIEW REQUIRED)[^\n]*/)?.[0] || '',
+  )
+  check(
+    'stale separation badge keeps the verdict and says STALE',
+    /SEPARATION: (PASS|FAIL|REVIEW REQUIRED)/.test(staleBadgeText) && staleBadgeText.includes('STALE'),
+    staleBadgeText || 'not found',
+  )
+  await page.getByRole('button', { name: 'Compute All Solvers' }).click()
+  let staleBannerCleared = false
+  try {
+    await page.waitForFunction(
+      () => !document.body.innerText.includes('may not match the current inputs'),
+      { timeout: 90000 },
+    )
+    staleBannerCleared = true
+  } catch {
+    staleBannerCleared = false
+  }
+  check('recompute clears the stale-results banner (D-036)', staleBannerCleared)
 
   // Solver pipeline must not surface any API/payload error banner (D-020).
   let body = await page.evaluate(() => document.body.innerText)

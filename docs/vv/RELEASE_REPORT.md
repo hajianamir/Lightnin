@@ -231,9 +231,19 @@ This closes the Priority 0 browser gate **for commit `6095feaf47f4df5f1dfaa4c002
 
 **Still open**
 
-- D-036: GUI results can belong to earlier inputs after the wizard or an edit.
 - Risk: Annex E surroundings, TWS credit and DOCX/PDF reporting are not part of the zoned engine. Declared inputs are not verified.
 - C-25/D-004 flat-strip resistance stays NOT CALCULABLE; IEEE 80 lightning-surge use stays OUT OF SCOPE.
 - D-017 and similar product/sizing aspects need product data. No independent party has reviewed this change set.
+
+The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 18. D-036 stale GUI results fixed; D-033 low-row reading owner-confirmed (2026-12-23)
+
+**Base:** `06478ce` on `arena/df1925c2-lightnin`. Local results only; remote CI has not run on this change set.
+
+- **D-036 fixed.** `runAllCalculations` takes an explicit `SolverInputs` object; the project wizard passes its collected values directly instead of reading the previous render's state, so the automatic post-wizard run belongs to the project the user just created. Every completed run records its inputs; while the on-screen inputs differ, a `role="status"` banner and a `— STALE (inputs changed)` marker on the separation badge and tab tell the user to recompute. A run-sequence guard drops responses from superseded runs, and a run that throws does not claim its inputs as the results' input set.
+- **Tests:** `apps/web/src/utils/solverInputs.test.ts` covers the input key. Browser checks in `tests/e2e/gui_e2e.mjs` assert (1) the wizard's automatic run shows required + margin = 1.5 m — the wizard clearance, not the previous 1.1 m default; (2) editing a class raises the stale banner while the verdict stays visible and marked STALE; (3) a recompute clears the banner.
+- **D-033 owner confirmation:** the owner confirmed the corrected Table C.2 low-row reading (`L_T` = 10⁻², `L_D` = 10⁻¹) against printed p. 73 on 2026-12-23; recorded in `TABLE_C2_SOURCE_VERIFICATION.md` and D-033.
+- **Local gates:** ruff check and format (114 files); configured mypy (7 files); pytest **1571 passed, 2 skipped, 1 xfailed**; Vitest **13 passed** (3 files); `tsc && vite build` succeeded; `bench_core.py --iterations 200` exit 0; GUI e2e **44 of 44 passed** in a real Chromium (`@sparticuz/chromium` fallback). Reverting only `App.tsx` to the pre-fix state made exactly the three D-036 browser checks fail (clearance sum 1.1 instead of 1.5; no stale banner; no STALE marker), then they passed again after restoring the fix.
 
 The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.

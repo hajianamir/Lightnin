@@ -13,8 +13,8 @@ A lightning-protection engineering suite: verified calculation engines
 clause-level oracles from the bundled standards texts in `docs/`.
 
 **Current release verdict: `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`**
-(unverified engineering models, product/site evidence and D-036 remain; see
-`docs/vv/RELEASE_REPORT.md` §17). Never soften, remove, or reword this status in any
+(unverified engineering models and product/site evidence remain; see
+`docs/vv/RELEASE_REPORT.md` §18). Never soften, remove, or reword this status in any
 artifact.
 
 ## 2. Hard rules (violating these fails review)

@@ -17,9 +17,10 @@ repo root — follow it; this skill is the operational cheat sheet.
 ## Ground truth (check before claiming anything)
 
 - **Release verdict:** `NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`
-  (unverified models, product/site evidence, D-036). Source: `docs/vv/RELEASE_REPORT.md` §17.
+  (unverified models, product/site evidence). Source: `docs/vv/RELEASE_REPORT.md` §18.
   Never soften this status anywhere.
-- **Defects:** `docs/vv/DEFECT_REGISTER.md` (D-001…D-036; D-036 open).
+- **Defects:** `docs/vv/DEFECT_REGISTER.md` (D-001…D-036; all fixed or dispositioned —
+  remaining blockers are evidence/verification gaps, listed in the release report).
 - **Verification package index:** `docs/vv/README.md`.
 - **Clause oracles (read-only):** `docs/62305-{1,2,3,4}-2024.md`,
   `docs/80-2013.md`, `docs/81-2025.md`, `docs/142-2007.md`. Cite clause ids and
