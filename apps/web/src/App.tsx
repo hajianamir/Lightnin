@@ -6,6 +6,12 @@ import {
   loadProjectFromFile,
   saveProjectToLocalStorage,
 } from './utils/projectStorage'
+import {
+  isLpsClass,
+  LPS_CLASS_PARAMETERS,
+  separationVerdict,
+  type LpsClass,
+} from './utils/lpsDisplay'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import calcPresets from './calculationPresets.json'
 
@@ -16,7 +22,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'3d' | '2d' | 'separation' | 'nodal' | 'earthing' | 'uq' | 'risk' | 'reports' | 'calculations'>('3d')
 
   // Engineering Parameters
-  const [lpsClass, setLpsClass] = useState<'I' | 'II' | 'III'>('I')
+  const [lpsClass, setLpsClass] = useState<LpsClass>('I')
   const [buildingLength, setBuildingLength] = useState(30)
   const [buildingWidth, setBuildingWidth] = useState(20)
   const [buildingHeight, setBuildingHeight] = useState(15)
@@ -63,25 +69,9 @@ export default function App() {
   const [calcRunError, setCalcRunError] = useState<string | null>(null)
   const [calcRunResult, setCalcRunResult] = useState<string | null>(null)
 
-  // IEC 62305-3:2024 Table 11 (ki) — per-class values, never a fixed Class I
-  const kiForClass = useMemo(() => {
-    switch (lpsClass) {
-      case 'I': return 0.08
-      case 'II': return 0.06
-      case 'III': return 0.04
-      default: return 0.08
-    }
-  }, [lpsClass])
-
-  // Rolling sphere radius per IEC 62305-3:2024 Table 2
-  const sphereRadius = useMemo(() => {
-    switch (lpsClass) {
-      case 'I': return 20.0
-      case 'II': return 30.0
-      case 'III': return 45.0
-      default: return 20.0
-    }
-  }, [lpsClass])
+  // IEC 62305-3:2024 Table 11 (ki) and Table 2 (rolling sphere radius) per class
+  const { ki: kiForClass, sphereRadiusM: sphereRadius } = LPS_CLASS_PARAMETERS[lpsClass]
+  const verdict = calcResult ? separationVerdict(calcResult) : null
 
   const rodHeight = 3.0
   const rods = useMemo(() => [
@@ -504,8 +494,11 @@ export default function App() {
                 if (file) {
                   try {
                     const loaded = await loadProjectFromFile(file)
+                    if (!isLpsClass(loaded.lps_class)) {
+                      throw new Error(`Unknown LPS class "${loaded.lps_class}" in project file.`)
+                    }
                     setProjectName(loaded.name)
-                    setLpsClass(loaded.lps_class as any)
+                    setLpsClass(loaded.lps_class)
                     setBuildingLength(loaded.building.length_m)
                     setBuildingWidth(loaded.building.width_m)
                     setBuildingHeight(loaded.building.height_m)
@@ -581,10 +574,11 @@ export default function App() {
 
           <div style={{ marginBottom: '14px' }}>
             <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>LPS Protection Class:</label>
-            <select value={lpsClass} onChange={e => setLpsClass(e.target.value as any)} style={{ width: '100%', padding: '8px', borderRadius: '4px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
+            <select value={lpsClass} onChange={e => setLpsClass(e.target.value as LpsClass)} style={{ width: '100%', padding: '8px', borderRadius: '4px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
               <option value="I">Class I (ki = 0.08, R = 20m)</option>
               <option value="II">Class II (ki = 0.06, R = 30m)</option>
-              <option value="III">Class III/IV (ki = 0.04, R = 45m)</option>
+              <option value="III">Class III (ki = 0.04, R = 45m)</option>
+              <option value="IV">Class IV (ki = 0.04, R = 60m)</option>
             </select>
           </div>
 
@@ -654,12 +648,10 @@ export default function App() {
           )}
 
           {/* Quick Result Badge */}
-          {calcResult && (
-            <div style={{ padding: '12px', borderRadius: '6px', background: calcResult.pass_compliance ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)', border: `1px solid ${calcResult.pass_compliance ? '#10b981' : '#ef4444'}` }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: calcResult.pass_compliance ? '#34d399' : '#f87171' }}>
-                {calcResult.status === 'WARNING' ? 'SEPARATION: REVIEW REQUIRED (WARNING)'
-                  : calcResult.pass_compliance ? 'SEPARATION: PASS (s_actual >= s_required)'
-                  : 'SEPARATION: FAIL (s_actual < s_required)'}
+          {calcResult && verdict && (
+            <div style={{ padding: '12px', borderRadius: '6px', background: `${verdict.color}26`, border: `1px solid ${verdict.color}` }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: verdict.color }}>
+                SEPARATION: {verdict.label} ({verdict.detail})
               </span>
               <div style={{ fontSize: '11px', marginTop: '4px' }}>Req: {calcResult.required_distance_s_m.toFixed(3)}m | Margin: {calcResult.safety_margin_m.toFixed(3)}m</div>
             </div>
@@ -814,7 +806,7 @@ export default function App() {
                     <p><b>Protection Level:</b> Class {lpsClass} (ki={kiForClass} per IEC 62305-3:2024 Table 11, Sphere Radius R={sphereRadius}m per Table 2)</p>
                   </div>
                   <div>
-                    <p><b>Separation Clearance:</b> {calcResult ? (calcResult.pass_compliance ? `PASSED (+${calcResult.safety_margin_m.toFixed(3)}m margin)` : `FAILED (margin ${calcResult.safety_margin_m.toFixed(3)}m)`) : 'Not yet computed'}</p>
+                    <p><b>Separation Clearance:</b> {verdict ? `${verdict.label} (margin ${calcResult.safety_margin_m.toFixed(3)}m)` : 'Not yet computed'}</p>
                     <p><b>Earthing Resistance:</b> {earthingResult ? `${earthingResult.stationary_resistance_r_ohm} ohm (reported value; IEC 62305-3 sets no universal ohmic limit — compare to the project earthing design target)` : 'Not yet computed'}</p>
                     <p><b>SHA-256 HMAC Checksum:</b> {null /* D-014/D-016: never display a fabricated digest */}Not computed in the browser — generate the DOCX report to seal it with the server-side keyed HMAC (requires AEGISLPS_INTEGRITY_KEY)</p>
                   </div>
@@ -914,10 +906,10 @@ export default function App() {
           {activeTab === 'separation' && (
             <div style={{ padding: '30px', height: '100%', overflowY: 'auto' }}>
               <h2 style={{ fontSize: '18px', color: '#38bdf8', marginTop: 0 }}>IEC 62305-3 §6.3 Separation Distance Engine</h2>
-              {calcResult && (
+              {calcResult && verdict && (
                 <div style={{ background: '#1e293b', padding: '20px', borderRadius: '8px', marginTop: '16px' }}>
                   <div style={{ fontSize: '14px', marginBottom: '8px' }}>
-                    <b>Compliance Status:</b> <span style={{ color: calcResult.pass_compliance ? '#10b981' : '#ef4444', fontWeight: 800 }}>{calcResult.pass_compliance ? 'PASS' : 'FAIL'}</span>
+                    <b>Separation Check:</b> <span style={{ color: verdict.color, fontWeight: 800 }}>{verdict.label}</span> ({verdict.detail})
                   </div>
                   <div>Required Distance (s): <b>{calcResult.required_distance_s_m.toFixed(4)} m</b></div>
                   <div>Actual Physical Clearance: <b>{calcResult.actual_distance_m.toFixed(4)} m</b></div>

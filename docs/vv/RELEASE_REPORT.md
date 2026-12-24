@@ -218,3 +218,22 @@ This closes the Priority 0 browser gate **for commit `6095feaf47f4df5f1dfaa4c002
 - Corrected the feasibility record's Table 3 formulas to distinguish P_P from P_e and R_V1 from R_V2. The fast and comprehensive APIs remain incomplete: no risk-zone aggregation; R_M/R_U/R_V/R_W/R_Z are not fully wired to Annex B; incoming-line adjacent structure rate/topology and SPD applicability remain unresolved; the C_LD API value has no provenance linkage; equipment withstand and shielding/wiring cascade still need explicit validated inputs. The line/source-specific P_SPD tables and complete B1..B15 API/report round-trip are not yet verified.
 - Local evidence on the working tree: full Python suite **1483 passed, 2 skipped, 1 xfailed**; frontend tests (**5 passed**) and production build passed; Ruff check/format, configured mypy, and `git diff --check` passed. GUI e2e was attempted locally: API and Vite startup checks passed, but Chromium could not launch because `libnspr4.so` is absent in this sandbox. Exact-head CI then verified commit `09683dc4269753d80dd91a4335fd9fedc22c5079`: [workflow run #50997842293](https://github.com/hajianamir/Lightnin/actions/runs/50997842293) succeeded across Python, frontend, GUI e2e, and release-gate jobs.
 - This is more Annex B infrastructure, not Annex B completion. D-002/C-16/C-17/T-15 remain BLOCKED and release decision remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 17. Audit remediation and complete IEC 62305-2 risk calculation (2026-12-23)
+
+**Base:** `b286c345d9f2844bc37b874e9ce6202f6dc4ab76`, branch `arena/df1925c2-lightnin`. The results below are local; remote CI has not run on this change set.
+
+- **Audit findings 1–8 fixed:** D-023 to D-028, D-034 and D-035, each with a regression whose expected value comes from the standard or a hand calculation. Putting the original engine and API defects back made these tests fail.
+- **C-16/C-17/T-15/D-002:** `zoned_risk.py` and `/api/v1/calculations/zoned-risk-2024` calculate all Table 3 components for L1 and L2, the Table 4 frequencies and the per-zone comparisons with R_T and F_T. Every published risk and frequency value of the Annex F house, office and hospital studies is reproduced to its printed precision plus 0.5 % for the rounded inputs Annex F uses.
+- **Defects found by that comparison and fixed:** D-029 to D-033. D-029, D-031 and D-033 had understated risk in the existing endpoints. D-033 reverses part of the D-019 record; the owner should confirm printed p. 73.
+- **Existing expectations changed:** three assertions and one parametrized oracle encoded the wrong readings. The original values are kept in the defect register and next to the assertions.
+- **Local gates:** Ruff check and format, configured mypy; pytest 1571 passed, 2 skipped (packages need Python ≥ 3.12), 1 xfailed; Vitest 10 passed; web build; `bench_core.py --iterations 200` exit 0; GUI e2e 40 of 40 in a real Chromium.
+
+**Still open**
+
+- D-036: GUI results can belong to earlier inputs after the wizard or an edit.
+- Risk: Annex E surroundings, TWS credit and DOCX/PDF reporting are not part of the zoned engine. Declared inputs are not verified.
+- C-25/D-004 flat-strip resistance stays NOT CALCULABLE; IEEE 80 lightning-surge use stays OUT OF SCOPE.
+- D-017 and similar product/sizing aspects need product data. No independent party has reviewed this change set.
+
+The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.

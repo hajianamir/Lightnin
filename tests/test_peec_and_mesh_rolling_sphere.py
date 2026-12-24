@@ -165,6 +165,33 @@ def test_conductor_adiabatic_heating_and_lorentz_force():
     assert res_limited.recommended_fastener_spacing_m is not None
 
 
+def test_fastener_pitch_never_exceeds_holder_capacity():
+    """D-025: pitch <= F_holder / (F/L); the former 0.2 m floor raised it 16-fold."""
+    props = ConductorThermalProperties(material="copper", cross_section_mm2=50.0)
+
+    def evaluate(spacing_m: float, capacity_n: float):
+        return PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+            props,
+            lps_class="I",
+            parallel_conductor_spacing_m=spacing_m,
+            fastener_holder_capacity_n=capacity_n,
+        )
+
+    # Hand calculation: 2e-7 * (1e5 A)^2 / 0.05 m = 40 000 N/m; 500 N / 40 000 N/m = 0.0125 m.
+    result = evaluate(0.05, 500.0)
+    assert result.peak_repulsive_force_n_per_m == pytest.approx(40_000.0, rel=1e-6)
+    assert result.recommended_fastener_spacing_m == pytest.approx(0.0125, rel=1e-9)
+    assert any("0.0125 m" in text for text in result.engineering_insights)
+
+    for spacing_m in (0.03, 0.05, 0.07, 0.3, 5.0):
+        for capacity_n in (0.5, 137.0, 500.0, 50_000.0):
+            result = evaluate(spacing_m, capacity_n)
+            pitch_m = result.recommended_fastener_spacing_m
+            force_n_per_m = 2e-7 * 1e5**2 / spacing_m
+            assert 0.0 < pitch_m <= 1.0
+            assert pitch_m * force_n_per_m <= capacity_n * (1.0 + 1e-9)
+
+
 def test_arbitrary_mesh_rolling_sphere_protection():
     engine = ArbitraryMeshRollingSphereEngine()
 

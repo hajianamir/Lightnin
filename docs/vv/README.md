@@ -1,7 +1,7 @@
 # V&V Deliverables Index
 
-Verification package for AegisLPS. The independent-audit report records the historical audit of merge `a43b289`; current standards-source and local-gate follow-up results are recorded in [`RELEASE_REPORT.md`](RELEASE_REPORT.md). The current working-tree local Python/static/frontend gates are recorded in `RELEASE_REPORT.md`; browser e2e and remote CI remain incomplete.
-Final verdict remains: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (IEEE 80 lightning-surge use is excluded by source scope; incomplete IEC risk scope remains blocked; D-019 Table C.2 mapping is verified).
+Verification package for AegisLPS. The independent-audit report records the historical audit of merge `a43b289`; current standards-source and local-gate follow-up results are recorded in [`RELEASE_REPORT.md`](RELEASE_REPORT.md). The latest local gates, including browser e2e, are in `RELEASE_REPORT.md` §17; remote CI has not run on that change set.
+Final verdict remains: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE`** (IEEE 80 lightning-surge use is excluded by source scope; the complete IEC 62305-2 calculation is verified against Annex F for declared inputs; other engineering models and product/site evidence remain unverified).
 
 | # | Deliverable | File |
 |---|---|---|
@@ -11,7 +11,7 @@ Final verdict remains: **`NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIAN
 | 4 | Standards register | `STANDARDS_REGISTER.md` |
 | 5 | Calculation register | `CALCULATION_REGISTER.md` |
 | 6 | Traceability matrix | `TRACEABILITY_MATRIX.md` |
-| 7 | Defect register (D-001..D-021) | `DEFECT_REGISTER.md` |
+| 7 | Defect register (D-001..D-036) | `DEFECT_REGISTER.md` |
 | 8 | Corrected code | repository (commits `b5e47c9`, `23beafe`, deliverables commit) |
 | 9 | Benchmarks | `BENCHMARKS.md` + `benchmarks/bench_core.py` |
 | 10 | CI workflows | `../.github/workflows/ci.yml` |

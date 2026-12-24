@@ -27,6 +27,7 @@ EXPECTED_ENDPOINTS = {
     "/api/v1/calculations/spd-multiservice",
     "/api/v1/calculations/risk",
     "/api/v1/calculations/comprehensive-risk-2024",
+    "/api/v1/calculations/zoned-risk-2024",
     "/api/v1/calculations/pv-clearance",
     "/api/v1/calculations/earth-pit-sizing",
     "/api/v1/calculations/earth-rod-sizing",

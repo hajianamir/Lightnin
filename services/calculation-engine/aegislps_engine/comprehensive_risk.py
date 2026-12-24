@@ -765,7 +765,9 @@ class ComprehensiveRisk2024Engine:
             "The pre-fix build reported fabricated values from fixed 0.1/0.5/0.2 "
             "multipliers (defect D-002).",
             "total_risk_r1 and comparison with R_T are NOT CALCULABLE until every "
-            "applicable Table 3 component is calculable; missing components are not zero.",
+            "applicable Table 3 component is calculable; missing components are not zero. "
+            "Use the zoned-risk-2024 endpoint, which takes the line, internal-system and zone "
+            "inputs these components need.",
             "Mitigation considerations are preliminary and are not a standards-verified assessment.",
         ]
         if r_a is None:

@@ -30,6 +30,7 @@ from aegislps_engine.spd_coordination import EquipmentWithstand, SPDCoordination
 from aegislps_engine.spd_multiservice import MultiServiceSPDEngine, MultiServiceSPDInput
 from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
 from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
+from aegislps_engine.zoned_risk import ZonedRiskEngine, ZonedRiskInput, ZonedRiskResult
 from aegislps_geometry.mesh_method import MeshMethodEngine, MeshMethodInput
 from aegislps_geometry.mesh_rolling_sphere import (
     ArbitraryMeshRollingSphereEngine,
@@ -245,6 +246,9 @@ class PEECThermalRequest(BaseModel):
     props: ConductorThermalProperties
     lps_class: str
     parallel_conductor_spacing_m: float
+    # Optional project data. Omitted -> no thermal verdict / no fastener pitch.
+    max_permitted_temperature_c: float | None = None
+    fastener_holder_capacity_n: float | None = None
 
     @field_validator("lps_class", mode="before")
     @classmethod
@@ -267,6 +271,17 @@ class PEECThermalRequest(BaseModel):
             raise ValueError(f"parallel_conductor_spacing_m must be finite and > 0, got {v!r}.")
         return val
 
+    @field_validator("max_permitted_temperature_c", "fastener_holder_capacity_n", mode="before")
+    @classmethod
+    def _validate_optional_limits(cls, v, info):
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"{info.field_name} must be a finite number or null; got {v!r}.")
+        if info.field_name == "fastener_holder_capacity_n" and not v > 0.0:
+            raise ValueError(f"fastener_holder_capacity_n must be > 0, got {v!r}.")
+        return float(v)
+
 
 standards_repo = StandardsRepository()
 calc_engine = SeparationDistanceEngine(standards_repo)
@@ -288,6 +303,7 @@ earth_rod_sizing_engine = EarthRodSizingEngine()
 peec_engine = PEECThermalEngine()
 mesh_rs_engine = ArbitraryMeshRollingSphereEngine()
 comp_risk_engine = ComprehensiveRisk2024Engine()
+zoned_risk_engine = ZonedRiskEngine()
 
 
 @app.get("/health")
@@ -453,6 +469,8 @@ def calculate_peec_thermal(inputs: PEECThermalRequest):
         inputs.props,
         inputs.lps_class,
         inputs.parallel_conductor_spacing_m,
+        max_permitted_temperature_c=inputs.max_permitted_temperature_c,
+        fastener_holder_capacity_n=inputs.fastener_holder_capacity_n,
     )
 
 
@@ -464,6 +482,11 @@ def calculate_mesh_rolling_sphere(inputs: MeshRollingSphereInput):
 @app.post("/api/v1/calculations/comprehensive-risk-2024")
 def calculate_comprehensive_risk_2024(inputs: ComprehensiveRiskInput):
     return comp_risk_engine.evaluate_risk(inputs)
+
+
+@app.post("/api/v1/calculations/zoned-risk-2024")
+def calculate_zoned_risk_2024(inputs: ZonedRiskInput) -> ZonedRiskResult:
+    return zoned_risk_engine.evaluate(inputs)
 
 
 @app.post("/api/v1/calculations/lemp-induced-voltage")

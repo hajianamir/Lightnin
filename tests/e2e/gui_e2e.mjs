@@ -243,6 +243,21 @@ async function main() {
   }
   check('separation badge uses scoped vocabulary', badgeRe.test(badgeText), badgeText || 'not found')
 
+  // The Separation tab must state the sidebar verdict, never a plain PASS for a WARNING (D-035).
+  await page.getByRole('button', { name: 'Separation (s)' }).click()
+  const verdicts = await page.evaluate(() => {
+    const text = document.body.innerText
+    return {
+      sidebar: text.match(/SEPARATION: ([A-Z, ]+) \(/)?.[1],
+      tab: text.match(/Separation Check: ([A-Z, ]+) \(/)?.[1],
+    }
+  })
+  check(
+    'separation tab verdict matches the sidebar badge',
+    Boolean(verdicts.tab) && verdicts.tab === verdicts.sidebar,
+    JSON.stringify(verdicts),
+  )
+
   // Solver pipeline must not surface any API/payload error banner (D-020).
   let body = await page.evaluate(() => document.body.innerText)
   const solverErr = body.match(/(Separation|Nodal kc|Earthing) calculation failed[^\n]*/)
@@ -332,6 +347,30 @@ async function main() {
     resultShown = false
   }
   check('preset run returns live API JSON result', resultShown)
+
+  // The zoned-risk preset is the IEC 62305-2:2024 Annex F house: Table F.8 gives R = 1.793e-5.
+  await page.locator('main select').selectOption('zoned-risk-2024')
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  let zonedRisk = NaN
+  try {
+    const handle = await page.waitForFunction(
+      () => {
+        const pre = [...document.querySelectorAll('pre')].find((p) => p.innerText.includes('"risk_total"'))
+        return pre ? JSON.parse(pre.innerText).zones[0].risk_total : null
+      },
+      { timeout: 30000 },
+    )
+    zonedRisk = await handle.jsonValue()
+  } catch {
+    zonedRisk = NaN
+  }
+  check('zoned-risk preset returns the Annex F house risk', Math.abs(zonedRisk - 1.793e-5) < 1.5e-8, String(zonedRisk))
+
+  // Class IV must be selectable with its own Table 2 radius (D-035).
+  await page.locator('aside select').first().selectOption('IV')
+  await page.getByRole('button', { name: 'Reports & Export' }).click()
+  body = await page.evaluate(() => document.body.innerText)
+  check('class IV shows ki=0.04 and R=60m', /Class IV \(ki=0\.04 .*R=60m/.test(body), body.match(/Protection Level:[^\n]*/)?.[0] || '')
 
   // 3.6 Global forbidden-string sweep over the whole rendered page.
   body = await page.evaluate(() => document.body.innerText)

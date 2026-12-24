@@ -163,3 +163,31 @@ def test_m2_small_separation_filaments_finite_converged_and_unclamped(
     assert m_10 == pytest.approx(expected_h, rel=1e-6)
     assert m_20 == pytest.approx(expected_h, rel=1e-6)
     assert abs(m_10 - m_20) / abs(m_20) < 1e-6
+
+
+def test_api_exposes_temperature_limit_and_holder_capacity():
+    """D-034: both optional engine inputs reach the engine through the API."""
+    from aegislps_api.main import app
+    from fastapi.testclient import TestClient
+
+    client = TestClient(app)
+    url = "/api/v1/calculations/peec-thermal"
+    payload = {
+        "props": {"material": "copper", "cross_section_mm2": 50.0, "initial_temperature_c": 20.0},
+        "lps_class": "I",
+        "parallel_conductor_spacing_m": 0.05,
+    }
+    default = client.post(url, json=payload).json()
+    assert default["thermal_stress_safe"] is None
+    assert default["recommended_fastener_spacing_m"] is None
+
+    limits = {"max_permitted_temperature_c": 25.0, "fastener_holder_capacity_n": 500.0}
+    limited = client.post(url, json={**payload, **limits}).json()
+    assert limited["max_permitted_temp_c"] == 25.0
+    assert limited["thermal_stress_safe"] is False  # copper 50 mm2, class I heats by > 5 K
+    assert limited["recommended_fastener_spacing_m"] == pytest.approx(0.0125)
+
+    invalid = [(field, bad) for field in limits for bad in (True, "25")]
+    invalid += [("fastener_holder_capacity_n", bad) for bad in (0.0, -1.0)]
+    for field, bad in invalid:
+        assert client.post(url, json={**payload, field: bad}).status_code == 422, (field, bad)

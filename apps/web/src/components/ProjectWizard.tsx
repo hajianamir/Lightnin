@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import type { LpsClass } from '../utils/lpsDisplay'
+
 interface WizardProps {
   isOpen: boolean
   onClose: () => void
@@ -12,7 +14,7 @@ export default function ProjectWizard({ isOpen, onClose, onComplete }: WizardPro
   // Step 1: Info & Class
   const [projectName, setProjectName] = useState('New Industrial Facility')
   const [clientName, setClientName] = useState('Energy Corp')
-  const [lpsClass, setLpsClass] = useState<'I' | 'II' | 'III'>('I')
+  const [lpsClass, setLpsClass] = useState<LpsClass>('I')
 
   // Step 2: Building Geometry
   const [length, setLength] = useState(40)
@@ -86,10 +88,11 @@ export default function ProjectWizard({ isOpen, onClose, onComplete }: WizardPro
             </div>
             <div style={{ marginBottom: '12px' }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Protection Class (IEC 62305-1):</label>
-              <select data-testid="wizard-lps-class" value={lpsClass} onChange={e => setLpsClass(e.target.value as any)} style={{ width: '100%', padding: '8px', borderRadius: '6px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
+              <select data-testid="wizard-lps-class" value={lpsClass} onChange={e => setLpsClass(e.target.value as LpsClass)} style={{ width: '100%', padding: '8px', borderRadius: '6px', background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }}>
                 <option value="I">Class I — Highest Protection (ki = 0.08, Rolling Sphere R = 20m)</option>
                 <option value="II">Class II — High Risk Industrial (ki = 0.06, Rolling Sphere R = 30m)</option>
                 <option value="III">Class III — Standard Commercial (ki = 0.04, Rolling Sphere R = 45m)</option>
+                <option value="IV">Class IV — Basic Protection (ki = 0.04, Rolling Sphere R = 60m)</option>
               </select>
             </div>
           </div>

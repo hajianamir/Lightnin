@@ -5,8 +5,9 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-# IEC 62305-1 Annex A, Table A.1 Heidler current parameters (n = 10),
-# per secondary literature summaries (ETEP 2002; ELEK; Heidler & Zischank, ICLP 2008).
+# IEC 62305-1:2024 Annex B, Table B.1 — parameters for the Eq. (B.1) current
+# function (n = 10): first positive short stroke and subsequent negative stroke
+# columns. (D-027: Table A.1 holds the CIGRE statistical parameters, not these.)
 HEIDLER_IEC_62305_1: dict[str, dict[str, float]] = {
     "first_positive_10_350": {
         "tau1": 19.0,
@@ -325,14 +326,14 @@ class LEMPEngine:
     ) -> tuple[np.ndarray, np.ndarray, float]:
         """
         Evaluates current i(t) in kA and analytic derivative di/dt in kA/us
-        using IEC 62305-1 Table A.1 Heidler parameters (HEIDLER_IEC_62305_1).
+        using IEC 62305-1:2024 Table B.1 Heidler parameters (HEIDLER_IEC_62305_1).
 
         Notes & limitations:
         - Returns positive current magnitude for all strokes (including
           "subsequent_negative_025_100"); `i_peak_ka` must be finite and > 0.
         - Unrecognized `stroke_type` values raise `ValueError`.
         - Under the IEC 62305-1 10%-90% current front-time definition
-          T1 = 1.25 * (t90 - t10), the Table A.1 parameters give
+          T1 = 1.25 * (t90 - t10), the Table B.1 parameters give
           T1 = 9.980 us (-0.20% vs nominal 10 us) for 10/350 and
           T1 = 0.2493 us (-0.27% vs nominal 0.25 us) for 0.25/100;
           tail times to 0.5 * I_peak are T2 = 370.76 us (+5.93%) and

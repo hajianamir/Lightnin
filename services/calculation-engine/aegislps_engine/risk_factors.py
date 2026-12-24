@@ -6,6 +6,7 @@ use the configured upper-bound policy; blank source cells remain ``None``.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 
@@ -184,9 +185,10 @@ _TABLE_B7_BETTER_THAN_LPL_I_S2_S4: tuple[tuple[float, float], ...] = (
 
 # IEC 62305-2:2024 Table C.2, page 73 in the supplied copy.
 # The table recommends the greatest value in each range as its default; this
-# mapping uses that upper-bound policy. L_T/L_D are shared across the high-
-# and normal-loss rows. Very-high L_T is populated and L_D shares the high-row
-# range; low L_T/L_D are populated ranges. Each range uses its upper default.
+# mapping uses that upper-bound policy. The L_T and L_D cells span all four
+# category rows (rowspan="4" in docs/IEC_62305-2-2024.html), and Annex F uses those
+# shared values for its low-loss zones (Tables F.7, F.16, F.17, F.30, F.31). The
+# former low-row values were the adjacent L_F1/L_F2 range (D-033).
 _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
     "very_high": LossValues(
         l_t=1e-2,
@@ -213,8 +215,8 @@ _TABLE_C2_UPPER_BOUND: dict[str, LossValues] = {
         l_o2=5e-4,
     ),
     "low": LossValues(
-        l_t=2e-2,
-        l_d=2e-2,
+        l_t=1e-2,
+        l_d=1e-1,
         l_f1=2e-2,
         l_f2=2e-2,
         l_o1=1e-4,
@@ -268,6 +270,36 @@ def p_lps(lps_class: str | None, protection_variant: str = "standard") -> float:
     return _TABLE_B3_STANDARD_P_LPS[cls]
 
 
+def p_am_from_measures(measures: Sequence[str]) -> float:
+    """Table B.1 P_am: product over the declared touch/step protection measures."""
+    unknown = sorted(set(measures) - set(_TABLE_B1_P_AM))
+    if unknown or len(measures) != len(set(measures)):
+        raise ValueError(
+            f"protection measures must be distinct Table B.1 identifiers from "
+            f"{tuple(_TABLE_B1_P_AM)}; got {measures!r}."
+        )
+    return float(math.prod(_TABLE_B1_P_AM[measure] for measure in measures))
+
+
+def r_t_from_surface(surface_type: str) -> float:
+    """Table B.2 r_t for the declared floor/soil surface."""
+    if surface_type not in _TABLE_B2_R_T:
+        raise ValueError(
+            f"Unknown Table B.2 surface_type {surface_type!r}; expected {tuple(_TABLE_B2_R_T)}."
+        )
+    return _TABLE_B2_R_T[surface_type]
+
+
+def _s1_measures_effective(lps_class: str | None, measures: list[str]) -> bool:
+    """Whether Table B.1/TWS measures may be credited for flashes to the structure.
+
+    IEC 62305-2:2024 Table 2 footnote h and B.2 NOTE 2 require an LPS or a
+    continuous metal/reinforced-concrete framework acting as a natural LPS.
+    """
+    classed = lps_class is not None and lps_class not in _UNPROTECTED_CLASSES
+    return classed or "natural_lps" in measures
+
+
 def p_ad_direct_exposure(
     *,
     lps_class: str | None,
@@ -306,6 +338,10 @@ def p_ad_direct_exposure(
         tws_lead_time_sufficient=tws_lead_time_sufficient,
     )
 
+    p_lps_value = p_lps(lps_class, protection_variant)
+    if not _s1_measures_effective(lps_class, measures):
+        # Table 2 footnote h: no S1 credit for measures without an LPS (D-031).
+        return float(p_lps_value)
     p_am_value = math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
     p_tws_value = p_tws(
         has_tws=has_tws,
@@ -316,7 +352,7 @@ def p_ad_direct_exposure(
         protective_actions_activated=tws_protective_actions_activated,
         lead_time_sufficient=tws_lead_time_sufficient,
     )
-    return float(p_lps(lps_class, protection_variant) * p_am_value * p_tws_value)
+    return float(p_lps_value * p_am_value * p_tws_value)
 
 
 def p_at_touch_step(
@@ -389,15 +425,17 @@ def p_at_touch_step(
         )
 
     p_lps_value = p_lps(lps_class, protection_variant)
-    protection_is_effective = lps_class not in _UNPROTECTED_CLASSES or "natural_lps" in measures
-    if protection_is_effective:
-        p_am_value = math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
-        r_t_value = _TABLE_B2_R_T[surface_type]
-    else:
-        # IEC 62305-2:2024 Annex B.2 NOTE 2: the measures do not reduce P_AT
-        # unless an LPS or natural LPS framework is provided.
-        p_am_value = 1.0
-        r_t_value = 1.0
+    protection_is_effective = _s1_measures_effective(lps_class, measures)
+    # IEC 62305-2:2024 Annex B.2 NOTE 2: Table B.1 measures do not reduce P_AT unless
+    # an LPS or natural LPS framework is provided. r_t (Table B.2) describes the
+    # existing floor/soil surface, not a measure, and always applies: Annex F
+    # Tables F.8, F.21 and F.35 use it for structures without an LPS (D-030).
+    p_am_value = (
+        math.prod(_TABLE_B1_P_AM[measure] for measure in measures)
+        if protection_is_effective
+        else 1.0
+    )
+    r_t_value = _TABLE_B2_R_T[surface_type]
 
     p_tws_value = p_tws(
         has_tws=has_tws,
@@ -547,9 +585,15 @@ def p_b(
     protection_variant: str = "standard",
     provisions: str = "none",
 ) -> float:
-    """Return physical-damage probability ``P_B = P_S * P_LPS * r_p * r_f`` per Eq. (B.4) (p. 57)."""
+    """Return physical-damage probability ``P_B = P_S * P_LPS * r_p * r_f`` per Eq. (B.4) (p. 57).
+
+    Table B.4 NOTE 1: the tabulated ``P_S`` applies only without an LPS. With an LPS
+    installed ``P_S = 1`` and the benefit is carried by ``P_LPS`` alone (D-029).
+    """
     ps_val = p_s(structure_type)
     plps_val = p_lps(lps_class, protection_variant)
+    if lps_class is not None and lps_class not in _UNPROTECTED_CLASSES:
+        ps_val = 1.0
     rp_val = r_p(provisions)
     rf_val = r_f(fire_risk_level)
     return float(ps_val * plps_val * rp_val * rf_val)
@@ -613,6 +657,24 @@ def p_spd(
         # IEC 62305-2:2024 Clause B.5 NOTE 1: coordinated SPD reduces P_C only in LPS-protected structures
         return _TABLE_B7_NO_SPD
     return _TABLE_B7_BY_SOURCE_AND_LPL[source][cls]
+
+
+def p_spd_for_lpl(spd_lpl: str, source: str, *, lps_or_natural_lps: bool) -> float:
+    """Tables B.7/B.8 P_SPD from the SPD system's own LPL.
+
+    Both tables give the same P_SPD per LPL and source; only the required currents
+    differ. NOTE 1 of each allows the SPD LPL to differ from the LPS class. For S1 the
+    B.5 NOTE 1 condition (LPS or bonded natural LPS) is enforced.
+    """
+    if source not in _VALID_SPD_SOURCES:
+        raise ValueError(f"Unknown SPD source {source!r}; expected one of {_VALID_SPD_SOURCES}.")
+    if not isinstance(lps_or_natural_lps, bool):
+        raise ValueError("lps_or_natural_lps must be a boolean.")
+    if spd_lpl == "none" or (source == "S1" and not lps_or_natural_lps):
+        return _TABLE_B7_NO_SPD
+    if spd_lpl not in _TABLE_B7_BY_SOURCE_AND_LPL[source]:
+        raise ValueError(f"Unknown SPD LPL {spd_lpl!r}; expected 'none', 'I', 'II', 'III' or 'IV'.")
+    return _TABLE_B7_BY_SOURCE_AND_LPL[source][spd_lpl]
 
 
 def table_b9_line_factors(
@@ -917,7 +979,13 @@ def k_s1_or_k_s2_from_mesh_width(
 def k_s3_from_internal_wiring(
     wiring_class: str, *, circuit_length_m: float, loop_area_m2: float | None = None
 ) -> float:
-    """Table B.10/NOTE 4 K_S3 from a declared wiring arrangement and geometry."""
+    """Table B.10/NOTE 4 K_S3 from a declared wiring arrangement and geometry.
+
+    Table B.10 values refer to 100 m circuits (footnote a) and scale with length
+    (NOTE 4: K_S3 = w * l / 50), limited to 1.
+    A supplied ``loop_area_m2`` is the NOTE 4 area ``S = w * l``, which already
+    contains the length, so ``K_S3 = S / 50`` is not scaled again (D-032).
+    """
     values = {
         "unshielded_uncontrolled_loops": 1.0,
         "same_conduit_or_small_building_25m2": 0.5,
@@ -934,10 +1002,8 @@ def k_s3_from_internal_wiring(
         area = _require_present_float("loop_area_m2", loop_area_m2)
         if isinstance(loop_area_m2, bool) or not math.isfinite(area) or area < 0.0:
             raise ValueError("loop_area_m2 must be finite and >= 0.")
-        result = area / 50.0
-    else:
-        result = values[wiring_class]
-    return float(min(1.0, result * min(1.0, length / 100.0)))
+        return float(min(1.0, area / 50.0))
+    return float(min(1.0, values[wiring_class] * length / 100.0))
 
 
 def p_ld_from_table(

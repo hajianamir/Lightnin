@@ -4,6 +4,13 @@
 **Reviewed:** 2026-12-12  
 **Source identity:** User-provided PDF represented as IEC 62305-2:2024, Edition 3.0; Table C.2 on the printed page 73. SHA-256 of the supplied file: `00e1935a5d9867a9d9557e24f4408477ed60b79379fb1e943c12fc5d200c969c`.
 
+> **Correction 2026-12-23 (D-033).** The low-loss `L_T`/`L_D` reading recorded below was wrong.
+> In the bundled `docs/IEC_62305-2-2024.html` both cells span all four category rows, and the
+> standard's own Annex F uses `L_T` = 10⁻² and `L_D` = 10⁻¹ for low-loss zones (Tables F.7, F.16,
+> F.17, F.30, F.31). Code and test now use those values. The PDF named above is not in the
+> repository, so its page was not re-read; the owner should confirm it. All other cells agree
+> with the HTML. The original record follows.
+
 ## Review method
 
 The Table C.2 page was rendered and visually read by column and row boundaries. This avoids the known OCR/layout ambiguity in the repository extract. The row-spanning cells were checked in their actual visual positions; the `L_T` and `L_D` values are shared across the high-loss and normal-loss rows, rather than separate values attached to one row by OCR order. The loss-factor code and tests now reflect that merged-cell structure. No Table C.2 `L_T`/`L_D` blank is inferred for these categories; the inspected values are populated or shared by merged cells. The supplied standard text/table is not reproduced in this record.

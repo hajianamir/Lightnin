@@ -188,6 +188,40 @@ def test_shielded_structure_kc_is_half_ks1():
     assert res.u_i1_kv == pytest.approx(0.7 * h * (ks1_single / 2.0) * ks1_single * l_eq, rel=1e-12)
 
 
+def test_kc_follows_the_resolved_structure_shield():
+    """D-023: Table H.2 selects k_c from the structure shield, however it was declared."""
+    explicit = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(
+            **BASE,
+            n_down_conductors=1,
+            structure_shield_type="mesh",
+            structure_shield_mesh_width_m=0.5,
+        )
+    )
+    # Hand calculation: K_S1 = 0.12 * 0.5 = 0.06, k_c = 0.03 (the defect returned 1.0).
+    assert explicit.kc == pytest.approx(0.03, rel=1e-12)
+    # A shielded circuit inside an unshielded structure keeps the down-conductor value.
+    unshielded = InducedVoltageEngine.evaluate(
+        InducedVoltageInput(
+            **BASE, n_down_conductors=2, structure_shield_type="none", shield_type="solid"
+        )
+    )
+    assert unshielded.kc == pytest.approx(0.66)
+
+
+def test_n_shields_multiplies_k_s2_only():
+    """D-024: the Table H.3 NOTE product rule covers k_s2, not k_s1."""
+    shield = {"shield_type": "mesh", "shield_mesh_width_m": 0.5}
+    one = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE, **shield))
+    two = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE, **shield, n_shields=2))
+    k = 0.12 * 0.5
+    assert two.ks1 == pytest.approx(k, rel=1e-12)
+    assert two.ks2 == pytest.approx(k**2, rel=1e-12)
+    # Eqs. (H.2)/(H.3) are proportional to k_s1 * k_s2: one extra factor k, not k**2.
+    assert two.u_i2_kv / one.u_i2_kv == pytest.approx(k, rel=1e-12)
+    assert two.u_i3_kv / one.u_i3_kv == pytest.approx(k, rel=1e-12)
+
+
 def test_structure_and_circuit_shields_are_independent():
     """D-007 oracle: k_s1 (structure shield) and k_s2 (circuit shield) are
     distinct roles — Eqs (H.2)/(H.3) multiply BOTH, Eq. (H.1) uses k_s2 only.

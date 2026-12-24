@@ -25,7 +25,8 @@ Tables:
       (shielded structure: k_c = K_S1/2, half the grid-like-shield coefficient —
       D-005: the pre-fix build used K_S1 without the /2, i.e. 2x conservative)
 * H.3 k_s1 = k_s2: no shield 1 ; mesh 0,12*w ; solid (>= 1 mm) 1e-4 ;
-      for two or more shields the coefficient is the product.
+      for two or more shields k_s2 is the product of each k_s2 (Table H.3 NOTE);
+      the product rule is not defined for k_s1.
 
 The Annex also states the configurations in which h (H.2/H.4) or q (H.3) may be
 taken as ZERO. Those are implemented as explicit, disclosed zeroing conditions
@@ -91,8 +92,9 @@ def ks_coefficient(
     """IEC 62305-4:2024 Table H.3 (p. 127) — k_s1 and k_s2 for copper shields.
 
     ``shield_type``: ``"none"`` -> 1 ; ``"mesh"`` -> 0,12 * w ; ``"solid"``
-    (thickness >= 1 mm) -> 1e-4. For two or more shields the coefficient is the
-    product of each shield's coefficient, hence the ``n_shields`` exponent.
+    (thickness >= 1 mm) -> 1e-4. The ``n_shields`` exponent expresses the Table H.3
+    NOTE product rule for identical shields; that NOTE covers k_s2 only, so callers
+    evaluating k_s1 must leave ``n_shields=1``.
     """
     if not isinstance(shield_type, str) or shield_type not in VALID_SHIELD_TYPES_H:
         raise ValueError(
@@ -147,7 +149,7 @@ class InducedVoltageInput(BaseModel):
     # in the result notes — D-007).
     shield_type: str = "none"
     shield_mesh_width_m: float | None = None
-    n_shields: int = 1
+    n_shields: int = 1  # identical shields in cascade for k_s2 only (Table H.3 NOTE)
     # Explicit role-separated shields (D-007): k_s1 = grid-like shield on the
     # structure (Table H.3, used in Eqs H.2/H.3); k_s2 = screening of shields
     # internal to the structure (used in Eqs H.1/H.2/H.3).  None -> fall back
@@ -313,17 +315,6 @@ class InducedVoltageEngine:
             notes.append("Annex H: q taken as 0 because " + "; ".join(q_zero_reasons) + ".")
 
         # ---- coefficients ---------------------------------------------------------
-        if inp.shield_type == "none":
-            kc = kc_from_down_conductors(inp.n_down_conductors)
-        else:
-            # Table H.2: for a shieldED structure k_c = K_S1/2 (D-005: the
-            # pre-fix build omitted the /2, doubling k_c and thus U_i1).
-            kc = ks_coefficient(inp.shield_type, inp.shield_mesh_width_m, 1) / 2.0
-            notes.append(
-                f"Annex H Table H.2: shielded structure -> k_c = K_S1/2 = {kc:.6g} "
-                "(Table H.3 K_S1 value halved)."
-            )
-
         # D-007: k_s1 (grid-like shield on the structure, H.2/H.3 eqs) and k_s2
         # (screening of shields internal to the structure) are distinct roles.
         # The legacy single ``shield_type`` input serves both roles only when
@@ -345,8 +336,29 @@ class InducedVoltageEngine:
                 "D-007: no separate structure/circuit shield declared; the single "
                 "shield_type input is used for BOTH k_s1 and k_s2 roles."
             )
-        ks1 = ks_coefficient(structure_shield_type, structure_mesh, inp.n_shields)
+        # D-024: the Table H.3 NOTE defines the multi-shield product for k_S2 only,
+        # so n_shields must not attenuate k_S1 (the single grid-like shield on the
+        # structure).
+        ks1 = ks_coefficient(structure_shield_type, structure_mesh, 1)
         ks2 = ks_coefficient(circuit_shield_type, circuit_mesh, inp.n_shields)
+        if inp.n_shields > 1:
+            notes.append(
+                f"Table H.3 NOTE: n_shields = {inp.n_shields} applied to k_s2 only; "
+                "k_s1 is the single structure shield."
+            )
+
+        # D-023: Table H.2 selects k_c from whether the STRUCTURE is shielded, so it
+        # must follow the resolved structure-shield role, not the legacy shield_type.
+        if structure_shield_type == "none":
+            kc = kc_from_down_conductors(inp.n_down_conductors)
+        else:
+            # Table H.2: for a shieldED structure k_c = K_S1/2 (D-005: the
+            # pre-fix build omitted the /2, doubling k_c and thus U_i1).
+            kc = ks1 / 2.0
+            notes.append(
+                f"Annex H Table H.2: shielded structure -> k_c = K_S1/2 = {kc:.6g} "
+                "(Table H.3 K_S1 value halved)."
+            )
 
         d = float(inp.distance_to_down_conductor_m)
         w = float(inp.mesh_width_m)

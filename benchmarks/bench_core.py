@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+PRESETS_PATH = ROOT / "apps" / "web" / "src" / "calculationPresets.json"
 sys.path[:0] = [
     str(ROOT / "services" / "calculation-engine"),
     str(ROOT / "packages" / "geometry"),
@@ -49,15 +50,16 @@ def _timeit(fn: Callable[[], Any], iterations: int) -> dict[str, Any]:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--iterations", type=int, default=200)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     from aegislps_engine.risk import RiskAssessmentInput, RiskManagementEngine
     from aegislps_engine.separation import SeparationDistanceEngine, SeparationPoint
     from aegislps_engine.touch_step import TouchStepAssessmentInput, TouchStepEngine
     from aegislps_engine.uq_engine import UncertaintyQuantificationEngine, UQSimulationConfig
+    from aegislps_engine.zoned_risk import ZonedRiskEngine, ZonedRiskInput
     from aegislps_geometry.rolling_sphere import RollingSphereEngine
 
     results: dict[str, Any] = {
@@ -131,6 +133,17 @@ def main() -> int:
         lambda: risk_engine.evaluate_r1_risk(risk_input), args.iterations
     )
 
+    # --- Zoned risk (all Table 3 components) ---------------------------------
+    # The GUI preset is the Annex F.2 house, so its published result is the oracle.
+    presets = json.loads(PRESETS_PATH.read_text(encoding="utf-8"))["presets"]
+    zoned_input = ZonedRiskInput(
+        **next(p["payload"] for p in presets if p["id"] == "zoned-risk-2024")
+    )
+    zoned_engine = ZonedRiskEngine()
+    results["engines"]["zoned_risk"] = _timeit(
+        lambda: zoned_engine.evaluate(zoned_input), args.iterations
+    )
+
     # --- Rolling sphere ------------------------------------------------------
     sphere = RollingSphereEngine(sphere_radius_m=20.0)
     results["engines"]["rolling_sphere"] = _timeit(
@@ -165,10 +178,25 @@ def main() -> int:
         "required_s_m": round(float(sep[0].required_distance_s_m), 4),
         "match": float(sep[0].required_distance_s_m) > 0,
     }
+    # Hand calculation: A_D = 30*20 + 6*15*(30+20) + 9*pi*15^2 = 11461.7 m2; N_SG = 2*N_G;
+    # P_B = P_LPS * r_f = 0.02 * 0.01; L_F1 = 0.05. The fast path must also keep withholding
+    # total R1 because it does not evaluate R_M, R_U, R_V, R_W and R_Z.
     risk = risk_engine.evaluate_r1_risk(risk_input)
-    results["oracles"]["risk_r1_finite"] = {
+    expected_r_b = 2.0 * 11461.7e-6 * 0.02 * 0.01 * 0.05
+    results["oracles"]["risk_fast_path_r_b_and_withheld_total"] = {
+        "expected_r_b": expected_r_b,
+        "actual_r_b": risk.risk_rb_physical_damage,
         "r1": risk.risk_r1_loss_of_life,
-        "match": risk.risk_r1_loss_of_life is not None and risk.risk_r1_loss_of_life >= 0,
+        "match": abs(risk.risk_rb_physical_damage / expected_r_b - 1.0) < 1e-4
+        and risk.risk_r1_loss_of_life is None,
+    }
+    # IEC 62305-2:2024 Table F.8: unprotected house, R = 1.793e-5 per year.
+    zoned = zoned_engine.evaluate(zoned_input)
+    results["oracles"]["zoned_risk_annex_f_house"] = {
+        "expected": 1.793e-5,
+        "actual": zoned.zones[0].risk_total,
+        "match": abs(zoned.zones[0].risk_total - 1.793e-5) < 0.0015e-5
+        and zoned.protection_required is True,
     }
 
     print(json.dumps(results, indent=2, default=str))
