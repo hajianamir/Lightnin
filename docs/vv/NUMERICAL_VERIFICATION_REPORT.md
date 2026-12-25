@@ -1,6 +1,8 @@
 # Numerical Verification Report (Deliverable 11)
 
 **Current status:** NOT VERIFIED. This historical report is superseded for D-001/D-021 by `INDEPENDENT_AUDIT_2026-12-12.md` and the 2026-12-12 standards-source follow-up in `RELEASE_REPORT.md`. IEEE 80 is restricted to an AC grounding-fault screen, with lightning-surge use excluded; the IEC 62305-2 risk calculation remains partial/BLOCKED; D-019 Table C.2 is verified against the supplied copy.
+
+> **Reconciliation 2026-12-23 (RELEASE_REPORT §19):** the "IEC 62305-2 risk calculation remains partial/BLOCKED" statement above is historical. The zoned engine (C-29) now calculates every Table 3/Table 4 component for its declared scope (Annex F oracles), excluding Annex E, TWS credit and DOCX/PDF reporting by owner instruction; the two legacy risk endpoints remain partial by design (C-16/C-17, totals OUT OF SCOPE). Current states live in `CALCULATION_REGISTER.md` / `TRACEABILITY_MATRIX.md`; the overall verdict remains **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
 **Recorded:** 2026-12-12 (follow-up correction) · **Historical baseline commits:** baseline `120f205f20729a2044e1038442e371f184c5d75d`; remediation `b5e47c9`, `23beafe`, plus the release-candidate commit recorded in `RELEASE_REPORT.md`.
 
 ## 1. Method

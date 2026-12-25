@@ -19,6 +19,13 @@ _DEFAULT_CONNECTING_LEAD_M: float = 0.5
 _RULE1_NEARBY_DISTANCE_M: float = 10.0
 _RULE1_NEARBY_UW_FACTOR: float = 0.8
 _RULE1_CONSERVATIVE_UW_FACTOR: float = 0.5
+# IEC 61643-12 Annex F (informative) decoupling screening distance between a
+# Type 1 spark-gap SPD and the downstream SPD: ~10 m of cable (~1 uH/m, hence
+# ~10 uH). The normative IEC 61643-12 requirement is energy coordination of
+# the specific device pair; distance/inductor/manufacturer testing are ways
+# to achieve it. Secondary-corroborated 2026-12-23 (primary text not bundled
+# in this repository); distance alone does not verify pair coordination (D-037).
+_DECOUPLING_SCREEN_M: float = 10.0
 
 
 class SPDEntry(BaseModel):
@@ -29,6 +36,11 @@ class SPDEntry(BaseModel):
     - ``uc_volts`` (default ``275.0`` V): maximum continuous operating voltage label;
       validated ``> 0`` if provided.
     - ``installed_lpz_boundary`` (default ``"LPZ 0B / 1"``): installation zone label.
+    - ``decoupling_inductor_installed`` / ``manufacturer_energy_coordination_documented``
+      (both default ``False``): caller attestations that a decoupling inductor sits
+      between this Type 1 SPD and the downstream SPD, or that energy coordination of
+      this device pair is documented by the manufacturer. Strict booleans; an
+      attestation is never a measurement (D-037).
     """
 
     model_config = ConfigDict(allow_inf_nan=False)
@@ -43,6 +55,8 @@ class SPDEntry(BaseModel):
     installed_lpz_boundary: str = "LPZ 0B / 1"
     cable_length_to_downstream_m: float | None = None  # Required for Type 1 spark_gap [m]
     lead_length_m: float | None = None  # Connecting lead length L = L1 + L2 + L3 [m] (Figure C.3)
+    decoupling_inductor_installed: bool = False
+    manufacturer_energy_coordination_documented: bool = False
 
     @field_validator(
         "uc_volts",
@@ -57,6 +71,17 @@ class SPDEntry(BaseModel):
     def _reject_bool_numeric(cls, v):
         if isinstance(v, bool):
             raise ValueError("Boolean is not valid for numeric SPD parameter.")
+        return v
+
+    @field_validator(
+        "decoupling_inductor_installed",
+        "manufacturer_energy_coordination_documented",
+        mode="before",
+    )
+    @classmethod
+    def _require_strict_bool(cls, v):
+        if not isinstance(v, bool):
+            raise ValueError("Decoupling/coordination attestations must be strict booleans.")
         return v
 
     @model_validator(mode="after")
@@ -301,7 +326,10 @@ class SPDCoordinationEngine:
     IEC 62305-4:2024 Annex C.2.3 & IEC 61643-12 Multi-Stage SPD Coordination Engine.
 
     Implements:
-    - LPZ boundary presence & 10 m Type 1 spark-gap decoupling screening (IEC 61643-12)
+    - LPZ boundary presence & Type 1 spark-gap decoupling screening per IEC 61643-12
+      Annex F informative guidance (10 m / ~10 uH), with caller-attested alternatives
+      (decoupling inductor, manufacturer-documented pair coordination); distance
+      alone does not verify device-pair energy coordination (D-037)
     - Distance-dependent Rule 1 screen per IEC 62305-4:2024 Clause C.2.3.1.2 (<=10 m:
       U_p <= 0.8 U_w) and C.2.3.1.4 (>10 m: conservative U_p <= 0.5 U_w screen).
       When distance is omitted, the legacy conservative 0.5 U_w threshold is retained.
@@ -496,33 +524,67 @@ class SPDCoordinationEngine:
         else:
             details.append("Type 2 SPD installed at secondary power distribution board")
 
-        # Check 2: Inductive decoupling distance between Type 1 and Type 2 (kept unchanged per Step 2.6)
+        # Check 2: Decoupling between Type 1 and the downstream SPD (D-037).
+        # IEC 61643-12 requires energy coordination of the specific device pair;
+        # its Annex F gives ~10 m of cable (~1 uH/m) as informative decoupling
+        # guidance. A decoupling inductor or manufacturer-tested coordination
+        # for the pair are attested alternatives. Distance alone is a screen:
+        # it must not be reported as verified pair coordination.
         type1_entries = [s for s in spds if s.spd_class == "Type 1"]
         energy_coordinated = True
         for t1 in type1_entries:
+            if t1.manufacturer_energy_coordination_documented:
+                details.append(
+                    f"Type 1 SPD '{t1.id}': manufacturer energy-coordination documentation "
+                    "attested by the caller for this device pair; cable-length "
+                    "decoupling screen not applied."
+                )
+                continue
+            if t1.decoupling_inductor_installed:
+                details.append(
+                    f"Type 1 SPD '{t1.id}': decoupling inductor attested between the "
+                    "Type 1 SPD and the downstream SPD (caller attestation, "
+                    "not a measurement)."
+                )
+                continue
             if t1.technology == "spark_gap":
                 if t1.cable_length_to_downstream_m is None:
                     raise ValueError(
                         "Spark-gap Type 1 SPD requires cable_length_to_downstream_m for coordination."
                     )
-                if t1.cable_length_to_downstream_m < 10.0:
+                if t1.cable_length_to_downstream_m < _DECOUPLING_SCREEN_M:
                     warnings.append(
-                        f"Cable length between Type 1 spark gap and downstream SPD ({t1.cable_length_to_downstream_m}m) is less than 10m. "
-                        "Risk of premature MOV destruction before spark-gap fires without decoupling inductor."
+                        f"Cable length between Type 1 spark gap and downstream SPD "
+                        f"({t1.cable_length_to_downstream_m}m) is below the 10 m screening "
+                        "distance (IEC 61643-12 Annex F informative guidance, ~1 uH/m). "
+                        "The downstream MOV may absorb 10/350 uS energy before the spark gap "
+                        "fires. Provide >= 10 m cable, a decoupling inductor, a "
+                        "manufacturer-coordinated device pair, or a combined "
+                        "Type 1+2 SPD."
                     )
                     energy_coordinated = False
                 else:
                     details.append(
-                        f"Decoupling length ({t1.cable_length_to_downstream_m}m) satisfies energy coordination criteria"
+                        f"Decoupling screening: cable length "
+                        f"({t1.cable_length_to_downstream_m}m) meets the 10 m screening "
+                        "distance (IEC 61643-12 Annex F informative guidance). Distance "
+                        "alone does not verify energy coordination of the specific "
+                        "device pair; manufacturer coordination data governs."
                     )
             else:
                 if t1.cable_length_to_downstream_m is not None:
                     details.append(
-                        f"Decoupling length ({t1.cable_length_to_downstream_m}m) satisfies energy coordination criteria"
+                        f"Type 1 {t1.technology} SPD '{t1.id}': cable length "
+                        f"{t1.cable_length_to_downstream_m}m stated; no spark-gap "
+                        "decoupling screen applies. Energy coordination of the "
+                        "device pair is not verified by this screen."
                     )
                 else:
                     details.append(
-                        f"Type 1 {t1.technology} SPD '{t1.id}' satisfies energy coordination criteria"
+                        f"Type 1 {t1.technology} SPD '{t1.id}': no spark-gap decoupling "
+                        "screen applies (non-spark-gap technology). Energy coordination "
+                        "of the device pair is not verified by this screen; manufacturer "
+                        "coordination data governs."
                     )
 
         # Check 3: Clause C.2.3.1 Rule 1 on Type 1 entrance SPDs.

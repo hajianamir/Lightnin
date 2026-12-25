@@ -1,7 +1,7 @@
 {
   "assumptions_notes": [
     "Inspection frequencies follow IEC 62305-3:2024 §D.7.2.2 selectable defaults (1 yr visual / 3 yr complete); severe-weather (6 mo / 1 yr) and explosion-risk (1 yr / 1 yr) variants are NOT modelled — select them per the clause.",
-    "SPD quantities are placeholders pending a real spd_engine.py assessment (D-012).",
+    "SPD line items are not included in this takeoff: SPD counts and ratings depend on the coordination design at each service entrance/LPZ boundary and cannot be derived from building dimensions (D-012 follow-up, 2026-12-23). Assess SPDs with the SPD coordination endpoint before procurement; do not procure from this BOM.",
     "Conductor quantities include a 10 % (roof/down conductor) and 5 % (earth ring) waste allowance — an engineering practice heuristic, not an IEC requirement.",
     "Fastener quantities use Table D.1 fixing centres (1 000 mm for round solid conductors) (D-012: pre-fix 0.8 m pitch was unsourced)."
   ],
@@ -84,23 +84,9 @@
       "item_code": "EARTH-ROD-3M",
       "quantity": 4.0,
       "unit": "pcs"
-    },
-    {
-      "category": "spd",
-      "description": "Type 1 Spark Gap SPD (I_imp=25kA 10/350us) for main switchboard [PLACEHOLDER quantity — coordinate via spd_engine.py]",
-      "item_code": "SPD-T1-25KA",
-      "quantity": 1.0,
-      "unit": "sets"
-    },
-    {
-      "category": "spd",
-      "description": "Type 2 Varistor SPD (I_n=20kA, I_max=40kA 8/20us) for sub-boards [PLACEHOLDER quantity — coordinate via spd_engine.py]",
-      "item_code": "SPD-T2-40KA",
-      "quantity": 2.0,
-      "unit": "sets"
     }
   ],
   "lps_class": "I",
   "project_name": "Test",
-  "total_components_count": 9
+  "total_components_count": 7
 }

@@ -247,3 +247,35 @@ The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEE
 - **Local gates:** ruff check and format (114 files); configured mypy (7 files); pytest **1571 passed, 2 skipped, 1 xfailed**; Vitest **13 passed** (3 files); `tsc && vite build` succeeded; `bench_core.py --iterations 200` exit 0; GUI e2e **44 of 44 passed** in a real Chromium (`@sparticuz/chromium` fallback). Reverting only `App.tsx` to the pre-fix state made exactly the three D-036 browser checks fail (clearance sum 1.1 instead of 1.5; no stale banner; no STALE marker), then they passed again after restoring the fix.
 
 The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.
+
+## 19. Remaining open works remediated except the owner-excluded scope (2026-12-23)
+
+**Base:** `508a607` (main; merge of PR #36 carrying §17/§18). Owner instruction for this pass: remediate every still-open item *except* (a) Annex E surroundings, TWS credit and DOCX/PDF reporting in the zoned engine, and (b) flat-strip earthing (NOT CALCULABLE), IEEE 80 lightning-surge use (OUT OF SCOPE), and product-specific ratings (manufacturer data). Those exclusions are unchanged, and they still preclude any VERIFIED verdict.
+
+**Remote CI evidence (supersedes §18's "remote CI has not run"):** run `51652263660` on the §17/§18 PR branch and run `51652716463` on main (`508a607`) both completed **success** — jobs `gui-e2e`, `python-tests`, `frontend-build`, `release-gate` all success (checked via the GitHub API on 2026-12-23). CI for *this* §19 change set has not run yet.
+
+### Code fixes
+
+- **D-037 — SPD decoupling screen no longer over-claims pair coordination** (`spd_coordination.py`). Web research (RESEARCH_BIBLIOGRAPHY W4) shows IEC 61643-12's normative rule is energy coordination of the specific device pair, with ~10 m cable (~1 µH/m) as informative Annex F screening guidance. The engine now: accepts two strict-boolean caller attestations (`decoupling_inductor_installed`, `manufacturer_energy_coordination_documented`) as satisfying the screen; reports a met 10 m distance as a passed *screen* without claiming pair verification; states plainly for non-spark-gap Type 1 SPDs that coordination is not verified by this screen; and lists the alternatives in the < 10 m warning. Primary IEC 61643-12 text remains unbundled, so this stays a disclosed screen, not a clause-verified claim.
+- **D-012 follow-up — invented BOM SPD quantities removed** (`bom_engine.py`). The takeoff emitted fixed counts (1× Type 1 "25 kA" + 2× Type 2 "40 kA") that cannot be derived from its inputs. SPD line items are now excluded entirely and the exclusion is disclosed in `assumptions_notes` ("do not procure from this BOM"); item count for a given project drops accordingly (9 → 7 in the pinned fixtures). Characterization baselines regenerated with the generator script (`bom_lifecycle.json`, `spd_coordination.json` only).
+
+### §5 backlog items 5–10 — disposition
+
+5. **IEC 62305-4 Table A.4 steel-column rows:** already implemented in `lemp_engine.py`; verified 2026-12-23 against the bundled IEC 62305-4:2024 HTML (Cu/Al and steel formulas for both frequency rows, Notes a–c) and corroborated by W5. Tests `test_05` (first-positive steel reduces SF) and `test_06` (subsequent-stroke steel SF = 12.56 dB at w = 2 m) pin both rows. **Closed — backlog was stale.**
+6. **IEC 61643-12 10 m decoupling provenance:** researched (W4); implemented as the D-037 screen above. **Closed as a disclosed screen.**
+7. **`max_temp` provenance:** IEC 62305-1:2024 Table D.2 extracted from the bundled HTML — it contains only ρ₀/α/γ/C_w, no maximum-temperature column (Table D.3 gives rises). No hardcoded 300/200/400/500 °C defaults remain anywhere in the engines (grep-verified); absolute limits are caller-supplied project criteria (D-008/D-025). **Closed.**
+8. **IFC upload hardening:** already enforced — `MAX_IFC_UPLOAD_BYTES` (10 MiB, read-capped) plus importer complexity limits, covered by `tests/test_ifc_upload_limits.py`. **Closed — backlog was stale.**
+9. **UQ worker-thread offload:** explicitly optional in §5; measured latencies are sub-millisecond at benchmark scale and the 1 500-sample GUI run completes inside the e2e budget (`BENCHMARKS.md`). **Deferred by design; not a correctness gap.**
+10. **e2e expansion:** project-wizard flows and DOCX/PDF byte-signature assertions are already in `tests/e2e/gui_e2e.mjs` (44 checks, §18). **Closed.**
+
+### Verified-in-place items (no further code change is possible or needed)
+
+- **Declared inputs not verified:** the zoned result already carries `scope_note` ("Results follow from declared inputs that this software does not verify…") plus per-note disclosures, and the GUI preset renders the full JSON. Software cannot verify site-declared inputs; the disclosure is the remediation and it is present on every response.
+- **Legacy risk endpoints (C-16/C-17):** partial by design and scoped OUT OF SCOPE for totals in the registers; the zoned endpoint supersedes them for complete Table 3/4 results. Unchanged.
+- **Independent review:** W4–W6 web corroboration was added to the bibliography. That is research evidence, **not** an independent-party review, and none has taken place. This item remains open in the only honest sense: it cannot be closed from inside the project.
+
+### Local gates for this change set
+
+ruff check and format (114 files); configured mypy (7 source files); pytest **1580 passed, 2 skipped, 1 xfailed**; Vitest **13 passed** (3 files); `tsc && vite build` succeeded; `bench_core.py --iterations 200` exit 0; GUI e2e **44 of 44 passed**. Mutation check: reverting `spd_coordination.py` and `bom_engine.py` (each alone) makes the new D-037/BOM tests fail; restoring them passes.
+
+The release decision is unchanged: **NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE**.

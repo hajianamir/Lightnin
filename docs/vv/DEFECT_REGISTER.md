@@ -524,6 +524,20 @@ gap · **S4** cosmetic/process.
 
 ---
 
+## D-037 — SPD decoupling check over-claimed pair energy coordination; no inductor/manufacturer path
+
+| Field | Value |
+|---|---|
+| Severity | S3 (false assurance that a cascaded SPD pair is energy-coordinated) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §19 |
+| File | `services/calculation-engine/aegislps_engine/spd_coordination.py` |
+| Finding | Check 2 reported "satisfies energy coordination criteria" for any cable length ≥ 10 m and for *every* non-spark-gap Type 1 SPD regardless of length, and offered no way to represent the standard decoupling alternatives (decoupling inductor, manufacturer-tested coordinated pair): a spark-gap Type 1 with an inductor but < 10 m cable was still failed. |
+| Evidence | Web research 2026-12-23 (RESEARCH_BIBLIOGRAPHY W4): IEC 61643-12's normative requirement is energy coordination of the specific device pair (its Annex F gives ~10 m of cable, ~1 µH/m, as informative decoupling guidance); ≥ 10 m alone does not verify coordination, and < 10 m with an inductor or a combined/coordinated pair can be compliant. Primary IEC 61643-12 text is not bundled in this repository, so this remains a screening rule, not a clause-verified claim. |
+| Disposition | Two strict-boolean caller attestations (`decoupling_inductor_installed`, `manufacturer_energy_coordination_documented`) now satisfy the screen; the ≥ 10 m branch reports a met screening distance without claiming pair verification; non-spark-gap Type 1 entries state coordination is not verified by this screen. The < 10 m warning now lists the alternatives. |
+| Verification | `test_spd_coordination_annex_c.py` §2 (6 tests incl. strict-bool rejection); reverting `spd_coordination.py` alone fails them. |
+
+---
+
 ## Log of new findings
 
 _(append chronologically; each entry gets a D-xxx ID above)_
@@ -553,5 +567,8 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-23: D-023…D-028, D-034 and D-035 filed from the independent audit's eight findings and fixed. D-029…D-033 were found while matching the IEC 62305-2 Annex F case studies and fixed. D-036 filed, OPEN.
 - 2026-12-23: **D-036 FIXED** — wizard runs use explicit inputs, results carry their input set and show a stale banner/marker after any edit; browser checks added and shown to fail without the fix.
 - 2026-12-23: **D-033 owner-confirmed** — the corrected low-row L_T = 10⁻² / L_D = 10⁻¹ reading was confirmed against printed p. 73.
+- 2026-12-23: **D-037 filed and FIXED** — SPD decoupling screen no longer claims device-pair energy coordination from cable length alone; inductor/manufacturer attestations added (RELEASE_REPORT §19).
+- 2026-12-23: **D-012 follow-up** — BOM no longer emits invented SPD placeholder line items; excluded and disclosed instead (RELEASE_REPORT §19).
+- 2026-12-23: **RELEASE_REPORT §5 backlog items 5–10 reconciled** — steel Table A.4 implemented+tested, decoupling provenance researched (D-037), max_temp provenance resolved from IEC 62305-1 Table D.2 (no limit column exists), IFC upload limits already enforced, UQ offload not required at measured latencies, e2e wizard/download coverage already present (RELEASE_REPORT §19). Remote CI on the merged change set (`508a607`) verified green.
 - 2026-12-23: **D-002** — every Table 3 component (L1 and L2) and Table 4 frequency is now calculated by `zoned_risk.py` from explicit inputs and matches the Annex F house, office and hospital tables. The two older endpoints stay partial and still withhold total R1.
 - 2026-12-23: **D-019** low-loss L_T/L_D superseded by D-033; the other Table C.2 cells were re-checked against the HTML and are unchanged.

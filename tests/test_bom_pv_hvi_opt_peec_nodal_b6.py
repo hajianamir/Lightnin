@@ -102,7 +102,10 @@ def test_a2_bom_validates_lps_class():
         # 10 ohm is the Figure-5 exemption criterion (§5.4.2.2), not a pass/fail
         assert "§5.4.2.2" in res.inspection_schedule[2].clause
         assert "NOT a universal pass/fail limit" in res.inspection_schedule[2].criterion
-        assert any("placeholder" in n.lower() for n in res.assumptions_notes)
+        # D-012 follow-up (2026-12-23): no invented SPD quantities in the BOM;
+        # the exclusion itself is disclosed instead of a placeholder item.
+        assert any("SPD line items are not included" in n for n in res.assumptions_notes)
+        assert not any(item.category == "spd" for item in res.items)
         assert not any("Table E.2" in n or "§E.7" in n for n in res.assumptions_notes)
 
 
@@ -121,7 +124,8 @@ def test_a3_bom_validates_dimensions_and_project_name():
             eng.generate_project_bom(bad_name, "I", 30.0, 20.0, 15.0, 4, 4)  # type: ignore[arg-type]
 
     res = eng.generate_project_bom("Substation A", "II", 25.0, 15.0, 10.0, 4, 4)
-    assert res.total_components_count == 9
+    # 7 = 9 - 2 invented SPD items removed (D-012 follow-up, 2026-12-23).
+    assert res.total_components_count == 7
 
 
 def test_a4_generate_bom_route_requires_all_fields():
@@ -152,7 +156,8 @@ def test_a4_generate_bom_route_requires_all_fields():
         },
     )
     assert resp_ok.status_code == 200
-    assert resp_ok.json()["total_components_count"] == 9
+    # 7 distinct items (D-012 follow-up removed 2 invented SPD items).
+    assert resp_ok.json()["total_components_count"] == 7
 
 
 # ===========================================================================

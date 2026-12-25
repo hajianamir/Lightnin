@@ -24,7 +24,9 @@ def _require_positive_int(name: str, val: Any) -> int:
 
 
 class BOMItem(BaseModel):
-    category: str  # air_termination, down_conductor, earthing, spd, fasteners
+    category: (
+        str  # air_termination, down_conductor, earthing, fasteners (no "spd": see D-012 follow-up)
+    )
     item_code: str
     description: str
     quantity: float
@@ -47,7 +49,7 @@ class ProjectBOMResult(BaseModel):
     total_components_count: int
     assumptions_notes: list[str] = Field(default_factory=list)
     """Disclosures of every heuristic/placeholder quantity in this takeoff
-    (D-012: SPD counts, waste allowances, fastener pitch basis)."""
+    (D-012: excluded SPD line items, waste allowances, fastener pitch basis)."""
 
 
 class BOMAndLifecycleEngine:
@@ -157,29 +159,15 @@ class BOMAndLifecycleEngine:
             )
         )
 
-        # 4. SPDs — PLACEHOLDER quantities (D-012): spd_engine.py is the
-        # standards authority for SPD selection/coordination; these takeoff
-        # counts are indicative only until wired to a real SPD assessment.
-        items.append(
-            BOMItem(
-                category="spd",
-                item_code="SPD-T1-25KA",
-                description="Type 1 Spark Gap SPD (I_imp=25kA 10/350us) for main switchboard "
-                "[PLACEHOLDER quantity — coordinate via spd_engine.py]",
-                quantity=1.0,
-                unit="sets",
-            )
-        )
-        items.append(
-            BOMItem(
-                category="spd",
-                item_code="SPD-T2-40KA",
-                description="Type 2 Varistor SPD (I_n=20kA, I_max=40kA 8/20us) for sub-boards "
-                "[PLACEHOLDER quantity — coordinate via spd_engine.py]",
-                quantity=2.0,
-                unit="sets",
-            )
-        )
+        # 4. SPDs — deliberately NOT line items (D-012 follow-up, 2026-12-23):
+        # SPD counts/ratings depend on the coordination design at each service
+        # entrance and LPZ boundary and cannot be derived from this takeoff's
+        # inputs (name, class, dimensions, rod/down-conductor counts). The
+        # previous build emitted fixed invented counts (1x Type 1 + 2x Type 2
+        # with example ratings); a labelled placeholder is still an invented
+        # quantity in a bill of materials, so the items are excluded and the
+        # exclusion is disclosed in assumptions_notes. Use the SPD
+        # coordination assessment (spd_coordination endpoint) for selection.
 
         # Periodic inspection — IEC 62305-3:2024 §D.7.2.2 (D-012: the pre-fix
         # build cited a fabricated "Table E.2" with class-dependent 1/2 and 2/4
@@ -231,7 +219,11 @@ class BOMAndLifecycleEngine:
             "Inspection frequencies follow IEC 62305-3:2024 §D.7.2.2 selectable defaults "
             "(1 yr visual / 3 yr complete); severe-weather (6 mo / 1 yr) and explosion-risk "
             "(1 yr / 1 yr) variants are NOT modelled — select them per the clause.",
-            "SPD quantities are placeholders pending a real spd_engine.py assessment (D-012).",
+            "SPD line items are not included in this takeoff: SPD counts and ratings "
+            "depend on the coordination design at each service entrance/LPZ boundary "
+            "and cannot be derived from building dimensions (D-012 follow-up, "
+            "2026-12-23). Assess SPDs with the SPD coordination endpoint before "
+            "procurement; do not procure from this BOM.",
             "Conductor quantities include a 10 % (roof/down conductor) and 5 % (earth ring) "
             "waste allowance — an engineering practice heuristic, not an IEC requirement.",
             "Fastener quantities use Table D.1 fixing centres (1 000 mm for round solid "
