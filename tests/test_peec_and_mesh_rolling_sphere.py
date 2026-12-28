@@ -165,6 +165,38 @@ def test_conductor_adiabatic_heating_and_lorentz_force():
     assert res_limited.recommended_fastener_spacing_m is not None
 
 
+def test_f04_table_d3_steel_rows_reproduced_by_eq_d7():
+    """Audit F-04 REFUTED by recomputation (2026-12-26): the audit claimed the
+    engine's steel constants cannot reproduce IEC 62305-1 Table D.3 (211 K at
+    25 mm^2 / 2.5 MJ/ohm; 912 K at 16 mm^2 / 10 MJ/ohm). Independent Eq. (D.7)
+    evaluation with Table D.2 steel constants (rho_0 = 120e-9, alpha = 6.5e-3,
+    gamma = 7700, C_w = 469) gives exactly the printed rises, and the engine
+    agrees. The audit's 56 K figure is the COPPER row at 25 mm^2. These rows
+    pin the steel constants so the claim stays refuted-or-caught either way.
+    (Class II W/R = 5.6 MJ/ohm at 25 mm^2 -> 911.7 K, also pinned.)"""
+    cases = [
+        # (cross_section_mm2, lps_class, printed rise K)
+        (25.0, "III", 211.0),
+        (25.0, "II", 912.0),
+        (16.0, "III", 1114.0),
+    ]
+    w_over_r = {"II": 5.6e6, "III": 2.5e6}
+    for q_mm2, lps_class, printed_k in cases:
+        q_m2 = q_mm2 * 1e-6
+        exponent = (w_over_r[lps_class] * 6.5e-3 * 120e-9) / ((q_m2**2) * 7700.0 * 469.0)
+        expected_rise = (1.0 / 6.5e-3) * (math.exp(exponent) - 1.0)
+        assert expected_rise == pytest.approx(printed_k, abs=1.0)
+
+        res = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+            ConductorThermalProperties(
+                material="steel", cross_section_mm2=q_mm2, initial_temperature_c=20.0
+            ),
+            lps_class=lps_class,
+            parallel_conductor_spacing_m=0.1,
+        )
+        assert res.adiabatic_temp_rise_delta_theta_k == pytest.approx(expected_rise, abs=0.05)
+
+
 def test_fastener_pitch_never_exceeds_holder_capacity():
     """D-025: pitch <= F_holder / (F/L); the former 0.2 m floor raised it 16-fold."""
     props = ConductorThermalProperties(material="copper", cross_section_mm2=50.0)

@@ -181,6 +181,14 @@ def test_05_steel_w2m_rc5mm_first_positive_reduces_sf():
     assert res_steel.shielding_factor_db < res_copper.shielding_factor_db
     assert res_steel.grid_shielding_factor_kms > res_copper.grid_shielding_factor_kms
 
+    # Audit F-10.3: pin the Table A.4 steel row (18e-6 term, mu_r ~ 200) against
+    # its closed form so a mutation of the constant cannot pass silently
+    # (mutation 18e-6 -> 1.8e-6 shifts SF by approx 2 dB at r_c = 5 mm).
+    steel_sf_closed_form = 20.0 * math.log10(
+        (8.5 / 2.0) / math.sqrt(1.0 + 18.0e-6 / (0.005 * 0.005))
+    )
+    assert res_steel.shielding_factor_db == pytest.approx(steel_sf_closed_form, abs=0.01)
+
 
 def test_06_steel_w2m_subsequent_stroke():
     """6. Steel, w_m = 2 m, subsequent stroke (1 MHz): SF = 12.56 dB, K = 0.2353."""

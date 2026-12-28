@@ -248,7 +248,9 @@ def test_no_zero_by_flag_path():
 
 
 def test_formula_trace_contains_equations_and_substituted_numbers():
-    """5.8: formula_trace is non-empty and records equations and substituted numbers for V(1) and V(2)."""
+    """5.8 (audit F-01 update): formula_trace records equations and substituted
+    numbers for the declared touch-feet and step-stride endpoints, plus the
+    declared-convention coincidence disclosure under the defaults."""
     engine = TouchStepEngine()
     res = engine.evaluate(
         TouchStepAssessmentInput(
@@ -259,18 +261,31 @@ def test_formula_trace_contains_equations_and_substituted_numbers():
     )
     assert len(res.formula_trace) > 0
 
-    v1_lines = [line for line in res.formula_trace if line.startswith("V(1)")]
-    v2_lines = [line for line in res.formula_trace if line.startswith("V(2)")]
+    # Touch-feet potential V(1) with substituted numbers (GPR=10000, r_e=2).
+    v1_lines = [line for line in res.formula_trace if line.startswith("V(1) = GPR")]
     assert len(v1_lines) == 1
-    assert len(v2_lines) == 1
-
     assert "10000.00" in v1_lines[0]
     assert "2.0000" in v1_lines[0]
     assert "6666.67" in v1_lines[0]
 
-    assert "10000.00" in v2_lines[0]
-    assert "2.0000" in v2_lines[0]
-    assert "5000.00" in v2_lines[0]
+    # Step stride endpoints V(0) and V(1).
+    stride_lines = [line for line in res.formula_trace if "stride endpoints" in line]
+    assert len(stride_lines) == 1
+    assert "10000.00" in stride_lines[0]
+    assert "6666.67" in stride_lines[0]
+
+    # Both prospective values with substituted numbers.
+    touch_lines = [line for line in res.formula_trace if line.startswith("U_touch,prosp")]
+    step_lines = [line for line in res.formula_trace if line.startswith("U_step,prosp")]
+    assert len(touch_lines) == 1
+    assert len(step_lines) == 1
+    assert "3333.33" in touch_lines[0]
+    assert "3333.33" in step_lines[0]
+
+    # Defaults: feet 1 m + stride from the surface coincide on a hemisphere;
+    # the trace must disclose this rather than present two aliased numbers.
+    coincidence = [line for line in res.formula_trace if "Declared-convention coincidence" in line]
+    assert len(coincidence) == 1
 
 
 def test_step_voltage_is_maximum_1m_difference_beginning_at_perimeter():
@@ -415,3 +430,99 @@ def test_cs_lower_clamp_note_mechanism():
     # Normal values pass through untouched with no note.
     assert TouchStepEngine._clamp_cs(0.7, 100.0, 3000.0, 0.1) == (0.7, None)
     assert TouchStepEngine._clamp_cs(1.0, 100.0, 100.0, 0.1) == (1.0, None)
+
+
+def test_f01_declared_conventions_make_touch_and_step_distinct():
+    """Audit F-01: touch/step are computed from their own declared endpoints,
+    not aliased. Hemisphere oracle GPR=10000, r_e=2: V(x)=10000*2/(2+x).
+    Touch feet at 1 m: 10000 - V(1) = 3333.33. Step stride [3,4] m:
+    V(3)-V(4) = 4000 - 3333.33 = 666.67 (audit's independent check class)."""
+    engine = TouchStepEngine()
+    res = engine.evaluate(
+        TouchStepAssessmentInput(
+            **_BASE_TS_KWARGS,
+            earth_potential_rise_v=10000.0,
+            electrode_equivalent_radius_m=2.0,
+            step_stride_start_m=3.0,
+        )
+    )
+    assert res.prospective_touch_voltage_v == pytest.approx(3333.3, abs=0.1)
+    assert res.prospective_step_voltage_v == pytest.approx(666.7, abs=0.1)
+    assert res.prospective_step_voltage_v != res.prospective_touch_voltage_v
+    assert "3" in res.prospective_step_basis
+    # Non-default conventions: no coincidence disclosure line.
+    assert not any("Declared-convention coincidence" in line for line in res.formula_trace)
+
+
+def test_f01_gpr_computed_from_fault_current_and_resistance():
+    """Audit F-01: GPR = I * R_earth path. 500 A * 20 ohm = 10000 V; same
+    prospective values as the declared-GPR oracle above."""
+    engine = TouchStepEngine()
+    res = engine.evaluate(
+        TouchStepAssessmentInput(
+            **_BASE_TS_KWARGS,
+            fault_current_a=500.0,
+            earth_resistance_ohm=20.0,
+            electrode_equivalent_radius_m=2.0,
+        )
+    )
+    assert res.gpr_source == "computed_I_times_R"
+    assert res.prospective_touch_voltage_v == pytest.approx(3333.3, abs=0.1)
+
+
+def test_f01_declared_gpr_wins_and_ir_crosscheck_disclosed():
+    """Both paths supplied: declared GPR used, I*R disclosed, no silent pick."""
+    engine = TouchStepEngine()
+    res = engine.evaluate(
+        TouchStepAssessmentInput(
+            **_BASE_TS_KWARGS,
+            earth_potential_rise_v=10000.0,
+            fault_current_a=500.0,
+            earth_resistance_ohm=10.0,
+            electrode_equivalent_radius_m=2.0,
+        )
+    )
+    assert res.gpr_source == "declared_input"
+    assert res.prospective_touch_voltage_v == pytest.approx(3333.3, abs=0.1)
+    assert any("Cross-check" in line and "5000" in line for line in res.formula_trace)
+
+
+def test_f01_incomplete_gpr_paths_rejected():
+    """Neither GPR nor the full I/R pair: rejected, never a silent zero."""
+    with pytest.raises(ValueError, match="fault_current_a"):
+        TouchStepAssessmentInput(
+            **_BASE_TS_KWARGS,
+            fault_current_a=500.0,
+            electrode_equivalent_radius_m=2.0,
+        )
+
+
+def test_f08_cs_applicability_flag_distinguishes_cap_from_evaluation():
+    """Audit F-08: rho_s < rho -> Eq. (27) inapplicable per IEEE 80 Cl. 7.4;
+    reported C_s = 1.0 must be flagged as the cap, not an evaluation."""
+    engine = TouchStepEngine()
+    capped_kwargs = {
+        **_BASE_TS_KWARGS,
+        "surface_layer_material": "concrete",
+        "surface_layer_resistivity_ohm_m": 50.0,
+        "surface_layer_thickness_m": 0.1,
+        "earth_potential_rise_v": 1000.0,
+        "electrode_equivalent_radius_m": 1.0,
+    }
+    capped = engine.evaluate(TouchStepAssessmentInput(**capped_kwargs))
+    assert capped.cs_eq27_applicable is False
+    assert capped.surface_derating_factor_cs == 1.0
+    assert capped.cs_clamp_note is not None
+    assert any("cs_eq27_applicable = False" in line for line in capped.formula_trace)
+
+    evaluated_kwargs = {
+        **_BASE_TS_KWARGS,
+        "surface_layer_material": "gravel_5cm",
+        "surface_layer_resistivity_ohm_m": 3000.0,
+        "surface_layer_thickness_m": 0.1,
+        "earth_potential_rise_v": 1000.0,
+        "electrode_equivalent_radius_m": 1.0,
+    }
+    evaluated = engine.evaluate(TouchStepAssessmentInput(**evaluated_kwargs))
+    assert evaluated.cs_eq27_applicable is True
+    assert evaluated.surface_derating_factor_cs < 1.0

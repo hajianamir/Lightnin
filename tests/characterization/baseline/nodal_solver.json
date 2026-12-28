@@ -2,6 +2,14 @@
   "condition_number_estimate": 14.5563153,
   "conservation_residual_a": 2.66453526e-15,
   "converged": true,
+  "earth_boundary_modes": {
+    "n2": "dirichlet_zero_volt",
+    "n3": "dirichlet_zero_volt"
+  },
+  "earth_node_potentials_v": {
+    "n2": 0.0,
+    "n3": 0.0
+  },
   "kc_factors": {
     "s1": 0.596333827,
     "s2": 0.403666173
@@ -22,6 +30,7 @@
   },
   "total_earth_current_a": 100000.0,
   "warnings": [
-    "Approximation: Single-frequency equivalent impedance model; unverified transient response."
+    "Approximation: Single-frequency equivalent impedance model; unverified transient response.",
+    "Earth node(s) ['n2', 'n3'] held at 0 V (ideal-earth Dirichlet boundary): node_potentials are relative to that ideal earth and are NOT a physical ground-potential rise. Declare grounding_impedance_ohm on the earth node(s) for physical potentials (audit F-07)."
   ]
 }

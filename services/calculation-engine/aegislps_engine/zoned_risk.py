@@ -11,12 +11,20 @@ surroundings) have no default and must be stated.
 
 Deliberate conservative simplifications:
 
-- P_TWS = 1: thunderstorm warning systems are not credited here.
+- P_TWS is credited per zone only when IEC 62793 compliance, activated
+  protective actions, sufficient lead time and complete FTWR/POD/lead-time
+  data are all declared, and an LPS (or bonded natural LPS) is present
+  (Annex B.1, B.2 NOTE 2); otherwise P_TWS = 1.
 - P_e is not reduced by explosive-atmosphere presence (B.12 NOTE 2 is optional).
 - R_M and R_Z are added in full although they can overlap (6.3.1 NOTE 2).
 
-Not covered: Annex E damage to the surroundings (no verdict is issued when it is
-declared possible), graphical collection areas for complex shapes (A.2.1.3) and
+Annex E damage to the surroundings is evaluated when
+``surroundings_can_be_endangered`` is true AND a ``SurroundingsInput``
+declaration is supplied (Tables E.1-E.4, governing-zone probability envelope,
+disclosed in the result). When endangerment is declared without that input,
+no surroundings verdict is issued and the assessment stays INCOMPLETE.
+
+Not covered: graphical collection areas for complex shapes (A.2.1.3) and
 unbonded metallic pipes (6.2.3 NOTE 2).
 """
 
@@ -40,6 +48,7 @@ from aegislps_engine.risk_factors import (
     p_ms,
     p_person_exposure,
     p_spd_for_lpl,
+    p_tws,
     p_u,
     p_v,
     p_w,
@@ -302,6 +311,22 @@ class RiskZone(_Strict):
     """t_e; 8 760 h when unknown (B.12 NOTE 1)."""
     tolerable_frequency_ft: float | None = Field(default=None, gt=0.0)
     """F_T chosen by the owner (Clause 9.3); no F verdict without it."""
+    # --- Thunderstorm warning system (Annex B.1); credited only when every
+    # condition below is declared AND an LPS/natural LPS is present.
+    has_tws: bool = False
+    """A thunderstorm warning system (TWS) protects people in this zone."""
+    tws_failure_to_warn_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    """Manufacturer FTWR; required together with POD and lead time for credit."""
+    tws_probability_of_detection: float | None = Field(default=None, ge=0.0, le=1.0)
+    """Manufacturer probability of detection; required with FTWR and lead time."""
+    tws_pod_lead_time_min: float | None = Field(default=None, gt=0.0)
+    """Manufacturer lead time (min); required with FTWR and POD."""
+    tws_complies_with_iec_62793: bool = False
+    """Attested: the TWS complies with IEC 62793."""
+    tws_protective_actions_activated: bool = False
+    """Attested: applicable protective actions are activated on warning."""
+    tws_lead_time_sufficient: bool = False
+    """Attested: the lead time is sufficient for those actions."""
 
     @model_validator(mode="after")
     def _check(self) -> "RiskZone":
@@ -325,6 +350,160 @@ class RiskZone(_Strict):
         return self
 
 
+SurroundingsScenario = Literal[
+    "explosion_overpressure",
+    "thermal_flux",
+    "toxic_fumes",
+    "soil_pollution",
+    "water_pollution",
+    "radioactive_material",
+]
+
+# Table E.2: t_zE / 8760 by type of surrounding (mixed environments: highest applies).
+_SURROUNDINGS_TZE_RATIO: dict[str, float] = {
+    "working_site": 0.25,
+    "working_site_multi_shift": 1.0,
+    "structures_open_to_public": 0.5,
+    "activity_zones": 0.75,
+    "residences": 1.0,
+    "roads": 1.0,
+    "railways": 0.25,
+    "inland_waterways": 0.1,
+    "pedestrian_ways": 0.75,
+    "open_grounds_infrequent": 0.25,
+    "infrequent_areas": 0.25,
+    "normal_frequent_areas": 0.5,
+    "sporadic_attendance": 0.1,
+}
+
+# Table E.3 (loss L1): (L_F1E, L_O1E) remaining inside / spreading outside the site fence.
+_TABLE_E3_LOSS_L1: dict[str, dict[str, tuple[float, float]]] = {
+    "explosion_overpressure": {"inside_fence": (0.25, 0.025), "outside_fence": (0.5, 0.05)},
+    "thermal_flux": {"inside_fence": (0.05, 0.005), "outside_fence": (0.1, 0.01)},
+    "toxic_fumes": {"inside_fence": (0.1, 0.01), "outside_fence": (1.0, 0.1)},
+    "soil_pollution": {"inside_fence": (0.1, 0.01), "outside_fence": (0.5, 0.05)},
+    "water_pollution": {"inside_fence": (0.25, 0.025), "outside_fence": (2.5, 0.25)},
+    "radioactive_material": {"inside_fence": (0.5, 0.05), "outside_fence": (5.0, 0.5)},
+}
+
+# Table E.4 (loss L2): (L_F2E, L_O2E) by scenario.
+_TABLE_E4_LOSS_L2: dict[str, tuple[float, float]] = {
+    "explosion_overpressure": (0.5, 0.05),
+    "thermal_flux": (0.1, 0.01),
+    "toxic_fumes": (0.5, 0.05),
+    "soil_pollution": (0.2, 0.02),
+    "water_pollution": (0.5, 0.05),
+    "radioactive_material": (1.0, 0.1),
+}
+
+
+class SurroundingsInput(_Strict):
+    """Annex E declaration for damage to the surroundings (Tables E.1-E.4).
+
+    Required when ``surroundings_can_be_endangered`` is true for a complete
+    assessment. Scenarios and losses come from Tables E.3/E.4 unless explicit
+    overrides (detailed investigation) are declared with a basis. When a
+    scenario is not justified, state None for it: its losses are then zero
+    (Annex E.2: "When a scenario does not justify a component then this
+    component should be taken equal to zero").
+    """
+
+    environment: Literal[
+        "working_site",
+        "working_site_multi_shift",
+        "structures_open_to_public",
+        "activity_zones",
+        "residences",
+        "roads",
+        "railways",
+        "inland_waterways",
+        "pedestrian_ways",
+        "open_grounds_infrequent",
+        "infrequent_areas",
+        "normal_frequent_areas",
+        "sporadic_attendance",
+    ]
+    """Table E.2 surrounding type; use the highest ratio for mixed environments."""
+    l1_scenario: SurroundingsScenario | None = None
+    """Table E.3 scenario for loss L1; None: no L1 surroundings scenario."""
+    l1_spread: Literal["inside_fence", "outside_fence"] | None = None
+    """Whether the L1 environmental risk stays inside the site fence (Table E.3)."""
+    l2_scenario: SurroundingsScenario | None = None
+    """Table E.4 scenario for loss L2; None: no L2 surroundings scenario."""
+    l_f1e_override: float | None = Field(default=None, ge=0.0)
+    """Project-specific L_F1E replacing Table E.3 (detailed investigation)."""
+    l_o1e_override: float | None = Field(default=None, ge=0.0)
+    """Project-specific L_O1E replacing Table E.3."""
+    l_f2e_override: float | None = Field(default=None, ge=0.0)
+    """Project-specific L_F2E replacing Table E.4."""
+    l_o2e_override: float | None = Field(default=None, ge=0.0)
+    """Project-specific L_O2E replacing Table E.4."""
+    loss_override_basis: str | None = Field(default=None, min_length=1)
+    """Required together with any override above (detailed-investigation basis)."""
+    internal_failure_endangers_surroundings: bool = False
+    """Table E.1 footnote a: R_C1E/R_M1E/R_W1E/R_Z1E justified (explosion risk,
+    hospitals, or equivalent life-endangering failure scenarios)."""
+    internal_failure_physical_damage_surroundings: bool = False
+    """Table E.1 footnote b: R_C2E/R_M2E/R_W2E/R_Z2E justified (mainly explosion risk)."""
+
+    @model_validator(mode="after")
+    def _check(self) -> "SurroundingsInput":
+        if (self.l1_scenario is None) != (self.l1_spread is None):
+            raise ValueError("l1_scenario and l1_spread must be given together.")
+        overrides = (
+            self.l_f1e_override,
+            self.l_o1e_override,
+            self.l_f2e_override,
+            self.l_o2e_override,
+        )
+        if any(value is not None for value in overrides) and self.loss_override_basis is None:
+            raise ValueError(
+                "loss_override_basis is required when any Annex E loss override is given."
+            )
+        if self.loss_override_basis is not None and not any(
+            value is not None for value in overrides
+        ):
+            raise ValueError("loss_override_basis without any loss override is meaningless.")
+        if (
+            self.l1_scenario is None
+            and self.l2_scenario is None
+            and not any(value is not None for value in overrides)
+        ):
+            raise ValueError(
+                "surroundings declaration states no L1/L2 scenario and no loss override; "
+                "state the justified scenario(s) or declare the surroundings not at risk "
+                "via surroundings_can_be_endangered."
+            )
+        return self
+
+    @property
+    def p_pe(self) -> float:
+        """P_PE = t_zE / 8760 (Eq. E.3) from the Table E.2 environment."""
+        return _SURROUNDINGS_TZE_RATIO[self.environment]
+
+    def loss_values(self) -> dict[str, float]:
+        """Resolved (L_F1E, L_O1E, L_F2E, L_O2E); Table E.3/E.4 or overrides; 0 if unjustified."""
+        if self.l1_scenario is not None:
+            if self.l1_spread is None:  # enforced by _check; defensive for direct calls
+                raise ValueError("l1_spread is required when l1_scenario is given.")
+            l_f1e, l_o1e = _TABLE_E3_LOSS_L1[self.l1_scenario][self.l1_spread]
+        else:
+            l_f1e, l_o1e = 0.0, 0.0
+        if self.l2_scenario is not None:
+            l_f2e, l_o2e = _TABLE_E4_LOSS_L2[self.l2_scenario]
+        else:
+            l_f2e, l_o2e = 0.0, 0.0
+        if self.l_f1e_override is not None:
+            l_f1e = self.l_f1e_override
+        if self.l_o1e_override is not None:
+            l_o1e = self.l_o1e_override
+        if self.l_f2e_override is not None:
+            l_f2e = self.l_f2e_override
+        if self.l_o2e_override is not None:
+            l_o2e = self.l_o2e_override
+        return {"l_f1e": l_f1e, "l_o1e": l_o1e, "l_f2e": l_f2e, "l_o2e": l_o2e}
+
+
 class ZonedRiskInput(_Strict):
     structure_length_m: float = Field(gt=0.0)
     structure_width_m: float = Field(gt=0.0)
@@ -345,6 +524,9 @@ class ZonedRiskInput(_Strict):
     """Grid-like shield at LPZ 0/1 (K_S1, Eq. (B.8)); None: no shielding credit."""
     surroundings_can_be_endangered: bool
     """Annex E: damage could spread to neighbours or the environment."""
+    surroundings: SurroundingsInput | None = None
+    """Annex E declaration; required for a complete verdict when endangerment
+    is declared. Null with endangerment true keeps the honest INCOMPLETE path."""
     lines: list[RiskLine]
     zones: list[RiskZone] = Field(min_length=1)
     tolerable_risk_rt: float = Field(default=1e-5, gt=0.0)
@@ -353,6 +535,10 @@ class ZonedRiskInput(_Strict):
     @model_validator(mode="after")
     def _check(self) -> "ZonedRiskInput":
         p_lps(self.lps_class, self.protection_variant)
+        if self.surroundings is not None and not self.surroundings_can_be_endangered:
+            raise ValueError(
+                "surroundings declaration given but surroundings_can_be_endangered is false."
+            )
         if self.natural_lps_bonded and self.structure_type != "continuous_rc_or_metal_framework":
             raise ValueError("natural_lps_bonded requires a continuous metal or RC framework.")
         lines = {line.id: line for line in self.lines}
@@ -439,6 +625,51 @@ class ZoneRiskResult(BaseModel):
     frequency: ZoneDamageFrequency
     frequency_total: float
     frequency_within_tolerable: bool | None
+    # Probability products actually used (transparency; the Annex E envelope
+    # and the TWS credit are read from these).
+    p_b: float
+    equipment_exposure_p_e: float
+    p_tws: float
+    # Rate x probability products before exposure/loss factors (per year):
+    # n_p_c = N_D*P_C, n_p_m = N_M*P_M, n_p_u/n_p_v/n_p_w = sum over lines of
+    # (N_L+N_DJ)*P_*, n_p_z = sum over lines of N_I*P_Z. The Annex E
+    # surroundings envelope is built from the governing zone's products.
+    n_p_c: float
+    n_p_m: float
+    n_p_u: float
+    n_p_v: float
+    n_p_w: float
+    n_p_z: float
+
+
+class SurroundingsRiskComponents(BaseModel):
+    """Table E.1 Annex E components per year; suffix 1E/2E is loss type L1/L2."""
+
+    r_b1e: float
+    r_v1e: float
+    r_c1e: float
+    r_m1e: float
+    r_w1e: float
+    r_z1e: float
+    r_b2e: float
+    r_v2e: float
+    r_c2e: float
+    r_m2e: float
+    r_w2e: float
+    r_z2e: float
+
+
+class SurroundingsRiskResult(BaseModel):
+    """Annex E surroundings risk evaluated from the governing zone's products."""
+
+    components: SurroundingsRiskComponents
+    risk_l1e: float
+    risk_l2e: float
+    p_pe: float
+    loss_values_used: dict[str, float]
+    basis_zone_id: str
+    within_tolerable_l1: bool
+    within_tolerable_l2: bool
 
 
 class ZonedRiskResult(BaseModel):
@@ -447,6 +678,7 @@ class ZonedRiskResult(BaseModel):
     annual_events_nm: float | None
     line_events: list[LineEvents]
     zones: list[ZoneRiskResult]
+    surroundings: SurroundingsRiskResult | None = None
     governing_zone_id: str
     tolerable_risk_rt: float
     risk_assessment_complete: bool
@@ -469,7 +701,8 @@ class ZonedRiskEngine:
 
     def evaluate(self, inp: ZonedRiskInput) -> ZonedRiskResult:
         notes: list[str] = [
-            "P_TWS = 1: thunderstorm warning systems are not credited by this calculation.",
+            "P_TWS is credited per zone only when the Annex B.1 conditions are fully "
+            "declared and an LPS/natural LPS is present; otherwise P_TWS = 1.",
             "R_M and R_Z are added in full and can overlap (IEC 62305-2:2024 6.3.1 NOTE 2).",
             "Metallic pipes are assumed bonded at the structure entrance (6.2.3 NOTE 2).",
         ]
@@ -509,14 +742,28 @@ class ZonedRiskEngine:
         ]
         governing = max(zones, key=lambda zone: zone.risk_total)
         exceeded = governing.risk_total > inp.tolerable_risk_rt
-        if inp.surroundings_can_be_endangered:
+
+        surroundings_result: SurroundingsRiskResult | None = None
+        surroundings_exceeded = False
+        if inp.surroundings is not None:
+            surroundings_result = self._surroundings(inp, governing, n_d, notes)
+            surroundings_exceeded = not (
+                surroundings_result.within_tolerable_l1 and surroundings_result.within_tolerable_l2
+            )
+
+        endangered_unresolved = inp.surroundings_can_be_endangered and inp.surroundings is None
+        if endangered_unresolved:
             notes.append(
                 "Annex E damage to the surroundings is declared possible but not evaluated: the "
                 "zone risks exclude it, so a risk at or below R_T is not a verdict."
             )
         # Omitted Annex E risk can only add: exceeding R_T is conclusive, meeting it is not.
         protection_required = (
-            True if exceeded else None if inp.surroundings_can_be_endangered else False
+            True
+            if (exceeded or surroundings_exceeded)
+            else None
+            if endangered_unresolved
+            else False
         )
         return ZonedRiskResult(
             collection_area_ad_m2=a_d,
@@ -524,16 +771,104 @@ class ZonedRiskEngine:
             annual_events_nm=n_m,
             line_events=list(events.values()),
             zones=zones,
+            surroundings=surroundings_result,
             governing_zone_id=governing.zone_id,
             tolerable_risk_rt=inp.tolerable_risk_rt,
-            risk_assessment_complete=not inp.surroundings_can_be_endangered,
+            risk_assessment_complete=not endangered_unresolved,
             protection_required=protection_required,
             status=(
                 "INCOMPLETE (Annex E surroundings risk not evaluated)"
-                if inp.surroundings_can_be_endangered
+                if endangered_unresolved
+                else "CALCULATED (all Table 3 components + Annex E surroundings, declared inputs)"
+                if surroundings_result is not None
                 else "CALCULATED (all Table 3 components, declared inputs)"
             ),
             calculation_notes=notes,
+        )
+
+    @staticmethod
+    def _surroundings(
+        inp: ZonedRiskInput,
+        governing: ZoneRiskResult,
+        n_d: float,
+        notes: list[str],
+    ) -> SurroundingsRiskResult:
+        """Annex E (Table E.1) surroundings risk for loss types L1 and L2.
+
+        Event rates and Annex B probability products are taken from the
+        governing zone (the maximum-risk zone): Annex E is a structure-level
+        assessment, and the governing zone's products are the disclosed
+        envelope for it. Footnote a/b components are zero unless the
+        corresponding SurroundingsInput flags justify them (Annex E.2).
+        """
+        surroundings = inp.surroundings
+        if surroundings is None:  # caller guarantees; defensive
+            raise ValueError("Annex E surroundings input is required.")
+        losses = surroundings.loss_values()
+        p_pe = surroundings.p_pe
+
+        # Table E.3 footnote g: inside-fence Table E.3 values are multiplied by
+        # (1 - P_TWS) when a credited TWS is present. Overrides are detailed-
+        # investigation values and are not adjusted.
+        if (
+            surroundings.l1_spread == "inside_fence"
+            and surroundings.l1_scenario is not None
+            and governing.p_tws < 1.0
+        ):
+            factor = 1.0 - governing.p_tws
+            if surroundings.l_f1e_override is None:
+                losses["l_f1e"] *= factor
+            if surroundings.l_o1e_override is None:
+                losses["l_o1e"] *= factor
+            notes.append(
+                "Annex E Table E.3 footnote g: inside-fence L_F1E/L_O1E multiplied by "
+                f"(1 - P_TWS) = {factor:.6g} (governing zone TWS credit)."
+            )
+
+        flag_a = surroundings.internal_failure_endangers_surroundings
+        flag_b = surroundings.internal_failure_physical_damage_surroundings
+        p_e = governing.equipment_exposure_p_e
+        components = SurroundingsRiskComponents(
+            r_b1e=n_d * governing.p_b * p_pe * losses["l_f1e"],
+            r_v1e=governing.n_p_v * p_pe * losses["l_f1e"],
+            r_c1e=governing.n_p_c * p_pe * p_e * losses["l_o1e"] if flag_a else 0.0,
+            r_m1e=governing.n_p_m * p_pe * p_e * losses["l_o1e"] if flag_a else 0.0,
+            r_w1e=governing.n_p_w * p_pe * p_e * losses["l_o1e"] if flag_a else 0.0,
+            r_z1e=governing.n_p_z * p_pe * p_e * losses["l_o1e"] if flag_a else 0.0,
+            r_b2e=n_d * governing.p_b * losses["l_f2e"],
+            r_v2e=governing.n_p_v * losses["l_f2e"],
+            r_c2e=governing.n_p_c * p_e * losses["l_o2e"] if flag_b else 0.0,
+            r_m2e=governing.n_p_m * p_e * losses["l_o2e"] if flag_b else 0.0,
+            r_w2e=governing.n_p_w * p_e * losses["l_o2e"] if flag_b else 0.0,
+            r_z2e=governing.n_p_z * p_e * losses["l_o2e"] if flag_b else 0.0,
+        )
+        values = components.model_dump()
+        risk_l1e = sum(value for name, value in values.items() if name.endswith("1e"))
+        risk_l2e = sum(value for name, value in values.items() if name.endswith("2e"))
+        notes.append(
+            f"Annex E surroundings evaluated with governing zone {governing.zone_id!r} "
+            "probability products (structure-level envelope); P_PE = "
+            f"{p_pe:g} from Table E.2 environment {surroundings.environment!r}."
+        )
+        if not flag_a:
+            notes.append(
+                "Annex E footnote a components (R_C1E/R_M1E/R_W1E/R_Z1E) taken as zero: "
+                "internal_failure_endangers_surroundings not declared."
+            )
+        if not flag_b:
+            notes.append(
+                "Annex E footnote b components (R_C2E/R_M2E/R_W2E/R_Z2E) taken as zero: "
+                "internal_failure_physical_damage_surroundings not declared."
+            )
+        return SurroundingsRiskResult(
+            components=components,
+            risk_l1e=risk_l1e,
+            risk_l2e=risk_l2e,
+            p_pe=p_pe,
+            loss_values_used=dict(losses),
+            basis_zone_id=governing.zone_id,
+            within_tolerable_l1=risk_l1e <= inp.tolerable_risk_rt,
+            within_tolerable_l2=risk_l2e <= inp.tolerable_risk_rt,
         )
 
     @staticmethod
@@ -621,10 +956,41 @@ class ZonedRiskEngine:
             )
 
         # S1: flashes to the structure.
-        p_at = p_lps_value * (p_am_from_measures(measures) if lps_or_natural else 1.0) * r_t
+        # Annex B.1 TWS: p_tws() validates the declared data and returns the
+        # miss probability only when every credit condition is attested.
+        # Credit additionally requires an LPS or bonded natural LPS
+        # (B.2 NOTE 2 / Table 2 footnote h, as in risk_factors.p_at_touch_step).
+        p_tws_zone = p_tws(
+            has_tws=zone.has_tws,
+            failure_to_warn_ratio=zone.tws_failure_to_warn_ratio,
+            probability_of_detection=zone.tws_probability_of_detection,
+            lead_time_min=zone.tws_pod_lead_time_min,
+            complies_with_iec_62793=zone.tws_complies_with_iec_62793,
+            protective_actions_activated=zone.tws_protective_actions_activated,
+            lead_time_sufficient=zone.tws_lead_time_sufficient,
+        )
+        if not lps_or_natural:
+            if p_tws_zone < 1.0:
+                notes.append(
+                    f"Zone {zone.id!r}: TWS declared but no LPS/natural LPS is present; "
+                    "no P_TWS credit applied (Annex B.2 NOTE 2)."
+                )
+            p_tws_zone = 1.0
+        elif p_tws_zone < 1.0:
+            notes.append(
+                f"Zone {zone.id!r}: P_TWS = {p_tws_zone:.6g} credited (Annex B.1: "
+                "IEC 62793 compliance, activated protective actions, sufficient "
+                "lead time, complete FTWR/POD/lead-time data declared)."
+            )
+        p_at = (
+            p_lps_value
+            * (p_am_from_measures(measures) if lps_or_natural else 1.0)
+            * r_t
+            * p_tws_zone
+        )
         p_ad = 0.0
         if zone.persons_exposed_to_direct_strike:
-            p_ad = person_am if lps_or_natural else 1.0
+            p_ad = (person_am if lps_or_natural else 1.0) * p_tws_zone
             if zone.exposed_area_protected_by_lps:
                 p_ad *= p_lps_value
         p_b_value = p_b(
@@ -716,7 +1082,11 @@ class ZonedRiskEngine:
             risk_l2=risk_l2,
             risk_total=total,
             risk_within_tolerable=(
-                False if exceeds else None if inp.surroundings_can_be_endangered else True
+                False
+                if exceeds
+                else None
+                if (inp.surroundings_can_be_endangered and inp.surroundings is None)
+                else True
             ),
             dominant_component=max(values, key=lambda name: values[name]) if total > 0.0 else None,
             frequency=frequency,
@@ -726,4 +1096,13 @@ class ZonedRiskEngine:
                 if zone.tolerable_frequency_ft is None
                 else frequency_of_damage_is_tolerable(frequency_total, zone.tolerable_frequency_ft)
             ),
+            p_b=p_b_value,
+            equipment_exposure_p_e=p_e,
+            p_tws=p_tws_zone,
+            n_p_c=n_p_c,
+            n_p_m=n_p_m,
+            n_p_u=n_p_u,
+            n_p_v=n_p_v,
+            n_p_w=n_p_w,
+            n_p_z=n_p_z,
         )

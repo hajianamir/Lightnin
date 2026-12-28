@@ -14,6 +14,12 @@ IEEE80_SCOPE_LIMITATION = (
     "The tolerable-voltage limits and surface-layer factor are taken from IEEE 80; "
     "prospective voltages use a simplified hemispherical GPR/equivalent-radius model, not an "
     "IEEE 80 grounding-grid, mesh-voltage, or step-voltage design analysis. "
+    "Touch and step prospective voltages follow declared distance conventions "
+    "(feet distance for touch; stride-start distance for step) over that hemisphere; "
+    "with the default conventions (feet 1 m from the electrode, stride starting at the "
+    "electrode surface) the two hemispherical potential differences coincide numerically, "
+    "which the formula trace states explicitly rather than presenting as two independent "
+    "measurements. "
     "This output is a screening result, not a design approval or compliance verdict."
 )
 TOUCH_STEP_ASSESSMENT_SCOPE = (
@@ -78,8 +84,25 @@ class TouchStepAssessmentInput(BaseModel):
     # Conservative defaults False (mitigation flags never apply automatic voltage credit).
     has_physical_insulation_barrier: bool = False
     has_restricted_access_perimeter: bool = False
-    earth_potential_rise_v: float
+    # GPR may be declared directly, or derived as I * R_earth when both
+    # fault_current_a and earth_resistance_ohm are supplied (audit F-01: GPR
+    # must not be an unanchored input when the caller can state I and R).
+    # At least one path must supply a value; see the model validator.
+    earth_potential_rise_v: float | None = None
+    fault_current_a: float | None = None
+    earth_resistance_ohm: float | None = None
     electrode_equivalent_radius_m: float
+    # Declared distance conventions for the hemispherical prospective model:
+    # touch = hand on the electrode (at GPR), feet touch_stand_distance_m away
+    # (IEEE Std 80-2013: feet within 1 m of the grid; default 1.0 m).
+    # step = potential difference over a 1 m stride BEGINNING
+    # step_stride_start_m from the electrode surface (default 0.0: at the
+    # perimeter, the maximum-stride location for a hemisphere). Declaring
+    # either value differently makes the two prospective voltages distinct;
+    # with both defaults they span the same V(0)-V(1) interval and coincide,
+    # which the result trace discloses.
+    touch_stand_distance_m: float = 1.0
+    step_stride_start_m: float = 0.0
 
     @field_validator("lps_class", mode="before")
     @classmethod
@@ -112,13 +135,39 @@ class TouchStepAssessmentInput(BaseModel):
         "soil_resistivity_ohm_m",
         "peak_impulse_current_ka",
         "down_conductor_radius_m",
-        "earth_potential_rise_v",
         "electrode_equivalent_radius_m",
         mode="before",
     )
     @classmethod
     def _validate_positive_fields(cls, v, info):
         return _check_positive_finite(info.field_name, v)
+
+    @field_validator(
+        "earth_potential_rise_v",
+        "fault_current_a",
+        "earth_resistance_ohm",
+        mode="before",
+    )
+    @classmethod
+    def _validate_optional_positive(cls, v, info):
+        if v is None:
+            return None
+        return _check_positive_finite(info.field_name, v)
+
+    @field_validator("touch_stand_distance_m", mode="before")
+    @classmethod
+    def _validate_touch_distance(cls, v):
+        return _check_positive_finite("touch_stand_distance_m", v)
+
+    @field_validator("step_stride_start_m", mode="before")
+    @classmethod
+    def _validate_stride_start(cls, v):
+        if isinstance(v, bool) or not isinstance(v, (int, float, np.number)):
+            raise ValueError(f"step_stride_start_m must be finite and >= 0, got {v!r}.")
+        val_f = float(v)
+        if not math.isfinite(val_f) or val_f < 0.0:
+            raise ValueError(f"step_stride_start_m must be finite and >= 0, got {v!r}.")
+        return val_f
 
     @field_validator(
         "surface_layer_thickness_m",
@@ -175,6 +224,16 @@ class TouchStepAssessmentInput(BaseModel):
                 raise ValueError(
                     f"surface_layer_resistivity_ohm_m is required when surface_layer_material={self.surface_layer_material!r}."
                 )
+        # GPR must be anchored: declared directly, or via fault current and
+        # earth resistance. Exactly one incomplete path is an error, never a
+        # silent zero.
+        if self.earth_potential_rise_v is None and (
+            self.fault_current_a is None or self.earth_resistance_ohm is None
+        ):
+            raise ValueError(
+                "GPR required: supply earth_potential_rise_v, or both "
+                "fault_current_a and earth_resistance_ohm (GPR = I * R_earth)."
+            )
         return self
 
 
@@ -196,6 +255,14 @@ class TouchStepAssessmentResult(BaseModel):
     mitigation_credit_applied: bool
     mitigation_warning: str
     cs_clamp_note: str | None = None
+    # F-08: whether surface_derating_factor_cs was actually evaluated from
+    # IEEE Std 80-2013 Eq. (27) (rho_s >= rho). False when rho_s < rho and the
+    # reported 1.0 is the conservative cap, not an Eq. (27) value.
+    cs_eq27_applicable: bool = True
+    # F-01: how GPR was obtained ("declared_input" or "computed_I_times_R")
+    # and the declared stride convention behind prospective_step_voltage_v.
+    gpr_source: str = "declared_input"
+    prospective_step_basis: str = ""
 
 
 class TouchStepEngine:
@@ -214,13 +281,25 @@ class TouchStepEngine:
     - Closed-form surface layer derating factor C_s(h_s, rho, rho_s) (IEEE 80-2013 Eq. 27)
     - Hemispherical surface potential distribution V(x) = GPR * r_e / (r_e + x)
       for distance x >= 0 measured outward from the electrode surface
-    - Prospective step voltage as the MAXIMUM potential difference over a 1 m stride
-      beginning at the electrode perimeter, i.e. V(0) - V(1) with V(0) = GPR
-      (IEEE Std 80-2013, Clause 16.5.2: "The maximum step voltage is assumed to occur
-      over a distance of 1 m, beginning at and extending outside of the perimeter
-      conductor"). V(1) - V(2) is NOT the maximum and must not be used: for a
-      hemispherical electrode it understates the true maximum step voltage
-      (by ~5x for r_e = 0.5 m), which is non-conservative.
+    - Prospective step voltage as the potential difference over a 1 m stride
+      beginning at a DECLARED distance ``step_stride_start_m`` from the electrode
+      surface. For a hemisphere the difference decreases monotonically with start
+      distance, so the maximum is the stride beginning at the perimeter,
+      V(0) - V(1) (IEEE Std 80-2013, Clause 16.5.2: "The maximum step voltage is
+      assumed to occur over a distance of 1 m, beginning at and extending outside
+      of the perimeter conductor"). V(1) - V(2) is NOT that maximum and must not
+      be substituted for it by default: doing so understates the maximum step
+      voltage (by ~5x for r_e = 0.5 m), which is non-conservative. A caller may
+      declare a non-zero stride start to model a stride at a stated location;
+      the basis is reported in the result.
+    - Prospective touch voltage as GPR - V(d) with feet at a DECLARED distance
+      ``touch_stand_distance_m`` (default 1.0 m). With both defaults the touch
+      interval [0, 1] m and the step interval [0, 1] m coincide on a hemisphere,
+      so the two prospective values are then numerically equal BECAUSE the
+      declared scenarios coincide, not because one was aliased to the other;
+      the trace states this (audit F-01 remediation).
+    - GPR may be declared directly or computed as I * R_earth from
+      ``fault_current_a`` and ``earth_resistance_ohm``.
     """
 
     @staticmethod
@@ -272,9 +351,12 @@ class TouchStepEngine:
           applicable for top layer resistivity lower than the bottom layer
           resistivity" because the surface potentials are altered by near-surface
           current flow. Capping at 1.0 discards a non-conservative uplift.
-        * lower clamp at 0.1: unreachable in practice (the raw expression has a
-          floor of 1 - 0.09/(2h+0.09) >= 0.69 for all h >= 0 and
-          rho_surface >= rho_soil) but retained as a defensive bound.
+        * lower clamp at 0.1: defensive bound. For rho_surface >= rho_soil the
+          raw factor (1 - rho/rho_s) lies in [0, 1), so the raw C_s lies above
+          1 - 0.09/(2h + 0.09), whose infimum as h -> 0 is 0 (audit F-10.4: an
+          earlier version of this note wrongly claimed a floor of about 0.69).
+          The clamp is reachable only for very thin layers (h << 0.045 m) with
+          rho_s >> rho; for typical gravel/asphalt layers it does not engage.
         """
         note: str | None = None
         if c_s > 1.0:
@@ -300,12 +382,33 @@ class TouchStepEngine:
         return float(clamped), note
 
     def evaluate(self, inp: TouchStepAssessmentInput) -> TouchStepAssessmentResult:
-        if inp.earth_potential_rise_v is None or inp.electrode_equivalent_radius_m is None:
-            raise ValueError(
-                "GPR required: earth_potential_rise_v and electrode_equivalent_radius_m must be provided"
-            )
+        if inp.electrode_equivalent_radius_m is None:
+            raise ValueError("electrode_equivalent_radius_m must be provided")
 
-        gpr = _check_positive_finite("earth_potential_rise_v", inp.earth_potential_rise_v)
+        # GPR resolution (audit F-01): a declared GPR wins; otherwise derive
+        # GPR = I * R_earth. When both paths are supplied, the declared value
+        # is used and the I*R value is disclosed for cross-checking.
+        gpr_disclosure: str | None = None
+        if inp.earth_potential_rise_v is not None:
+            gpr = _check_positive_finite("earth_potential_rise_v", inp.earth_potential_rise_v)
+            gpr_source = "declared_input"
+            if inp.fault_current_a is not None and inp.earth_resistance_ohm is not None:
+                gpr_from_ir = float(inp.fault_current_a) * float(inp.earth_resistance_ohm)
+                gpr_disclosure = (
+                    f"Cross-check: I * R_earth = {float(inp.fault_current_a):.3f} A * "
+                    f"{float(inp.earth_resistance_ohm):.3f} ohm = {gpr_from_ir:.2f} V "
+                    f"vs declared GPR {gpr:.2f} V (declared value used)."
+                )
+        elif inp.fault_current_a is not None and inp.earth_resistance_ohm is not None:
+            gpr = _check_positive_finite(
+                "fault_current_a", inp.fault_current_a
+            ) * _check_positive_finite("earth_resistance_ohm", inp.earth_resistance_ohm)
+            gpr_source = "computed_I_times_R"
+        else:
+            raise ValueError(
+                "GPR required: supply earth_potential_rise_v, or both "
+                "fault_current_a and earth_resistance_ohm (GPR = I * R_earth)."
+            )
         r_e = _check_positive_finite(
             "electrode_equivalent_radius_m", inp.electrode_equivalent_radius_m
         )
@@ -362,6 +465,12 @@ class TouchStepEngine:
                 f"expected one of {_VALID_SURFACE_MATERIALS}."
             )
 
+        # F-08: Eq. (27) is declared inapplicable by IEEE Std 80-2013 Cl. 7.4
+        # when the surface layer is LESS resistive than the soil. In that case
+        # the reported cs = 1.0 is the conservative cap (see cs_clamp_note),
+        # not an Eq. (27) evaluation; cs_eq27_applicable distinguishes them.
+        cs_eq27_applicable = rho_surface >= rho_soil
+
         # Tolerable body voltages (Dalziel / IEEE Std 80-2013 Clauses 6.1-6.2)
         t_f = float(inp.fault_duration_s)
         if not math.isfinite(t_f) or t_f < 0.03 or t_f > 3.0:
@@ -385,17 +494,29 @@ class TouchStepEngine:
 
         # Hemispherical potential at distance x from the electrode surface:
         # V(x) = GPR * r_e / (r_e + x), with V(0) = GPR at the electrode surface.
+        # Touch: hand on the earthed electrode (at GPR), feet at the declared
+        # touch_stand_distance_m -> GPR - V(d_touch) (default d = 1 m, IEEE 80:
+        # feet within 1 m of the grid).
+        # Step: potential difference over a 1 m stride beginning at the declared
+        # step_stride_start_m -> V(x) - V(x + 1) (default x = 0: the maximum
+        # stride location for a hemisphere, IEEE 80-2013 Cl. 16.5.2).
+        # With both defaults the intervals coincide ([0, 1] m) and the values are
+        # numerically equal BY SCENARIO, disclosed in the trace below; distinct
+        # declared conventions yield distinct values (audit F-01 remediation —
+        # previously the two expressions were the same alias by construction).
+        d_touch = float(inp.touch_stand_distance_m)
+        x_step = float(inp.step_stride_start_m)
         v_0m = float(gpr)
-        v_1m = float(gpr * r_e / (r_e + 1.0))
-        v_2m = float(gpr * r_e / (r_e + 2.0))
+        v_touch_feet = float(gpr * r_e / (r_e + d_touch))
+        v_step_start = float(gpr * r_e / (r_e + x_step))
+        v_step_end = float(gpr * r_e / (r_e + x_step + 1.0))
 
-        # Touch: hand on the earthed electrode (at GPR), feet 1 m away -> GPR - V(1).
-        prospective_touch = float(v_0m - v_1m)
-        # Step (IEEE Std 80-2013 Clause 16.5.2): the maximum step voltage occurs
-        # over 1 m BEGINNING at the perimeter conductor/electrode, i.e. V(0) - V(1).
-        # (The previous V(1) - V(2) convention understated the maximum step voltage
-        # and could report a hazardous step condition as controlled.)
-        prospective_step = float(v_0m - v_1m)
+        prospective_touch = float(v_0m - v_touch_feet)
+        prospective_step = float(v_step_start - v_step_end)
+        prospective_step_basis = (
+            f"1 m stride on hemispherical model beginning {x_step:g} m from the "
+            f"electrode surface: V({x_step:g}) - V({x_step + 1.0:g})"
+        )
 
         touch_controlled = prospective_touch <= u_touch_tol
         step_controlled = prospective_step <= u_step_tol
@@ -428,14 +549,51 @@ class TouchStepEngine:
                 f"U_step,tol = (1000 + 6 * C_s * rho_s) * k_t = "
                 f"(1000 + 6 * {cs:.3f} * {rho_surface:.3f}) * {k_t:.6f} -> {u_step_tol:.2f} V"
             ),
-            f"V(0) = GPR = {gpr:.2f} V (electrode surface)",
-            f"V(1) = GPR * r_e / (r_e + 1) = {gpr:.2f} * {r_e:.4f} / ({r_e:.4f} + 1.0) -> {v_1m:.2f} V",
-            f"V(2) = GPR * r_e / (r_e + 2) = {gpr:.2f} * {r_e:.4f} / ({r_e:.4f} + 2.0) -> {v_2m:.2f} V",
-            f"U_touch,prosp = GPR - V(1) = {gpr:.2f} - {v_1m:.2f} -> {prospective_touch:.2f} V",
             (
-                f"U_step,prosp = V(0) - V(1) = {v_0m:.2f} - {v_1m:.2f} -> {prospective_step:.2f} V "
-                f"(IEEE 80-2013 Cl. 16.5.2: maximum 1 m step beginning at the perimeter; "
-                f"V(1) - V(2) = {v_1m - v_2m:.2f} V is not the maximum)"
+                f"GPR = {gpr:.2f} V "
+                f"({'declared input' if gpr_source == 'declared_input' else 'computed as I * R_earth'})"
+            ),
+            *([gpr_disclosure] if gpr_disclosure else []),
+            f"V(0) = GPR = {gpr:.2f} V (electrode surface)",
+            (
+                f"V({d_touch:g}) = GPR * r_e / (r_e + {d_touch:g}) = "
+                f"{gpr:.2f} * {r_e:.4f} / ({r_e:.4f} + {d_touch:g}) -> {v_touch_feet:.2f} V"
+            ),
+            (
+                f"V({x_step:g}) = {v_step_start:.2f} V; "
+                f"V({x_step + 1.0:g}) = {v_step_end:.2f} V (stride endpoints)"
+            ),
+            (
+                f"U_touch,prosp = GPR - V({d_touch:g}) = {gpr:.2f} - {v_touch_feet:.2f} "
+                f"-> {prospective_touch:.2f} V (hand on electrode, feet {d_touch:g} m away)"
+            ),
+            (
+                f"U_step,prosp = V({x_step:g}) - V({x_step + 1.0:g}) = "
+                f"{v_step_start:.2f} - {v_step_end:.2f} -> {prospective_step:.2f} V "
+                f"(1 m stride beginning {x_step:g} m from the electrode surface; "
+                f"IEEE 80-2013 Cl. 16.5.2 maximum is the stride at the perimeter)"
+            ),
+            *(
+                [
+                    "Declared-convention coincidence: with feet at 1 m and the stride "
+                    "beginning at the electrode surface, both scenarios span V(0)-V(1) on "
+                    "the hemisphere, so the prospective values coincide numerically. "
+                    "Declare touch_stand_distance_m / step_stride_start_m differently to "
+                    "model different locations; the values are computed independently "
+                    "from their endpoints either way."
+                ]
+                if d_touch == 1.0 and x_step == 0.0
+                else []
+            ),
+            *(
+                []
+                if cs_eq27_applicable
+                else [
+                    "C_s applicability: rho_s < rho, so IEEE Std 80-2013 Eq. (27) is "
+                    "outside its declared domain (Clause 7.4); the reported C_s = 1.0 "
+                    "is the conservative cap, not an Eq. (27) evaluation "
+                    "(cs_eq27_applicable = False)."
+                ]
             ),
         ]
 
@@ -482,5 +640,8 @@ class TouchStepEngine:
             formula_trace=formula_trace,
             mitigation_credit_applied=False,
             cs_clamp_note=cs_clamp_note,
+            cs_eq27_applicable=cs_eq27_applicable,
+            gpr_source=gpr_source,
+            prospective_step_basis=prospective_step_basis,
             mitigation_warning=MITIGATION_WARNING_TEXT,
         )

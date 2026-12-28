@@ -55,6 +55,14 @@ class NodeIn(BaseModel):
     y: float
     z: float
     node_type: str
+    # Optional grounding-system impedance (ohm, real) to remote earth for this
+    # node. When the node is listed as an earth node AND this is supplied, the
+    # solver connects it through this impedance instead of pinning it to 0 V
+    # (audit F-07). None (default) keeps the legacy 0 V Dirichlet boundary,
+    # whose potentials are a current-distribution reference, not a physical
+    # ground-potential rise. Must be > 0 when supplied; use None for the
+    # ideal-earth boundary.
+    grounding_impedance_ohm: float | None = None
 
     @field_validator("id", mode="before")
     @classmethod
@@ -72,6 +80,13 @@ class NodeIn(BaseModel):
         if not isinstance(v, str) or v not in _VALID_NODAL_NODE_TYPES:
             raise ValueError(f"Unknown node_type {v!r}; expected one of {_VALID_NODAL_NODE_TYPES}.")
         return v
+
+    @field_validator("grounding_impedance_ohm", mode="before")
+    @classmethod
+    def _validate_grounding_impedance(cls, v: Any) -> float | None:
+        if v is None:
+            return None
+        return _check_positive_finite_float("grounding_impedance_ohm", v)
 
 
 class SegmentIn(BaseModel):
@@ -164,6 +179,9 @@ class NodalCurrentSolver:
                 y=float(n.y),
                 z=float(n.z),
                 node_type=n.node_type,
+                grounding_impedance_ohm=(
+                    None if n.grounding_impedance_ohm is None else float(n.grounding_impedance_ohm)
+                ),
             )
 
         seen_seg_ids = set()
@@ -271,6 +289,8 @@ class NodalCurrentSolver:
                 "kc_factors": {d["id"]: 0.0 for _, _, d in self.graph.edges(data=True)},
                 "segment_currents": {},
                 "node_potentials": {},
+                "earth_boundary_modes": {},
+                "earth_node_potentials_v": {},
                 "kcl_residuals": {},
                 "max_kcl_residual_a": 0.0,
                 "relative_residual": 1.0,
@@ -296,11 +316,23 @@ class NodalCurrentSolver:
             admittance_matrix[i_u, i_v] -= y_elem
             admittance_matrix[i_v, i_u] -= y_elem
 
+        # Earth boundary per node (audit F-07): a node with a declared
+        # grounding_impedance_ohm is connected to remote earth through that
+        # impedance (shunt admittance, floating potential); a node without one
+        # keeps the legacy ideal-earth Dirichlet pin V = 0. The mode of every
+        # connected earth node is reported in the result.
+        earth_modes: dict[str, str] = {}
         for en in connected_earth:
             e_i = idx[en]
-            admittance_matrix[e_i, :] = 0.0
-            admittance_matrix[e_i, e_i] = 1.0 + 0.0j
-            injected_current[e_i] = 0.0 + 0.0j
+            z_g = self.graph.nodes[en].get("grounding_impedance_ohm")
+            if z_g is None:
+                earth_modes[en] = "dirichlet_zero_volt"
+                admittance_matrix[e_i, :] = 0.0
+                admittance_matrix[e_i, e_i] = 1.0 + 0.0j
+                injected_current[e_i] = 0.0 + 0.0j
+            else:
+                earth_modes[en] = "grounding_impedance"
+                admittance_matrix[e_i, e_i] += complex(1.0 / float(z_g))
 
         admittance_csc = admittance_matrix.tocsc()
         diag_elements = np.abs(admittance_csc.diagonal())
@@ -317,6 +349,8 @@ class NodalCurrentSolver:
                 "kc_factors": {},
                 "segment_currents": {},
                 "node_potentials": {},
+                "earth_boundary_modes": {},
+                "earth_node_potentials_v": {},
                 "kcl_residuals": {},
                 "max_kcl_residual_a": 0.0,
                 "relative_residual": 1.0,
@@ -339,7 +373,11 @@ class NodalCurrentSolver:
         kcl_residuals = {}
         max_kcl_res = 0.0
         for node in node_list:
-            if node in connected_earth:
+            # Dirichlet earth nodes sink whatever current KCL requires; their
+            # residual is meaningless and stays unreported (legacy behaviour).
+            # Impedance earth nodes have a genuine KCL balance including the
+            # shunt current to remote earth, so they are reported.
+            if earth_modes.get(node) == "dirichlet_zero_volt":
                 continue
             n_i = idx[node]
             sum_current = 0.0 + 0.0j
@@ -347,6 +385,9 @@ class NodalCurrentSolver:
                 nb_i = idx[neighbor]
                 y_branch = self.graph[node][neighbor]["admittance_siemens"]
                 sum_current += (node_voltages[n_i] - node_voltages[nb_i]) * y_branch
+            if earth_modes.get(node) == "grounding_impedance":
+                z_g = float(self.graph.nodes[node]["grounding_impedance_ohm"])
+                sum_current += node_voltages[n_i] / z_g
             injected = complex(i_total, 0.0) if node == injection_node else 0.0 + 0.0j
             res = float(abs(sum_current - injected))
             kcl_residuals[node] = res
@@ -356,10 +397,14 @@ class NodalCurrentSolver:
         i_earth = 0.0 + 0.0j
         for en in connected_earth:
             e_i = idx[en]
-            for neighbor in self.graph.neighbors(en):
-                nb_i = idx[neighbor]
-                y_branch = self.graph[en][neighbor]["admittance_siemens"]
-                i_earth += (node_voltages[nb_i] - node_voltages[e_i]) * y_branch
+            if earth_modes.get(en) == "grounding_impedance":
+                z_g = float(self.graph.nodes[en]["grounding_impedance_ohm"])
+                i_earth += node_voltages[e_i] / z_g
+            else:
+                for neighbor in self.graph.neighbors(en):
+                    nb_i = idx[neighbor]
+                    y_branch = self.graph[en][neighbor]["admittance_siemens"]
+                    i_earth += (node_voltages[nb_i] - node_voltages[e_i]) * y_branch
 
         total_earth_current = float(abs(i_earth))
         conservation_residual = float(abs(complex(i_total, 0.0) - i_earth))
@@ -369,6 +414,15 @@ class NodalCurrentSolver:
         warnings = [
             "Approximation: Single-frequency equivalent impedance model; unverified transient response."
         ]
+        dirichlet_nodes = [n for n, m in earth_modes.items() if m == "dirichlet_zero_volt"]
+        if dirichlet_nodes:
+            warnings.append(
+                f"Earth node(s) {dirichlet_nodes} held at 0 V (ideal-earth Dirichlet "
+                "boundary): node_potentials are relative to that ideal earth and are "
+                "NOT a physical ground-potential rise. Declare "
+                "grounding_impedance_ohm on the earth node(s) for physical potentials "
+                "(audit F-07)."
+            )
         if not converged:
             warnings.append(
                 f"Global current conservation residual ({rel_residual * 100:.2f}%) exceeded 2% tolerance"
@@ -382,6 +436,10 @@ class NodalCurrentSolver:
             "kc_factors": kc_factors,
             "segment_currents": segment_currents,
             "node_potentials": node_potentials,
+            "earth_boundary_modes": dict(earth_modes),
+            "earth_node_potentials_v": {
+                en: float(abs(node_voltages[idx[en]])) for en in connected_earth
+            },
             "kcl_residuals": kcl_residuals,
             "total_earth_current_a": float(total_earth_current),
             "max_kcl_residual_a": float(max_kcl_res),

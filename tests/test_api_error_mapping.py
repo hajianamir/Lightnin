@@ -126,7 +126,10 @@ def test_touch_step_empty_body_returns_422():
     assert isinstance(body, dict) and "detail" in body
     assert isinstance(body["detail"], list) and len(body["detail"]) >= 1
     missing_locs = {tuple(err["loc"]) for err in body["detail"]}
-    assert ("body", "earth_potential_rise_v") in missing_locs
+    # Audit F-01: earth_potential_rise_v is optional (GPR may be derived from
+    # fault_current_a * earth_resistance_ohm), so it is no longer a missing
+    # field; the GPR-path requirement is pinned in test_touch_step_physics.
+    assert ("body", "earth_potential_rise_v") not in missing_locs
     assert ("body", "electrode_equivalent_radius_m") in missing_locs
 
 

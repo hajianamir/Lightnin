@@ -65,7 +65,7 @@ Lightnin/
 | **IEEE Std 80-2013 / 81-2025 / 142-2007** | Touch/step tolerances, grounding context — kept strictly separate from IEC results |
 | **NFPA / EN** | Profiles registered for separation only; no calculations sourced (OUT OF SCOPE) |
 
-Profiles are enforced by `aegislps_standards.profiles.profile_for_engine` — a calculation may consume exactly one framework profile per computation, and results are never blended into a single "compliant" claim.
+Framework separation is by construction: each engine declares exactly one framework profile in `aegislps_standards.profiles` (`profile_for_engine` resolves an engine id to its single owning profile and raises if an engine is claimed by zero or two profiles), and results are never blended into a single "compliant" claim. The registry is data, not a runtime gate: no engine consults it during a calculation, so separation rests on the declared ownership plus code review, not on enforcement at call time.
 
 ## Quick start
 

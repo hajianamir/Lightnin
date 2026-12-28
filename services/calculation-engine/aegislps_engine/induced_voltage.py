@@ -17,6 +17,10 @@ Implemented verbatim from the bundled primary source ``docs/62305-4-2024.md``
       U_i2 = k_s1 * k_s2 * S * q,   S = (l_p + l_o) * w        (may be * C_e)
 * H.4  Flashes to the service (S3), Eq. (H.3):
       U_i3 = 0,7 * k_s1 * k_s2 * h * l_eq
+      with l_eq = l_p + l_o as printed in H.4 — audit F-09: this differs from
+      H.2's l_eq = l_p + l', and H.4's own symbol list still defines l_o'.
+      Each clause's printed equation is applied as written (l_eq_s3 exposed
+      separately) and the inconsistency is disclosed in the result notes.
 
 Tables:
 * H.1 q (kV/m^2 per LPL):  I = 10, II = 7,5, III/IV = 5; also q = 1/sqrt(P)
@@ -245,7 +249,8 @@ class InducedVoltageResult(BaseModel):
     u_i2_kv: float  # H.3 flashes near the structure (S2)
     u_i3_kv: float  # H.4 flashes to the service (S3)
     h_kv_per_m: float  # induced voltage per metre, Eq. (H.1)/(H.3)
-    l_eq_m: float  # equivalent parallel length l_eq = l_p + l'
+    l_eq_m: float  # H.2 equivalent length l_eq = l_p + l' (used by U_i1)
+    l_eq_s3_m: float  # H.4 equivalent length l_eq = l_p + l_o (used by U_i3, F-09)
     l_prime_m: float  # l' (horizontal-circuit equivalent length)
     loop_area_m2: float  # S = (l_p + l_o) * w
     kc: float
@@ -396,7 +401,18 @@ class InducedVoltageEngine:
             )
 
         # ---- H.4: flashes to the service, Eq. (H.3) -------------------------------
-        u_i3 = 0.7 * ks1 * ks2 * h_kv_per_m * l_eq
+        # F-09: H.4 prints l_eq = l_p + l_o (its symbol list still defines l_o').
+        # Apply H.4's own printed equation; do not reuse H.2's l_p + l'.
+        l_eq_s3 = l_p + l_o
+        u_i3 = 0.7 * ks1 * ks2 * h_kv_per_m * l_eq_s3
+        if abs(l_eq_s3 - l_eq) > 1e-12:
+            notes.append(
+                "Annex H printed inconsistency (F-09): H.2 defines l_eq = l_p + l' "
+                f"({l_eq:.6g} m here) while H.4 prints l_eq = l_p + l_o "
+                f"({l_eq_s3:.6g} m here) yet still defines l_o' in its symbol list. "
+                "U_i1 uses the H.2 length and U_i3 the H.4 length, each as printed; "
+                "both lengths are reported (l_eq_m, l_eq_s3_m)."
+            )
 
         notes.append(
             "Annex H is INFORMATIVE. Clause C.2.3.5 also permits evaluation by Clause A.5 "
@@ -409,6 +425,7 @@ class InducedVoltageEngine:
             u_i3_kv=float(u_i3),
             h_kv_per_m=float(h_kv_per_m),
             l_eq_m=float(l_eq),
+            l_eq_s3_m=float(l_eq_s3),
             l_prime_m=float(l_prime),
             loop_area_m2=float(loop_area),
             kc=float(kc),
