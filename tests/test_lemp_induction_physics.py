@@ -489,3 +489,14 @@ def test_12_no_nan_or_inf_for_any_input(
         )
     with pytest.raises(ValueError):
         LEMPWaveformSpecification(stroke_type="unknown_stroke_fallback", peak_current_ka=100.0)
+
+
+def test_heidler_subsequent_max_slope_disclosed_overshoot():
+    """D-044/O-1 (2026-12-23 audit): the Table B.1 Heidler fit for the
+    0.25/100 us subsequent stroke peaks at ~279 kA/us for a 50 kA stroke,
+    ~1.4x the IEC 62305-1 Table 3 maximum steepness (200 kA/us, LPL I).
+    Pinned so the disclosed overshoot cannot drift silently either way."""
+    t = np.linspace(0.0, 3000.0, 120_001)
+    _, _, max_slope = LEMPEngine().evaluate_heidler_current(t, "subsequent_negative_025_100", 50.0)
+    assert max_slope == pytest.approx(279.0, rel=0.03)
+    assert max_slope > 200.0

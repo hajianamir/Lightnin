@@ -586,6 +586,21 @@ Each finding was independently recomputed before any code changed. Dispositions:
   against Eq. (D.7) in `test_peec_and_mesh_rolling_sphere.py`; Table A.4 steel SF pinned
   closed-form in `test_lemp_induction_physics.py` (mutation 18e-6→1.8e-6 verified caught).
 
+- **D-044 — thermal Eq. (D.7) overflow + audit O-1/O-2** (`peec_thermal.py`,
+  `lemp_engine.py`, `spd_coordination.py`; `INDEPENDENT_AUDIT_2026-12-23.md`):
+  A-01: cross-sections far below Table A.4 minima overflowed `exp()` to
+  `inf`; `ConductorStressResult` now carries `allow_inf_nan=False`, the engine
+  raises a domain `ValueError` naming Table A.4 (finite-but-large results such
+  as steel 16 mm² Class I remain calculable), and the API returns a clean 422.
+  O-1: Heidler subsequent-stroke peak slope (~279 kA/µs at 50 kA vs Table 3's
+  200 kA/µs statistical maximum) disclosed in the `evaluate_heidler_current`
+  docstring and pinned by test. O-2: `calculate_required_upf_c1` clamps to 0.0
+  when U_i >= U_w (never negative kV); the Annex H oracle that pinned the raw
+  -202.14 kV value is preserved in the updated test. **FIXED** with regression
+  tests in `test_peec_and_mesh_rolling_sphere.py`, `test_api_error_mapping.py`,
+  `test_spd_coordination_annex_c.py`, `test_lemp_induction_physics.py`,
+  `test_annex_h_induced_voltage.py`.
+
 ### Previously excluded scope, now remediated (owner instruction 2026-12-26: "do not exclude any scope")
 
 - **Annex E surroundings** (`zoned_risk.py`): `SurroundingsInput` (Table E.2 environment →
@@ -637,3 +652,4 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-23: **D-002** — every Table 3 component (L1 and L2) and Table 4 frequency is now calculated by `zoned_risk.py` from explicit inputs and matches the Annex F house, office and hospital tables. The two older endpoints stay partial and still withhold total R1.
 - 2026-12-23: **D-019** low-loss L_T/L_D superseded by D-033; the other Table C.2 cells were re-checked against the HTML and are unchanged.
 - 2026-12-26: **D-038…D-043 filed from the 2026-12-26 independent audit and FIXED** — F-02/F-06 refuted on re-verification, F-03 not sustained (ambiguity documented), F-04 refuted by recomputation with steel test pins added; F-01/F-07/F-09 remediated in code, F-05/F-08/F-10 remediated in measures/fields/docs. Previously excluded Annex E surroundings, zoned TWS credit and zoned DOCX/PDF reporting implemented (RELEASE_REPORT §20).
+- 2026-12-23: **D-044 filed and FIXED** — 2026-12-23 independent performance audit (A-01 thermal Eq. (D.7) overflow to `inf`/invalid JSON; O-1 Heidler slope disclosure; O-2 Eq. (C.1) negative-kV clamp). Report: `INDEPENDENT_AUDIT_2026-12-23.md`.

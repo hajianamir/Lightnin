@@ -1,3 +1,4 @@
+import json
 import math
 
 import pytest
@@ -7,6 +8,7 @@ from aegislps_engine.comprehensive_risk import (
     IncomingServiceLine,
 )
 from aegislps_engine.peec_thermal import (
+    ConductorStressResult,
     ConductorThermalProperties,
     PEECThermalEngine,
     SkewSegment3D,
@@ -16,6 +18,7 @@ from aegislps_geometry.mesh_rolling_sphere import (
     MeshRollingSphereInput,
     TriangleFace,
 )
+from pydantic import ValidationError
 
 
 def test_neumann_mutual_inductance_parallel_segments():
@@ -195,6 +198,49 @@ def test_f04_table_d3_steel_rows_reproduced_by_eq_d7():
             parallel_conductor_spacing_m=0.1,
         )
         assert res.adiabatic_temp_rise_delta_theta_k == pytest.approx(expected_rise, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ("material", "cross_section_mm2"),
+    [("steel", 1.0), ("steel", 0.5), ("copper", 0.1), ("aluminium", 0.05)],
+)
+def test_d044_eq_d7_overflow_raises_domain_error(material, cross_section_mm2):
+    """D-044/A-01 (2026-12-23 audit): cross-sections far below IEC 62305-1
+    Table A.4 minima overflowed Eq. (D.7) to inf. The engine must raise a
+    domain ValueError naming Table A.4, never return inf."""
+    props = ConductorThermalProperties(material=material, cross_section_mm2=cross_section_mm2)
+    with pytest.raises(ValueError, match="Table A.4"):
+        PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+            props, lps_class="I", parallel_conductor_spacing_m=0.5
+        )
+
+
+def test_d044_steel_16_mm2_class_i_finite_and_json_serializable():
+    """Remainder of D-044: the finite-but-large Eq. (D.7) result at steel
+    16 mm^2 / Class I (~7.1e5 K, exponent ~8.4) stays calculable and the
+    result model must serialize under strict JSON (allow_nan=False)."""
+    res = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+        ConductorThermalProperties(material="steel", cross_section_mm2=16.0),
+        lps_class="I",
+        parallel_conductor_spacing_m=0.5,
+    )
+    assert math.isfinite(res.adiabatic_temp_rise_delta_theta_k)
+    json.dumps(res.model_dump(), allow_nan=False)
+
+
+def test_d044_result_model_rejects_non_finite_values():
+    """D-044: ConductorStressResult now carries allow_inf_nan=False like its
+    input model, so inf/nan can never pass validation silently."""
+    with pytest.raises(ValidationError):
+        ConductorStressResult(
+            material="steel",
+            cross_section_mm2=50.0,
+            action_integral_w_over_r_mj_per_ohm=10.0,
+            adiabatic_temp_rise_delta_theta_k=math.inf,
+            final_temperature_c=math.inf,
+            peak_repulsive_force_n_per_m=1.0,
+            status="X",
+        )
 
 
 def test_fastener_pitch_never_exceeds_holder_capacity():

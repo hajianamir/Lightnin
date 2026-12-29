@@ -338,6 +338,13 @@ class LEMPEngine:
           T1 = 0.2493 us (-0.27% vs nominal 0.25 us) for 0.25/100;
           tail times to 0.5 * I_peak are T2 = 370.76 us (+5.93%) and
           T2 = 100.16 us (+0.16%).
+        - Maximum slope: the fitted 0.25/100 us curve peaks at
+          279 kA/us for a 50 kA stroke, about 1.4x the IEC 62305-1
+          Table 3 maximum steepness for subsequent strokes
+          (200 kA/us, LPL I). This is a known property of the Table B.1
+          Heidler fit (front/tail matched, peak slope overshoots) and
+          errs conservative for induced-voltage estimates (audit O-1,
+          2026-12-23).
         """
         if not isinstance(stroke_type, str) or stroke_type not in HEIDLER_IEC_62305_1:
             raise ValueError(

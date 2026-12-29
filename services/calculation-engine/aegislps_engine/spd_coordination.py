@@ -389,7 +389,12 @@ class SPDCoordinationEngine:
         induced_voltage_kv: float,
         reflection_coefficient_kr: float = 2.0,
     ) -> float:
-        """IEC 62305-4:2024 Clause C.2.3.2 Eq. (C.1) (p. 89): ``U_p/f = (U_w - U_i) / k_r``."""
+        """IEC 62305-4:2024 Clause C.2.3.2 Eq. (C.1) (p. 89): ``U_p/f = (U_w - U_i) / k_r``.
+
+        Returns 0.0 when ``U_i >= U_w`` (audit O-2, 2026-12-23): no
+        permissible SPD protection level remains, signalled downstream
+        by ``L_max = 0``. A negative voltage was previously returned.
+        """
         if (
             isinstance(reflection_coefficient_kr, bool)
             or not math.isfinite(reflection_coefficient_kr)
@@ -409,7 +414,7 @@ class SPDCoordinationEngine:
             raise ValueError(
                 f"induced_voltage_kv must be finite and >= 0, got {induced_voltage_kv!r}."
             )
-        return float((uw_kv - induced_voltage_kv) / reflection_coefficient_kr)
+        return float(max(0.0, (uw_kv - induced_voltage_kv) / reflection_coefficient_kr))
 
     @staticmethod
     def calculate_lead_voltage_drop_c4(i_spd_ka: float, lead_length_m: float) -> float:

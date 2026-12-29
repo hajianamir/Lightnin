@@ -374,14 +374,21 @@ def test_equipment_withstand_rejects_bad_source():
 
 
 def test_u_i_feeds_clause_c1_requirement():
-    """U_i from Annex H must reduce the required U_p/f per Eq. (C.1)."""
+    """U_i from Annex H must reduce the required U_p/f per Eq. (C.1).
+
+    D-044/O-2 (2026-12-23 audit): this case has U_i (~408 kV) >> U_w (4 kV).
+    Pre-fix the helper returned the raw Eq. (C.1) difference,
+    (4.0 - U_i) / 2 = -202.14 kV (original oracle, preserved here); the
+    helper now clamps to 0.0 — no permissible SPD level remains."""
     from aegislps_engine.spd_coordination import SPDCoordinationEngine
 
     eq = EquipmentWithstand.from_annex_h(uw_kv=4.0, which_source="S1", **BASE, n_down_conductors=4)
+    assert eq.induced_voltage_kv > eq.uw_kv
+    assert (4.0 - eq.induced_voltage_kv) / 2.0 == pytest.approx(-202.14, abs=0.01)
     u_req = SPDCoordinationEngine.calculate_required_upf_c1(
         eq.uw_kv, eq.induced_voltage_kv, eq.reflection_coefficient_kr
     )
-    assert u_req == pytest.approx((4.0 - eq.induced_voltage_kv) / 2.0, rel=1e-12)
+    assert u_req == 0.0
 
 
 def test_shielded_installation_yields_zero_and_restores_full_withstand():

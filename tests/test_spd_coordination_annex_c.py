@@ -38,6 +38,14 @@ def test_equation_c1_required_effective_protection_level():
     )
 
 
+def test_equation_c1_clamps_to_zero_when_induced_meets_withstand():
+    """D-044/O-2 (2026-12-23 audit): U_i >= U_w leaves no permissible SPD
+    protection level; Eq. (C.1) helper returns 0.0, never a negative kV."""
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 2.5, 1.0) == 0.0
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 10.0, 2.0) == 0.0
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.5, 1.0) == pytest.approx(2.0)
+
+
 def test_equation_c2_voltage_limiting_and_hybrid_upf():
     """IEC 62305-4:2024 Clause C.2.3.3 Eq. (C.2) (p. 90): U_p/f = U_p + ΔU for limiting and hybrid SPDs."""
     assert SPDCoordinationEngine.calculate_effective_protection_level_upf(
