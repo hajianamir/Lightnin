@@ -133,6 +133,7 @@ CI (`.github/workflows/ci.yml`) runs `python-tests`, `frontend-build`, and `gui-
 | **Release verdict & outstanding work** | [`docs/vv/RELEASE_REPORT.md`](docs/vv/RELEASE_REPORT.md) |
 | **Independent audit follow-up** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md) |
 | **2026-12-23 performance audit (D-044)** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-23.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-23.md) |
+| **In-app help guideline (comprehensive HTML reference)** | [`apps/web/public/help.html`](apps/web/public/help.html) — open via the **? help icon** in the web workbench header (served at `/help.html`) |
 | Deliverables index (15/15) | [`docs/vv/README.md`](docs/vv/README.md) |
 | Defect register (D-001…D-044) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
 | Calculation register (every formula + oracle) | [`docs/vv/CALCULATION_REGISTER.md`](docs/vv/CALCULATION_REGISTER.md) |

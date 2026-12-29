@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AegisLPS — Complete Help &amp; Engineering Reference Guideline</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#0f172a; --panel2:#111c33; --line:#1e293b; --line2:#334155;
+    --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --accent2:#0284c7;
+    --warn-bg:#2a2113; --warn-line:#b45309; --warn-ink:#fbbf24;
+    --ok:#34d399; --bad:#f87171; --code:#0b1e33;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+    background:var(--code);padding:.1em .35em;border-radius:4px}
+  header.hero{background:linear-gradient(180deg,#0d1527,#0b1220);border-bottom:1px solid var(--line);
+    padding:34px 24px 22px}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  h1 .logo{color:var(--accent)}
+  .sub{color:var(--muted);margin:0 0 14px}
+  .verdict{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;
+    padding:12px 16px;color:var(--warn-ink);font-weight:700;margin:0 0 6px}
+  .verdict span{font-weight:400;color:var(--ink)}
+  nav.toc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 22px;margin:22px 0}
+  nav.toc h2{margin:0 0 8px;font-size:15px;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+  nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:36px}
+  nav.toc li{margin:3px 0;break-inside:avoid}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:22px 26px;margin:18px 0}
+  section>h2{margin:0 0 4px;font-size:22px;color:var(--accent)}
+  section>h3{font-size:17px;margin:22px 0 6px;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:4px}
+  section>h4{font-size:15px;margin:16px 0 4px;color:var(--ink)}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:3px 0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line2);padding:7px 10px;vertical-align:top;text-align:left}
+  th{background:var(--panel2);color:var(--accent)}
+  .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 9px;margin-right:4px}
+  .tag.iec{background:#0c3a5b;color:#7dd3fc}
+  .tag.ieee{background:#3b2f0b;color:#fcd34d}
+  .tag.screen{background:#33272a;color:#fca5a5}
+  .tag.full{background:#0b3524;color:#6ee7b7}
+  .note{border-left:4px solid var(--accent2);background:var(--panel2);padding:10px 14px;margin:12px 0;border-radius:0 8px 8px 0}
+  .warn{border-left:4px solid var(--warn-line);background:var(--warn-bg);padding:10px 14px;margin:12px 0;border-radius:0 8px 8px 0}
+  .lim{border-left:4px solid var(--bad);background:#2a1518;padding:10px 14px;margin:12px 0;border-radius:0 8px 8px 0}
+  .formula{background:var(--code);border:1px solid var(--line2);border-radius:8px;
+    padding:10px 16px;margin:10px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;overflow-x:auto}
+  .small{font-size:13px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+  @media (max-width:780px){.grid{grid-template-columns:1fr} nav.toc ol{columns:1}}
+  footer{padding:26px 24px 44px;color:var(--muted);border-top:1px solid var(--line);margin-top:26px}
+  .module-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .module-head .file{color:var(--muted);font-size:13px}
+  @media print{body{background:#fff;color:#111} section,nav.toc{border-color:#bbb;background:#fff}
+    header.hero{background:#fff} h1 .logo,section>h2,th{color:#111} a{color:#0645ad}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1><span class="logo">AegisLPS</span> — Help &amp; Engineering Reference Guideline</h1>
+    <p class="sub">Complete user guideline for the AegisLPS lightning-protection engineering suite (web workbench, FastAPI service and Python calculation engines). For every module: what it is for, how the calculation is done, which inputs it needs, what it returns, and where its limits are.</p>
+    <p class="verdict">NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE
+      <span>— This software is a verification/calculation tool, not a certification. It must never be presented as legal certification, standards conformance, or approval of an installation. Engineering use requires licensed standards text and review by a qualified engineer. See <code>docs/vv/RELEASE_REPORT.md</code> in the repository.</span></p>
+    <p class="small">How to use this guideline: start with §1–§3 for the big picture, then jump to the module you need (§5). Clause and table numbers below are citations only — this page paraphrases methods in its own words and deliberately does not reproduce standards text. Where the software cannot calculate something honestly, it says so (<code>not calculable</code>, <code>None</code>, or an explicit status) instead of inventing a plausible number; those cases are marked <strong>Limits</strong> throughout.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<nav class="toc" aria-label="Table of contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#s1">1. What AegisLPS is</a></li>
+    <li><a href="#s2">2. Workbench tour: tabs and header actions</a></li>
+    <li><a href="#s3">3. Honesty rules: statuses, None, not calculable</a></li>
+    <li><a href="#s4">4. Standards map and framework separation</a></li>
+    <li><a href="#s5">5. Module reference</a></li>
+    <li><a href="#s5a">5A. Air termination &amp; geometry</a></li>
+    <li><a href="#s5b">5B. Separation distance &amp; current sharing</a></li>
+    <li><a href="#s5c">5C. Earthing, touch/step potentials, rod &amp; pit sizing</a></li>
+    <li><a href="#s5d">5D. Thermal &amp; electrodynamic stress (PEEC)</a></li>
+    <li><a href="#s5e">5E. Risk assessment (IEC 62305-2)</a></li>
+    <li><a href="#s5f">5F. LEMP, induced voltage &amp; SPD coordination</a></li>
+    <li><a href="#s5g">5G. PV arrays &amp; HVI conductors</a></li>
+    <li><a href="#s5h">5H. Uncertainty quantification (UQ)</a></li>
+    <li><a href="#s5i">5I. Optimisation, BOM, diagnostics</a></li>
+    <li><a href="#s5j">5J. Reports, checksum &amp; data exchange</a></li>
+    <li><a href="#s6">6. API endpoint reference</a></li>
+    <li><a href="#s7">7. Verification: how correctness is assured</a></li>
+    <li><a href="#s8">8. Glossary</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<section id="s1">
+  <h2>1. What AegisLPS is</h2>
+  <p>AegisLPS is a lightning-protection engineering suite built from three layers that share <strong>one calculation core</strong>:</p>
+  <ul>
+    <li><strong>Calculation engines</strong> (<code>services/calculation-engine/aegislps_engine/</code>, 26 modules) plus geometry (<code>packages/geometry/</code>) and a standards-data repository (<code>packages/standards-data/</code>) that single-sources normative constants such as the separation coefficients k<sub>i</sub>, k<sub>m</sub>, k<sub>c</sub> and the rolling-sphere radii.</li>
+    <li><strong>FastAPI service</strong> (<code>services/api/</code>) exposing every engine over HTTP under <code>/api/v1/…</code>, with strict input validation: invalid or out-of-domain requests return HTTP 422 with an explanatory message, never a silent guess.</li>
+    <li><strong>React web workbench</strong> (<code>apps/web/</code>) — a display-only GUI. <em>Single-core rule:</em> the GUI never implements physics; every number on screen comes from the same engine modules the test suite verifies. If a fetch fails, the GUI shows an error banner instead of stale or fabricated values.</li>
+  </ul>
+  <div class="note"><strong>Projects.</strong> A project is a JSON document (extension <code>.lps</code>) holding the building geometry, LPS class, soil resistivity, nodes, segments and separation points. You can create one with the <em>New Project Wizard</em>, save/open it from the header, and it is also kept in browser local storage. The report-seal checksum additionally requires the server environment variable <code>AEGISLPS_INTEGRITY_KEY</code> (≥ 32 bytes); without it, checksum/report endpoints fail closed with HTTP 503.</div>
+  <p><strong>Who should use it:</strong> engineers preparing lightning-protection calculations who want clause-referenced, reproducible numbers with explicit assumptions — and a clear statement whenever an input is missing or a model does not apply.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="s2">
+  <h2>2. Workbench tour: tabs and header actions</h2>
+  <h3>Header actions</h3>
+  <ul>
+    <li><strong>Help icon (? in a circle)</strong> — opens this guideline.</li>
+    <li><strong>Standards &amp; Help (?)</strong> — quick-reference modal (standards summary, key formulas, workflow hints).</li>
+    <li><strong>+ New Project Wizard</strong> — guided creation of a project (class, dimensions, soil, nodes/segments).</li>
+    <li><strong>Open Project (.lps) / Save Project (.lps)</strong> — load/save the JSON project document.</li>
+    <li><strong>Compute All Solvers</strong> — runs the full calculation chain for the current inputs. If you edit inputs afterwards, a <em>stale-results banner</em> warns that displayed results belong to the earlier input set.</li>
+  </ul>
+  <h3>Workspace tabs</h3>
+  <table>
+    <tr><th style="width:22%">Tab</th><th>What it does</th></tr>
+    <tr><td><strong>3D Modeller</strong></td><td>Interactive three.js model of building, air terminations, down conductors and separation points. Orbit/zoom to inspect geometry; geometry shown here is the same project data the engines consume.</td></tr>
+    <tr><td><strong>2D CAD Plan</strong></td><td>Plan-view drawing of the project layout used for placement checks before calculations.</td></tr>
+    <tr><td><strong>Separation (s)</strong></td><td>Separation-distance results per separation point (module 5B.1), with pass/fail against the physically available clearance.</td></tr>
+    <tr><td><strong>Nodal (k<sub>c</sub>)</strong></td><td>Current-sharing factors per down-conductor branch from the nodal admittance solve (module 5B.2).</td></tr>
+    <tr><td><strong>Earthing &amp; Potentials</strong></td><td>Earth-termination assessment, touch/step potentials and impulse impedance for the declared electrode system (modules 5C).</td></tr>
+    <tr><td><strong>UQ &amp; Sensitivity</strong></td><td>Monte-Carlo uncertainty screening for the separation distance (module 5H). Results are a screening aid, explicitly not a standards criterion.</td></tr>
+    <tr><td><strong>Calculations (API)</strong></td><td>Direct-API calculator tab: 19 preset-driven calls covering the standalone endpoints (rolling sphere, protective angle, mesh, earthing, touch/step, SPD, risk, PEEC thermal, UQ, optimisation, exports…). Each preset payload is validated against the live API by the test suite.</td></tr>
+    <tr><td><strong>Reports &amp; Export</strong></td><td>Generate the auditable DOCX/PDF report (with integrity seal + provenance), DXF drawings and glTF models; also BOM generation (module 5J).</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ -->
+<section id="s3">
+  <h2>3. Honesty rules: statuses, None, not calculable</h2>
+  <p>The engines use a deliberately small status vocabulary — <code>VERIFIED</code>, <code>FAILED</code>, <code>BLOCKED</code>, <code>NOT APPLICABLE</code>, <code>OUT OF SCOPE</code> — plus engine-specific status strings. Words such as “compliant”, “certified” or “safe” are never emitted as badges. Key behaviours you will meet:</p>
+  <ul>
+    <li><strong><code>None</code> / JSON <code>null</code></strong> means “not established from the supplied inputs”. Example: the legacy risk endpoints withhold total R1 (<code>null</code>) while not all Table 3 components are known — a missing component is <em>unknown</em>, not zero.</li>
+    <li><strong>Not calculable</strong> means the model honestly cannot produce a defensible number (missing source data, out-of-domain input, or a formula whose source text is unavailable). The flat-strip earth resistance, for instance, returns <em>not calculable</em> because the bundled source for that formula is image-only and literature formulas conflict (D-004).</li>
+    <li><strong>Domain errors are HTTP 422</strong> with a message naming the violated condition (e.g. an implausibly small conductor cross-section for the adiabatic thermal model now names IEC 62305-1 Table A.4 minima, D-044).</li>
+    <li><strong>Screens are labelled screens.</strong> A screening result (SPD decoupling distance screen, mesh sampled-coverage fraction, UQ 5 % threshold) is never presented as a verified design pass.</li>
+    <li><strong>Stale GUI results are flagged</strong> after any input edit until you recompute (D-036).</li>
+  </ul>
+  <div class="warn"><strong>Read statuses literally.</strong> “TARGET_MET_VS_USER_TARGET” means the user’s own target value was met — it is not a standards-compliance verdict. “TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED” means only a temperature <em>rise</em> was established, with no pass/fail, because no absolute limit was supplied.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s4">
+  <h2>4. Standards map and framework separation</h2>
+  <p>Each engine declares exactly one framework. Results are never blended across frameworks into a single “compliant” claim.</p>
+  <table>
+    <tr><th style="width:26%">Framework</th><th>Role in AegisLPS</th></tr>
+    <tr><td><span class="tag iec">IEC</span> IEC 62305:2024 Parts 1–4</td><td>Primary basis: lightning current parameters &amp; materials (Part 1), risk management (Part 2), physical LPS — air termination, separation, earthing, inspection (Part 3), electrical/electronic systems, LEMP &amp; SPD coordination incl. Annex H induced voltages (Part 4).</td></tr>
+    <tr><td><span class="tag ieee">IEEE</span> IEEE Std 80-2013</td><td>AC grounding context only: tolerable touch/step voltage equations used as an explicitly labelled AC-fault <em>screen</em> in the touch/step module. It is never used as a lightning-impulse safety calculation (IEEE 80 Scope 1.1 excludes lightning surges; D-001).</td></tr>
+    <tr><td><span class="tag iec">IEC</span> IEC 62561 series</td><td>Component requirements/test context: earth electrodes &amp; accessories (Part 2), clamps/connectors (Part 1), SPD test context (Part 4), pit housings (Part 5), compounds (Part 7), HVI conductor context (Part 8 TS). Product ratings themselves remain caller-supplied.</td></tr>
+    <tr><td>NFPA / EN</td><td>Profiles registered for separation only; no calculations are sourced from them (OUT OF SCOPE).</td></tr>
+  </table>
+  <p class="small">Bundled oracle texts live in <code>docs/</code> as HTML (<code>IEC_62305-1/2/3/4-2024.html</code>, <code>IEC_62561-*.html</code>, <code>IEEE_80-2013.html</code>). Tests assert values derived from these texts or from hand/analytic computation — never from the program’s own previous output.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="s5">
+  <h2>5. Module reference</h2>
+  <p>Conventions: <strong>Purpose</strong> — what the module answers. <strong>How it calculates</strong> — the method, with clause/table citations and formulas restated in this guide’s own notation. <strong>Inputs → Outputs</strong> — what to supply and how to read results. <strong>Limits</strong> — scope boundaries that affect engineering conclusions.</p>
+</section>
+
+<section id="s5a">
+  <h2>5A. Air termination &amp; geometry</h2>
+
+  <h3 class="module-head">Rolling-sphere method <span class="file">rolling_sphere.py · IEC 62305-3 §5.2.2.2, Table 2</span></h3>
+  <p><strong>Purpose.</strong> Decide whether points on/above a structure are protected by a vertical air-termination rod (or along a protected surface) for a chosen LPS class.</p>
+  <p><strong>How it calculates.</strong> A sphere of radius R (Class I 20 m, II 30 m, III 45 m, IV 60 m) rolls over the structure; any point the sphere surface can touch is exposed. For a rod of height h, the protected radius at target height z is:</p>
+  <div class="formula">ρ(z) = √(2Rh − h²) − √(2Rz − z²), &nbsp; 0 ≤ z ≤ h; &nbsp; ρ = 0 at/above the tip</div>
+  <p><strong>Inputs → outputs.</strong> R (or LPS class), rod height, target point → protected radius / exposed boolean with horizontal distance. Domain is guarded: 0 ≤ h ≤ 2R, z ≥ 0; outside raises a validation error.</p>
+  <p><strong>Features.</strong> Exact closed form (verified against the formula itself over hundreds of randomized cases); surface-exposure checks for arbitrary 3D points in the GUI/API.</p>
+
+  <h3 class="module-head">Protective-angle method <span class="file">protective_angle.py · IEC 62305-3 §5.2.2.1, Figure 1</span></h3>
+  <p><strong>Purpose.</strong> Cone-method check: is a point inside the protective cone of an air-termination rod?</p>
+  <p><strong>How it calculates.</strong> The cone half-angle α depends on LPS class and rod height, taken from a piecewise digitization of IEC Figure 1. A point at height z is protected when its horizontal distance from the rod axis is within the cone radius at that height.</p>
+  <div class="lim"><strong>Limits.</strong> Figure 1 is graphical; the digitization tolerance (±1.5°) is disclosed in code. The method is only applied within each class’s height range (I ≤ 20 m, II ≤ 30 m, III ≤ 45 m, IV ≤ 60 m); above that the engine raises instead of extrapolating.</div>
+
+  <h3 class="module-head">Mesh method <span class="file">mesh_method.py · IEC 62305-3 §5.2.2.4, Table 2</span></h3>
+  <p><strong>Purpose.</strong> Validate a roof mesh (grid spacing + perimeter conductor) against the class mesh sizes (I: 5×5 m, II: 10×10 m, III: 15×15 m, IV: 20×20 m).</p>
+  <p><strong>How it calculates.</strong> Checks criteria (a)–(f) of §5.2.2.4 including the rule that one mesh dimension may grow by up to 25 % only when the other shrinks so the mesh perimeter does not increase. Protrusions (roof fixtures) are checked against their own criteria.</p>
+  <p><strong>Inputs → outputs.</strong> Roof dimensions, mesh spacings dx/dy, perimeter-conductor flag, protrusions → PASS/FAIL per criterion with the governing reason.</p>
+
+  <h3 class="module-head">Arbitrary-mesh rolling-sphere screening <span class="file">mesh_rolling_sphere.py · IEC 62305-3 §5.2.2.2 (screening scope)</span></h3>
+  <p><strong>Purpose.</strong> Estimate how much of an arbitrary triangulated roof surface a rolling sphere can touch.</p>
+  <p><strong>How it calculates.</strong> For each mesh triangle, computes the minimum distance between the triangle and the rolling-sphere envelope; triangles within tolerance are flagged exposed. Coverage is reported as an <strong>area-weighted sampled fraction</strong> (with the raw face-count fraction retained and labelled).</p>
+  <div class="lim"><strong>Limits.</strong> This is an honest <em>screening</em> estimate, not a certification of the mesh: <code>coverage_certified</code> is always <code>False</code>. Use it to find suspect areas, then verify with the analytic methods above.</div>
+
+  <h3 class="module-head">Air-termination optimiser <span class="file">optimization.py · IEC 62305-3 Table 2 radii</span></h3>
+  <p><strong>Purpose.</strong> Search placements of candidate rods so that all sampled target points are covered by the rolling-sphere protection of the selected rods, at minimum cost.</p>
+  <p><strong>How it calculates.</strong> Deterministic seeded search (default seed 42, 150 iterations) over candidate-rod subsets; coverage uses the same sphere geometry as the rolling-sphere module. Result status names the sampled scope exactly (e.g. <code>SEARCH_COMPLETED_ALL_SAMPLED_TARGETS_COVERED</code>).</p>
+  <p><strong>Limits.</strong> Coverage is certified only for the sampled target points supplied — read the status wording before drawing design conclusions about unsampled geometry.</p>
+</section>
+
+<section id="s5b">
+  <h2>5B. Separation distance &amp; current sharing</h2>
+
+  <h3 class="module-head">Separation distance <span class="file">separation.py · IEC 62305-3 Cl. 6.3, Eqs. (5)/(6), Tables 11–13</span></h3>
+  <p><strong>Purpose.</strong> Compute the minimum separation distance s between the LPS (down conductor / air termination) and nearby metal parts or electrical installations, so that a flashover cannot occur.</p>
+  <p><strong>How it calculates.</strong></p>
+  <div class="formula">s = (k<sub>i</sub> / k<sub>m</sub>) · Σ (k<sub>c,n</sub> · l<sub>n</sub>) &nbsp; (multi-segment) &nbsp;·&nbsp; s = (k<sub>i</sub>/k<sub>m</sub>) · k<sub>c</sub> · l &nbsp; (single length)</div>
+  <ul>
+    <li><strong>k<sub>i</sub></strong> — LPS class coefficient (Table 11): I 0.08, II 0.06, III/IV 0.04.</li>
+    <li><strong>k<sub>m</sub></strong> — insulation medium (Table 12): air 1.0; solid material (concrete/brick/wood) 0.5.</li>
+    <li><strong>k<sub>c</sub></strong> — current-sharing factor (Table 13): 1.0 (single / isolated), 0.66 (two down conductors), 0.44 (three or more). When the conductor count is unknown, 1.0 is used — the most conservative value (larger k<sub>c</sub> demands larger s) — with a warning.</li>
+    <li><strong>l<sub>n</sub></strong> — length along the down conductor from the point considered to the nearest equipotential bonding point or earth termination.</li>
+  </ul>
+  <p><strong>Inputs → outputs.</strong> Project (LPS class, nodes, segments, separation points with insulation medium and physical distance) → required s per point, the formula trace, and a disclosed comparison against the available physical distance.</p>
+  <p><strong>Features.</strong> Multi-segment routes sum k<sub>c,n</sub>·l<sub>n</sub> over segments; an empty segment list falls back to the single-length form; coefficients are single-sourced from the standards repository (changing k<sub>i</sub> is mutation-tested: 23 tests fail).</p>
+
+  <h3 class="module-head">Nodal current sharing <span class="file">nodal.py</span></h3>
+  <p><strong>Purpose.</strong> Compute how lightning current divides among parallel down-conductor/earth branches (the k<sub>c</sub> values per branch) from network topology.</p>
+  <p><strong>How it calculates.</strong> Builds the nodal admittance matrix from branch impedances and solves for node potentials/currents (Gaussian elimination implemented in-engine). Singular networks fail loudly instead of returning a pseudo-solution.</p>
+  <p><strong>Outputs.</strong> Per-branch current shares (k<sub>c,n</sub>), per-node potentials, and a per-node <code>grounding_impedance_ohm</code> in earth-referenced networks. The Dirichlet (fixed-potential) form explicitly warns that its node potentials are <em>not</em> ground-potential rises of a physical earthing system unless an earth reference is modelled — read the warning field in results (D-039).</p>
+</section>
+
+<section id="s5c">
+  <h2>5C. Earthing, touch/step potentials, rod &amp; pit sizing</h2>
+
+  <h3 class="module-head">Earthing assessment &amp; soil models <span class="file">earthing.py · IEC 62305-3 Cl. 5.4; IEEE 81 soil theory</span></h3>
+  <p><strong>Purpose.</strong> Resistance/impedance of earth electrodes and compliance-related lengths for a declared electrode system.</p>
+  <p><strong>How it calculates.</strong></p>
+  <ul>
+    <li><strong>Vertical rod (Dwight):</strong> R = ρ/(2πL) · (ln(4L/a) − 1) for rod length L, radius a, soil resistivity ρ. Multiple rods: Dwight array formula with mutual coupling/shielding factors; spacing rules enforced.</li>
+    <li><strong>Horizontal strip / buried ring:</strong> Sunde closed forms for buried conductors (ring via the Sunde form, cross-checked against an elliptic-integral half-space oracle).</li>
+    <li><strong>Foundation earth:</strong> Laurent &amp; Niemann grid approximation (A = foundation area, perimeter → equivalent radius r<sub>e</sub> = √(A/π) for the closed-loop Type-B interpretation).</li>
+    <li><strong>Two-layer soil (Wenner apparent resistivity):</strong> exact image-charge series ρ<sub>a</sub>(a) = ρ₁·[1 + 4·Σ kⁿ·(1/√(1+(2nh/a)²) − 1/√(4+(2nh/a)²))], k = (ρ₂−ρ₁)/(ρ₂+ρ₁). Limits ρ<sub>1</sub> (a→0) and ρ<sub>2</sub> (a→∞) are exact; the k→−1 worst case is term-capped and <em>raises</em> on non-convergence rather than truncating.</li>
+    <li><strong>Minimum length l<sub>1</sub>:</strong> piecewise digitization of IEC 62305-3 Figure 5 (disclosed ±0.5 m), domain-guarded to ρ ≤ 3000 Ω·m (Figure 5 NOTE 4); no extrapolation.</li>
+    <li><strong>Impulse behaviour:</strong> non-linear soil-ionisation impulse-impedance reduction (Z<sub>p</sub>) under high currents, reported alongside stationary resistance.</li>
+  </ul>
+  <p><strong>Inputs → outputs.</strong> LPS class, soil model (single/two-layer), electrode type + geometry, burial depth, optional peak current → stationary resistance, impulse impedance/efficiency, l<sub>1</sub> requirement vs provided effective length, method trace and warnings.</p>
+
+  <h3 class="module-head">Touch &amp; step potentials <span class="file">touch_step.py · IEEE Std 80-2013 Eqs. (30)/(31) — AC SCREEN ONLY</span> <span class="tag screen">SCREEN</span></h3>
+  <div class="warn"><strong>Scope warning (D-001).</strong> IEEE Std 80 addresses 50/60 Hz AC substation grounding faults; its Scope 1.1 excludes lightning surges. The module therefore returns an explicitly labelled <strong>lightning-impulse adaptation screen</strong> built from declared endpoints (or an optional GPR = I·R input) — never an AC-compliance verdict, and never a lightning-safety proof. Coincidence of prospective touch voltage with GPR is disclosed when it occurs.</div>
+  <p><strong>How it calculates (screen).</strong> Tolerable limits use the 1000 Ω body-resistance form with surface-layer derating C<sub>s</sub> and duration factor k<sub>t</sub> = 0.116/√t<sub>f</sub> (50 kg) or 0.157/√t<sub>f</sub> (70 kg):</p>
+  <div class="formula">U<sub>touch,tol</sub> = (1000 + 1.5·C<sub>s</sub>·ρ<sub>s</sub>)·k<sub>t</sub> &nbsp;·&nbsp; U<sub>step,tol</sub> = (1000 + 6·C<sub>s</sub>·ρ<sub>s</sub>)·k<sub>t</sub></div>
+  <p>Prospective values come from the declared endpoint potentials (or GPR = I·R when that option is selected). C<sub>s</sub> Eq. (27) applicability is reported honestly (<code>cs_eq27_applicable</code>) — outside its ρ<sub>s</sub> &lt; ρ domain the conservative cap is used and labelled.</p>
+  <div class="lim"><strong>Limits.</strong> No IEEE 80 grid/mesh design (mesh voltage, GPR distribution over a grid) is implemented, because the required grid geometry inputs are not part of the project model. Treat outputs as labelled screening numbers for the declared endpoints only.</div>
+
+  <h3 class="module-head">Earth-rod system sizing <span class="file">earth_rod_sizing.py · Dwight; IEC 62305-3 Table 8; IEC 62561-2 specs</span></h3>
+  <p><strong>Purpose.</strong> Size a vertical-rod array (material, unit length, count) to reach a user target resistance within site-boundary constraints.</p>
+  <p><strong>How it calculates.</strong> Material nominations from IEC 62561-2 component specifications (diameter/coating criteria); per-rod Dwight resistance; array resistance with the inter-rod spacing rule (s = 2·L, labelled as a modelling choice); coordinates laid out inside the site boundary.</p>
+  <p><strong>Outputs honesty.</strong> Status is target-based (<code>TARGET_RESISTANCE_MET_VS_USER_TARGET</code> or <code>TARGET_NOT_MET_ADDITIONAL_ELECTRODES_OR_DEEPER_TREATMENT_REQUIRED</code>) — never a standards “compliant” badge. The 10 Ω figure familiar from practice is reported as a recommendation flag only.</p>
+  <div class="lim"><strong>Limits.</strong> Flat-strip electrode resistance is <strong>not calculable</strong> in this software (D-004): the bundled source table is image-only and published strip formulas conflict. The strip branch says so instead of returning a plausible number.</div>
+
+  <h3 class="module-head">Earth-pit sizing <span class="file">earth_pit.py · IEC 62561-5 Cl. 4.1/6.4.2; IEC 62561-7 Cl. 5.4</span></h3>
+  <p><strong>Purpose.</strong> Select inspection-pit housing load class (H/M/L use-case classes with their type-test loads) and give indicative dimensions/backfill.</p>
+  <div class="lim"><strong>Limits.</strong> Dimensions are indicative; compound resistivity/density values are product-specific and must come from the manufacturer. Housing <em>product</em> certification is outside the software (criteria verified, product aspects not).</div>
+</section>
+
+<section id="s5d">
+  <h2>5D. Thermal &amp; electrodynamic stress (PEEC)</h2>
+  <h3 class="module-head">Conductor thermal &amp; electrodynamic engine <span class="file">peec_thermal.py · IEC 62305-1 Annex D Eq. (D.7), Table D.2/C.1</span></h3>
+  <p><strong>Purpose.</strong> Adiabatic temperature rise of a conductor under the class-specific lightning action integral, plus electrodynamic forces between parallel conductors and resulting fastener spacing.</p>
+  <p><strong>How it calculates.</strong> Eq. (D.7) with Table D.2 material constants (ρ₀, α, γ, C<sub>w</sub>) at the 20 °C reference ambient, and W/R from Table C.1 per LPS class (I: 10, II: 5.6, III/IV: 2.5 MJ/Ω):</p>
+  <div class="formula">Δθ = (1/α)·[ exp( (W/R)·α·ρ₀ / (q²·γ·C<sub>w</sub>) ) − 1 ], &nbsp; q = cross-section [m²]</div>
+  <p>Parallel-conductor force per unit length follows the Ampère filament law (e.g. Class I 200 kA split over two paths at 0.1 m → 20 000 N/m). Mutual inductance between arbitrary 3D skew segments uses Neumann’s double integral, with collinear touching/overlapping segments rejected (logarithmic divergence).</p>
+  <p><strong>Domain guard (D-044).</strong> Cross-sections far below IEC 62305-1 Table A.4 minima overflow the exponential; the engine now raises a domain <code>ValueError</code> naming Table A.4 instead of returning <code>inf</code>, and the result model rejects non-finite values outright.</p>
+  <div class="lim"><strong>Limits.</strong> Table D.2 has <em>no maximum-temperature column</em> (D-008): Eq. (D.7) establishes only the temperature <em>rise</em>. A pass/fail verdict appears only when you supply your own absolute limit (<code>max_permitted_temperature_c</code>); otherwise status is <code>TEMPERATURE_RISE_ONLY_NO_LIMIT_SUPPLIED</code>. Fastener spacing likewise requires <em>your</em> declared holder capacity — IEC 62561-4 type-test forces are not an installed-holder rating (D-009), so no default capacity is invented.</div>
+  <p><strong>Features.</strong> Five materials (copper, aluminium/aluminum, steel, stainless steel) with pinned Table D.2 constants — steel rows reproduce printed Table D.3 rises exactly (e.g. 25 mm² Class I-equivalent action → 211.2 K).</p>
+</section>
+
+<section id="s5e">
+  <h2>5E. Risk assessment (IEC 62305-2)</h2>
+  <p>Three endpoints exist. They are <strong>not</strong> interchangeable — read each scope:</p>
+  <table>
+    <tr><th style="width:24%">Endpoint / module</th><th>Scope</th></tr>
+    <tr><td><code>/api/v1/calculations/risk</code> <span class="tag screen">PARTIAL</span></td><td>Direct-strike components only (legacy fast path). Returns available R<sub>AD</sub>/R<sub>C1</sub> terms with explicit exposure inputs; <strong>total R1 stays <code>null</code></strong> because other Table 3 components are omitted.</td></tr>
+    <tr><td><code>/api/v1/calculations/comprehensive-risk-2024</code> <span class="tag screen">PARTIAL</span></td><td>Eight-component display with the same null-total gate: components calculate only with complete explicit inputs (person/equipment exposure hours, Table B.9 C<sub>LD</sub>, service lines…); missing terms propagate as <code>None</code>, never zero-filled.</td></tr>
+    <tr><td><code>/api/v1/calculations/zoned-risk-2024</code> <span class="tag full">FULL</span></td><td>Zone-based assessment: every Table 3 component per zone, total risk R = R<sub>L1</sub> + R<sub>L2</sub>, frequency of damage F (Table 4), per-zone comparison against tolerable R<sub>T</sub>/F<sub>T</sub>. Validated against the published Annex F house, office and hospital case studies.</td></tr>
+  </table>
+
+  <h3 class="module-head">Event frequencies <span class="file">risk_frequencies.py · IEC 62305-2 Annex A</span></h3>
+  <p><strong>How it calculates.</strong> Collection areas from structure/line geometry — e.g. A<sub>D</sub> = L·W + 6H(L+W) + 9πH² — combined as N<sub>D</sub> = N<sub>SG</sub>·A<sub>D</sub>·C<sub>D</sub>·10⁻⁶ with N<sub>SG</sub> = k·N<sub>G</sub> (k = 2 default when no provider value exists, disclosed). Equivalent areas A<sub>M</sub> (near structure, via r<sub>M</sub> from withstand voltage) and A<sub>L</sub>/A<sub>I</sub> (near/into lines) follow Eqs. (A.7)–(A.12).</p>
+
+  <h3 class="module-head">Risk factors <span class="file">risk_factors.py · IEC 62305-2 Annexes B/C</span></h3>
+  <p><strong>How it calculates.</strong> Probability factors P<sub>A</sub>…P<sub>U</sub> and loss factors L<sub>T</sub>, L<sub>D</sub>, L<sub>F</sub>, L<sub>O</sub>, L<sub>R</sub>, L<sub>N</sub>… from the Annex B/C tables (Table C.2 loss upper bounds, incl. the row-spanning L<sub>T</sub>/L<sub>D</sub> cells verified cell-by-cell, D-033). Lightning-warning-system (TWS) miss probability = max(FTWR, 1−POD) is credited only with a complete attestation/data set, and S1 (direct-strike) credit is gated by the presence of an LPS/natural LPS per B.2 NOTE 2.</p>
+
+  <h3 class="module-head">Zoned risk engine <span class="file">zoned_risk.py · IEC 62305-2 Tables 3/4, Eqs. (6)–(15), Annexes A–E</span></h3>
+  <p><strong>Purpose.</strong> The complete risk assessment: per-zone probabilities and losses for every Table 3 damage component (direct/indirect flashes to structure and lines), summed to R<sub>L1</sub> (loss of human life) and R<sub>L2</sub> (loss of service), plus frequency of damage F, each compared with the tolerable values R<sub>T</sub>/F<sub>T</sub>.</p>
+  <p><strong>Features.</strong> <strong>Annex E surroundings</strong> (Tables E.1–E.4): environment/scenario declarations evaluate P<sub>PE</sub> = t<sub>zE</sub>/8760 etc., with footnote gating (components are zero unless justified) and the governing-zone envelope disclosed. <strong>Zoned TWS credit</strong> via the same B.2 NOTE 2 gating as the factor module.</p>
+  <div class="lim"><strong>Limits.</strong> Results are only as good as the declared inputs — the software cannot verify that a declared LPS class, SPD or fire provision actually exists on site. Explosion-zone and special-hazard inputs follow the standard’s tables; where the standard requires a detailed investigation you must supply the override explicitly.</div>
+
+  <h3 class="module-head">Legacy &amp; comprehensive engines <span class="file">risk.py · comprehensive_risk.py</span></h3>
+  <p>Retained for API compatibility and component-level inspection. Both withhold total R1 (<code>null</code>) unless every required component is calculable — use the zoned endpoint for a complete verdict.</p>
+</section>
+
+<section id="s5f">
+  <h2>5F. LEMP, induced voltage &amp; SPD coordination</h2>
+
+  <h3 class="module-head">Lightning electromagnetic impulse (LEMP) <span class="file">lemp_engine.py · IEC 62305-1 Annex B Table B.1; IEC 62305-4 Annex A/H</span></h3>
+  <p><strong>Purpose.</strong> Current waveshapes, magnetic-field shielding factors and induced voltages in internal loops/cables.</p>
+  <p><strong>How it calculates.</strong> Heidler-function strokes with the Table B.1 parameter sets (first positive 10/350 µs; subsequent negative 0.25/100 µs), normalised to the requested peak. Dense-integration checks reproduce Table 3 charge/energy (first positive: Q ≈ 100 C, W/R ≈ 10.3 MJ/Ω at 200 kA). Magnetic shielding factor SF per IEC 62305-4 Table A.4: 20·log₁₀(8.5/w) for mesh width w, with the steel correction 1/√(1+18·10⁻⁶/r<sub>c</sub>²) on the 25 kHz row, a 0 dB floor (Note a) and +6 dB for a meshed bonding network (Note b).</p>
+  <div class="note"><strong>Disclosed fit property (O-1).</strong> The Table B.1 Heidler fit matches front/tail times (T1 within −0.3 %, T2 within +5.9 %) but its peak slope overshoots: ≈279 kA/µs at 50 kA for the subsequent stroke vs Table 3’s 200 kA/µs statistical maximum steepness (×1.4). This errs conservative for induced-voltage peaks and is pinned by a test so it cannot drift silently (D-044).</div>
+
+  <h3 class="module-head">Induced voltage (Annex H) <span class="file">induced_voltage.py · IEC 62305-4:2024 Annex H</span></h3>
+  <p><strong>Purpose.</strong> Induced voltage U<sub>i</sub> in SPD-protected circuits from sources S1–S4 (direct/nearby flashes, long lines), for feed-in to SPD selection.</p>
+  <p><strong>How it calculates.</strong> Equivalent loop lengths per H.2/H.4 (U<sub>i3</sub> uses the printed l<sub>eq</sub> = l<sub>p</sub>+l<sub>o</sub> form; the printed inconsistency with the primed length is disclosed), shielding/current-sharing factors with k<sub>c</sub> = K<sub>S1</sub>/2 for shielded cables (Table H.2), and the q = 0 condition list rebuilt from the four shielding conditions plus same-cable condition rather than copied blindly.</p>
+
+  <h3 class="module-head">SPD coordination <span class="file">spd_coordination.py · IEC 62305-4 Annex C.2.3/C.2.5</span></h3>
+  <p><strong>Purpose.</strong> Check a multi-stage SPD cascade (Type 1/2/3 devices, equipment withstand U<sub>w</sub>, induced voltage U<sub>i</sub>) for energy and voltage coordination.</p>
+  <p><strong>How it calculates.</strong></p>
+  <ul>
+    <li><strong>Rule 1 (protection level):</strong> U<sub>p</sub> ≤ 0.8·U<sub>w</sub> for equipment ≤ 10 m from the entrance SPD; beyond 10 m (or when distance is omitted) the conservative 0.5·U<sub>w</sub> screen applies (C.2.3.1.2/.4). The boundary is exact: 10.0 m → 0.8 factor.</li>
+    <li><strong>Required effective level (Eq. C.1):</strong> U<sub>p/f</sub> = (U<sub>w</sub> − U<sub>i</sub>)/k<sub>r</sub>, k<sub>r</sub> ∈ [1, 2]; clamped at 0.0 when U<sub>i</sub> ≥ U<sub>w</sub> (no permissible level remains — D-044/O-2).</li>
+    <li><strong>Connecting-lead limit (Eqs. C.1–C.4):</strong> ΔU = 0.1·I<sub>SPD</sub>·L [kV]; L<sub>max</sub> derived per SPD technology (MOV/hybrid vs spark gap), never negative.</li>
+    <li><strong>Energy coordination:</strong> stage-assignment checks with explicit status vocabulary (<code>ACTION_REQUIRED</code> etc.).</li>
+  </ul>
+  <div class="lim"><strong>Limits — decoupling screen honesty (D-037).</strong> Cable length alone does <em>not</em> prove energy coordination between discharger pairs. The 10 m figure is an informative screening distance (IEC 61643-12 Annex F background, not bundled); a positive screen is reported as such, and a verified claim requires an inductor element or manufacturer coordination attestation — both supported as explicit inputs. Invented fallback device data is never substituted.</div>
+
+  <h3 class="module-head">Multi-service topology <span class="file">spd_multiservice.py · IEC 62305-4 Cl. C.2.6</span></h3>
+  <p><strong>Purpose.</strong> Screen bonding/SPD topology across multiple incoming services (power, data, metallic ports). A metallic port without a declared equipment earthing point is rejected with 422 rather than assumed bonded.</p>
+</section>
+
+<section id="s5g">
+  <h2>5G. PV arrays &amp; HVI conductors</h2>
+  <h3 class="module-head">PV rooftop module <span class="file">pv_module.py · IEC 62305-3 Tables 9/10; IEC 62305-4</span></h3>
+  <p><strong>Purpose.</strong> Separation/bonding checks for rooftop PV arrays: frame-to-bonding-bar (≥ 6 mm²) and bonding-bar-to-earth (≥ 16 mm²) conductor assertions, k<sub>c</sub> resolved from the declared down-conductor count per Table 13 (unknown count → conservative 1.0 with warning), Class I (10/350 µs) SPD wording.</p>
+  <h3 class="module-head">HVI conductor screening <span class="file">hvi_conductor.py</span></h3>
+  <p><strong>Purpose.</strong> Screen high-voltage-insulated down-conductor selections — separation/route/impulse ratings are taken <em>only</em> from user-supplied vendor data. Unknown models are rejected; the software contains no built-in catalogue claims and does not certify products.</p>
+</section>
+
+<section id="s5h">
+  <h2>5H. Uncertainty quantification (UQ)</h2>
+  <h3 class="module-head">Monte-Carlo &amp; sensitivity screening <span class="file">uq_engine.py</span></h3>
+  <p><strong>Purpose.</strong> Estimate how input uncertainty (path length, k<sub>c</sub>, k<sub>m</sub>, soil resistivity…) propagates into the separation-distance requirement, and which inputs dominate.</p>
+  <p><strong>How it calculates.</strong> Seeded Monte-Carlo (default 2000 samples, seed 42; same seed → bit-identical results) over declared distributions (normal/uniform/Weibull/lognormal forms with explicit min/max), feeding the same k<sub>i</sub>-based separation arithmetic; Sobol-style screening indices rank contributions. A violation-probability screen (5 % threshold) is reported.</p>
+  <div class="warn"><strong>Reading the status correctly.</strong> The 5 % threshold and the k<sub>m</sub> ~ U(0.85, 1.0) spread are <em>disclosed modelling assumptions, not IEC criteria</em>. Percentiles (e.g. P95) are aleatory quantiles of the simulated distribution — not statistical confidence bounds. UQ output supports sensitivity discussion; it does not replace the deterministic Cl. 6.3 check.</div>
+</section>
+
+<section id="s5i">
+  <h2>5I. Optimisation, BOM, diagnostics</h2>
+  <h3 class="module-head">Bill of materials &amp; lifecycle <span class="file">bom_engine.py · IEC 62305-3 §D.7.2.2, §D.5.3.5.2.2, §5.4.2.2</span></h3>
+  <p><strong>Purpose.</strong> Component takeoff plus inspection lifecycle: 1-year visual / 3-year complete inspection scheduling (all classes), four-lead earth-resistance test context (0,2 Ω test-circuit note), and the Figure-5 &lt; 10 Ω exemption logic.</p>
+  <div class="lim"><strong>Limits (D-012 follow-up).</strong> SPD line items are <em>excluded with disclosure</em> rather than invented counts — supply quantities explicitly if you need them in a BOM.</div>
+  <h3 class="module-head">Diagnostics <span class="file">diagnostics.py</span></h3>
+  <p>Internal self-tests (hand-oracle checks of core formulas, e.g. the Dwight 2.51 Ω fixture and the Class I separation hand case) used by the suite to prove the engines reproduce independent values.</p>
+</section>
+
+<section id="s5j">
+  <h2>5J. Reports, checksum &amp; data exchange</h2>
+  <h3 class="module-head">DOCX / PDF reports <span class="file">docx_renderer.py · report_renderer.py</span></h3>
+  <p><strong>Purpose.</strong> Auditable project reports: calculation traces, result tables, BOM, maintenance checklists, scope notices and provenance (SHA-256 input fingerprint, git revision, loaded standard editions).</p>
+  <ul>
+    <li><strong>Integrity seal:</strong> a FIPS 198-1 keyed-HMAC seal over the report content, keyed by <code>AEGISLPS_INTEGRITY_KEY</code>. It is an <em>integrity check, not a digital signature</em> and is labelled as such (D-014). Without the key the endpoints fail closed (503).</li>
+    <li><strong>Zoned-risk appendix:</strong> when <code>Project.zoned_risk_input</code> is supplied it is validated by the API (invalid input → 422, never a silently omitted section) and rendered as an appendix in both DOCX and PDF.</li>
+    <li>Modern OOXML/ZIP packaging for DOCX; PDF via the reporting stack with the same provenance block.</li>
+  </ul>
+  <h3 class="module-head">Project checksum <span class="file">POST /api/v1/projects/compute-checksum</span></h3>
+  <p>Returns the keyed-HMAC fingerprint of a project payload for tamper-evidence between contributors (503 fail-closed without the key).</p>
+  <h3 class="module-head">Exports &amp; imports <span class="file">cad_export.py · dxf_exporter.py · ifc_importer.py</span></h3>
+  <ul>
+    <li><strong>DXF export</strong> — 2D CAD drawing of the plan geometry.</li>
+    <li><strong>glTF export</strong> — 3D model for external viewers.</li>
+    <li><strong>IFC import</strong> — clean-room ISO 10303-21 (STEP) parser extracting a bounding box only; upload size (10 MiB) and point-count bounds enforced with HTTP 413 (D-022). No geometric certification is claimed from an import.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="s6">
+  <h2>6. API endpoint reference</h2>
+  <p>Base path <code>/api/v1</code> unless noted. All calculation endpoints are <code>POST</code> with JSON bodies; validation failures return 422 with a <code>detail</code> message; oversized uploads return 413; sealed endpoints return 503 until <code>AEGISLPS_INTEGRITY_KEY</code> is set.</p>
+  <table>
+    <tr><th style="width:38%">Endpoint</th><th>Module / purpose (§5)</th></tr>
+    <tr><td><code>GET /health</code></td><td>Liveness + version.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/separation-distance</code></td><td>5B.1 — Cl. 6.3 separation per project point.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/nodal-kc</code></td><td>5B.2 — nodal current sharing.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/rolling-sphere</code></td><td>5A — protected radius / exposure.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/protective-angle</code></td><td>5A — cone check.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/mesh-method</code></td><td>5A — mesh a–f validation.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/mesh-rolling-sphere</code></td><td>5A — sampled coverage screening.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/earthing</code></td><td>5C — electrode resistance/impedance, l<sub>1</sub>.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/touch-step</code></td><td>5C — labelled AC screen (D-001 scope).</td></tr>
+    <tr><td><code>POST /api/v1/calculations/earth-pit-sizing</code></td><td>5C — pit housing class/indicative sizing.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/earth-rod-sizing</code></td><td>5C — rod array to user target.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/peec-thermal</code></td><td>5D — Eq. (D.7) rise + electrodynamic stress.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/risk</code></td><td>5E — legacy partial (total R1 <code>null</code>).</td></tr>
+    <tr><td><code>POST /api/v1/calculations/comprehensive-risk-2024</code></td><td>5E — component display, null-total gate.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/zoned-risk-2024</code></td><td>5E — full zoned R/F assessment.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/lemp-induced-voltage</code></td><td>5F — Annex H induced voltages.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/spd-coordination</code></td><td>5F — Annex C cascade coordination.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/spd-multiservice</code></td><td>5F — C.2.6 multi-service screening.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/pv-clearance</code></td><td>5G — PV separation/bonding checks.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/hvi-selection</code></td><td>5G — HVI screening with vendor data.</td></tr>
+    <tr><td><code>POST /api/v1/calculations/uq-monte-carlo</code></td><td>5H — UQ screening.</td></tr>
+    <tr><td><code>POST /api/v1/optimization/optimize-rods</code></td><td>5A — rod placement search.</td></tr>
+    <tr><td><code>POST /api/v1/projects/generate-bom</code></td><td>5I — BOM + lifecycle schedule.</td></tr>
+    <tr><td><code>POST /api/v1/projects/compute-checksum</code></td><td>5J — keyed-HMAC project seal.</td></tr>
+    <tr><td><code>POST /api/v1/reports/docx</code> · <code>POST /api/v1/reports/pdf</code></td><td>5J — auditable reports (zoned appendix when supplied).</td></tr>
+    <tr><td><code>POST /api/v1/exports/dxf</code> · <code>POST /api/v1/exports/gltf</code></td><td>5J — CAD / 3D exports.</td></tr>
+    <tr><td><code>POST /api/v1/imports/ifc</code></td><td>5J — IFC bounding-box import (413 over limits).</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ -->
+<section id="s7">
+  <h2>7. Verification: how correctness is assured</h2>
+  <ul>
+    <li><strong>Independent oracles:</strong> tests assert values derived from the bundled standards texts or hand/analytic computation — never the program’s previous output. Example anchors: steel Table D.3 rises reproduced to 0.1 K; Annex F published risk results; Wenner series to ~10⁻¹³; rolling sphere exact over randomized cases.</li>
+    <li><strong>Mutation anchors:</strong> constants are pinned so single-value corruptions fail tests (e.g. k<sub>i</sub> 0.08→0.09 fails 23 separation tests; steel SF factor mutation verified caught).</li>
+    <li><strong>Characterization baselines</strong> are regression-only snapshots, regenerated solely via <code>tests/characterization/generate_baseline.py</code> after intentional behaviour changes — never hand-edited, never treated as oracles.</li>
+    <li><strong>GUI e2e</strong> (Playwright/Chromium) drives the real API + Vite app; every fetch checks HTTP status and renders errors (no silent placeholders).</li>
+    <li><strong>Benchmarks</strong> (<code>benchmarks/bench_core.py</code>) enforce oracle values and exit non-zero on mismatch.</li>
+    <li><strong>Defect register</strong> (<code>docs/vv/DEFECT_REGISTER.md</code>) records every defect, its evidence and disposition (D-001…D-044 at time of writing), including refuted audit findings — refutations are kept on record, not deleted.</li>
+  </ul>
+  <div class="note">Passing tests mean the <em>software</em> correctly implements the declared models within scope. They do not make any installation standards-conformant, and they do not lift the NOT VERIFIED release verdict, which additionally requires product/site evidence and qualified-engineer review.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s8">
+  <h2>8. Glossary</h2>
+  <div class="grid">
+    <div>
+      <h4>LPS class (I–IV)</h4><p>Protection level selecting rolling-sphere radius, mesh size, k<sub>i</sub> and lightning parameters (Table 2 / Table 11 / Table C.1).</p>
+      <h4>k<sub>c</sub> current-sharing factor</h4><p>Fraction of lightning current in the considered down-conductor path (Table 13 or nodal solve).</p>
+      <h4>k<sub>i</sub> / k<sub>m</sub></h4><p>Class coefficient / insulation-medium coefficient in the separation formula (Tables 11/12).</p>
+      <h4>W/R action integral</h4><p>Specific energy ∫i²dt normalised by resistance — drives adiabatic conductor heating (Eq. D.7).</p>
+      <h4>R<sub>T</sub> / F<sub>T</sub></h4><p>Tolerable risk / tolerable frequency of damage (IEC 62305-2 Table 4 / user-set).</p>
+    </div>
+    <div>
+      <h4>LEMP</h4><p>Lightning electromagnetic impulse — fields and induced voltages in internal systems (IEC 62305-4).</p>
+      <h4>SPD / U<sub>p</sub> / U<sub>w</sub></h4><p>Surge protective device; its protection level U<sub>p</sub> vs equipment withstand voltage U<sub>w</sub>.</p>
+      <h4>Screen vs verification</h4><p>A screen (decoupling distance, sampled coverage, UQ %) indicates where to look closer; verification establishes the claim.</p>
+      <h4>GPR</h4><p>Ground potential rise of an earthing system under injected current.</p>
+      <h4>Not calculable</h4><p>Honest “no defensible number” state — see §3.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<footer>
+  <div class="wrap">
+    <p><strong>NOT VERIFIED — DO NOT RELEASE FOR ENGINEERING RELIANCE.</strong> AegisLPS is a calculation/verification tool, not a certification. This guideline describes software v1.0.0-alpha.1 as built in this repository; clause numbers cite IEC 62305:2024, IEC 62561 and IEEE Std 80-2013 editions bundled in <code>docs/</code>. For the full verification record see <code>docs/vv/</code> (release report, defect &amp; calculation registers, compliance matrix).</p>
+  </div>
+</footer>
+
+</body>
+</html>
