@@ -126,7 +126,10 @@ def test_touch_step_empty_body_returns_422():
     assert isinstance(body, dict) and "detail" in body
     assert isinstance(body["detail"], list) and len(body["detail"]) >= 1
     missing_locs = {tuple(err["loc"]) for err in body["detail"]}
-    assert ("body", "earth_potential_rise_v") in missing_locs
+    # Audit F-01: earth_potential_rise_v is optional (GPR may be derived from
+    # fault_current_a * earth_resistance_ohm), so it is no longer a missing
+    # field; the GPR-path requirement is pinned in test_touch_step_physics.
+    assert ("body", "earth_potential_rise_v") not in missing_locs
     assert ("body", "electrode_equivalent_radius_m") in missing_locs
 
 
@@ -269,3 +272,25 @@ def test_docx_renderer_earthing_result_requires_project_acceptance_criterion():
         "Stationary R reported: 1.45 ohm; project acceptance criterion not supplied."
     )
     assert summary_table.cell(4, 3).text == "VALUE REPORTED; CRITERION REQUIRED"
+
+
+def test_d044_peec_thermal_overflow_returns_clean_422():
+    """D-044/A-01: the Eq. (D.7) overflow must surface as a clean domain 422
+    naming Table A.4, not the leaked internal message
+    "Out of range float values are not JSON compliant"."""
+    detail = _assert_value_error_422(
+        client.post(
+            "/api/v1/calculations/peec-thermal",
+            json={
+                "props": {
+                    "material": "steel",
+                    "cross_section_mm2": 1.0,
+                    "initial_temperature_c": 20.0,
+                },
+                "lps_class": "I",
+                "parallel_conductor_spacing_m": 0.5,
+            },
+        )
+    )
+    assert "Table A.4" in detail
+    assert "JSON compliant" not in detail

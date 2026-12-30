@@ -91,6 +91,8 @@ class ConductorThermalProperties(BaseModel):
 
 
 class ConductorStressResult(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     material: str
     cross_section_mm2: float
     action_integral_w_over_r_mj_per_ohm: float
@@ -438,7 +440,24 @@ class PEECThermalEngine:
         exponent = (w_over_r * mat["alpha"] * mat["rho_0"]) / (
             (q_m2**2) * mat["gamma"] * mat["c_w"]
         )
+        # D-044 (audit A-01): for cross-sections far below IEC 62305-1 Table A.4
+        # minima the Eq. (D.7) exponent exceeds the float64 range and np.exp
+        # returned inf silently (invalid JSON downstream). Reject out-of-domain
+        # inputs with a domain error instead of emitting inf.
+        if not math.isfinite(exponent) or exponent > 690.0:
+            raise ValueError(
+                f"cross_section_mm2={area_mm2} is implausibly small for the IEC 62305-1 "
+                f"Annex D Eq. (D.7) adiabatic model at LPS Class {lps_class} "
+                f"(exponent={exponent!r}); check the conductor against the minimum "
+                f"cross-sections of IEC 62305-1 Table A.4."
+            )
         delta_theta = float((1.0 / mat["alpha"]) * (np.exp(exponent) - 1.0))
+        if not math.isfinite(delta_theta):
+            raise ValueError(
+                f"cross_section_mm2={area_mm2} produces a non-finite Eq. (D.7) "
+                f"temperature rise at LPS Class {lps_class}; check the conductor "
+                f"against the minimum cross-sections of IEC 62305-1 Table A.4."
+            )
         final_temp = float(init_temp_c + delta_theta)
 
         # D-008: absolute-limit verdict only when the caller supplies a limit.

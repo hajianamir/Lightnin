@@ -1,3 +1,4 @@
+import json
 import math
 
 import pytest
@@ -7,6 +8,7 @@ from aegislps_engine.comprehensive_risk import (
     IncomingServiceLine,
 )
 from aegislps_engine.peec_thermal import (
+    ConductorStressResult,
     ConductorThermalProperties,
     PEECThermalEngine,
     SkewSegment3D,
@@ -16,6 +18,7 @@ from aegislps_geometry.mesh_rolling_sphere import (
     MeshRollingSphereInput,
     TriangleFace,
 )
+from pydantic import ValidationError
 
 
 def test_neumann_mutual_inductance_parallel_segments():
@@ -163,6 +166,81 @@ def test_conductor_adiabatic_heating_and_lorentz_force():
     assert res_limited.status == "WITHIN_USER_SUPPLIED_LIMIT"
     assert res_limited.max_permitted_temp_c == 10_000.0
     assert res_limited.recommended_fastener_spacing_m is not None
+
+
+def test_f04_table_d3_steel_rows_reproduced_by_eq_d7():
+    """Audit F-04 REFUTED by recomputation (2026-12-26): the audit claimed the
+    engine's steel constants cannot reproduce IEC 62305-1 Table D.3 (211 K at
+    25 mm^2 / 2.5 MJ/ohm; 912 K at 16 mm^2 / 10 MJ/ohm). Independent Eq. (D.7)
+    evaluation with Table D.2 steel constants (rho_0 = 120e-9, alpha = 6.5e-3,
+    gamma = 7700, C_w = 469) gives exactly the printed rises, and the engine
+    agrees. The audit's 56 K figure is the COPPER row at 25 mm^2. These rows
+    pin the steel constants so the claim stays refuted-or-caught either way.
+    (Class II W/R = 5.6 MJ/ohm at 25 mm^2 -> 911.7 K, also pinned.)"""
+    cases = [
+        # (cross_section_mm2, lps_class, printed rise K)
+        (25.0, "III", 211.0),
+        (25.0, "II", 912.0),
+        (16.0, "III", 1114.0),
+    ]
+    w_over_r = {"II": 5.6e6, "III": 2.5e6}
+    for q_mm2, lps_class, printed_k in cases:
+        q_m2 = q_mm2 * 1e-6
+        exponent = (w_over_r[lps_class] * 6.5e-3 * 120e-9) / ((q_m2**2) * 7700.0 * 469.0)
+        expected_rise = (1.0 / 6.5e-3) * (math.exp(exponent) - 1.0)
+        assert expected_rise == pytest.approx(printed_k, abs=1.0)
+
+        res = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+            ConductorThermalProperties(
+                material="steel", cross_section_mm2=q_mm2, initial_temperature_c=20.0
+            ),
+            lps_class=lps_class,
+            parallel_conductor_spacing_m=0.1,
+        )
+        assert res.adiabatic_temp_rise_delta_theta_k == pytest.approx(expected_rise, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ("material", "cross_section_mm2"),
+    [("steel", 1.0), ("steel", 0.5), ("copper", 0.1), ("aluminium", 0.05)],
+)
+def test_d044_eq_d7_overflow_raises_domain_error(material, cross_section_mm2):
+    """D-044/A-01 (2026-12-23 audit): cross-sections far below IEC 62305-1
+    Table A.4 minima overflowed Eq. (D.7) to inf. The engine must raise a
+    domain ValueError naming Table A.4, never return inf."""
+    props = ConductorThermalProperties(material=material, cross_section_mm2=cross_section_mm2)
+    with pytest.raises(ValueError, match="Table A.4"):
+        PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+            props, lps_class="I", parallel_conductor_spacing_m=0.5
+        )
+
+
+def test_d044_steel_16_mm2_class_i_finite_and_json_serializable():
+    """Remainder of D-044: the finite-but-large Eq. (D.7) result at steel
+    16 mm^2 / Class I (~7.1e5 K, exponent ~8.4) stays calculable and the
+    result model must serialize under strict JSON (allow_nan=False)."""
+    res = PEECThermalEngine.evaluate_thermal_and_electrodynamic_stress(
+        ConductorThermalProperties(material="steel", cross_section_mm2=16.0),
+        lps_class="I",
+        parallel_conductor_spacing_m=0.5,
+    )
+    assert math.isfinite(res.adiabatic_temp_rise_delta_theta_k)
+    json.dumps(res.model_dump(), allow_nan=False)
+
+
+def test_d044_result_model_rejects_non_finite_values():
+    """D-044: ConductorStressResult now carries allow_inf_nan=False like its
+    input model, so inf/nan can never pass validation silently."""
+    with pytest.raises(ValidationError):
+        ConductorStressResult(
+            material="steel",
+            cross_section_mm2=50.0,
+            action_integral_w_over_r_mj_per_ohm=10.0,
+            adiabatic_temp_rise_delta_theta_k=math.inf,
+            final_temperature_c=math.inf,
+            peak_repulsive_force_n_per_m=1.0,
+            status="X",
+        )
 
 
 def test_fastener_pitch_never_exceeds_holder_capacity():

@@ -154,6 +154,10 @@ class MeshClearanceResult(BaseModel):
     coverage_certified: bool = False
     status: str = "EXPOSED"
     penetration_depth_m: float
+    # Audit F-05: geometric area of this face and the fraction of its fixed
+    # sample grid that passed (both are sample estimates, not proofs).
+    face_area_m2: float = 0.0
+    sampled_protected_fraction: float = 0.0
 
 
 class MeshRollingSphereResult(BaseModel):
@@ -163,6 +167,12 @@ class MeshRollingSphereResult(BaseModel):
     unprotected_faces_count: int
     # Percentage of faces whose finite sample grid all passed; not surface-area coverage.
     coverage_percentage: float
+    # Audit F-05: area-weighted sampled estimate of the protected surface
+    # fraction (sum over faces of area * passing-sample fraction / total area).
+    # This is a surface MEASURE estimate from the same finite grid; like the
+    # face count it is not certified (coverage_certified stays False).
+    sampled_area_coverage_fraction: float = 0.0
+    sampled_area_exposed_fraction: float = 1.0
     coverage_certified: bool = False
     coverage_method: str = "fixed_barycentric_sample_grid"
     face_clearances: list[MeshClearanceResult]
@@ -179,7 +189,10 @@ class ArbitraryMeshRollingSphereEngine:
     finite-sample screening method, not a continuous geometric coverage proof. All-sample-pass
     results therefore have ``is_protected=None`` and an unverified status; only a failed sample
     proves an exposed point. ``coverage_percentage`` counts faces whose sample grids fully pass,
-    not the area of the protected roof surface.
+    not the area of the protected roof surface (audit F-05: on coarse meshes it is biased
+    low because partly-exposed faces count as zero). ``sampled_area_coverage_fraction`` is the
+    area-weighted counterpart estimated from the same samples — a measure estimate, still
+    not a certification.
     """
 
     @staticmethod
@@ -282,6 +295,10 @@ class ArbitraryMeshRollingSphereEngine:
                 max(float(pt[2]) - z_s for pt, (_, z_s) in zip(sample_points, evals, strict=True)),
             )
 
+            # Face area (m^2) for the area-weighted coverage estimate (F-05).
+            face_area = 0.5 * float(np.linalg.norm(np.cross(v1 - v0, v2 - v0)))
+            sampled_frac = protected_points_count / total_grid_pts
+
             results.append(
                 MeshClearanceResult(
                     face_id=face.id,
@@ -293,17 +310,33 @@ class ArbitraryMeshRollingSphereEngine:
                     coverage_certified=False,
                     status=face_status,
                     penetration_depth_m=round(float(penetration), 2),
+                    face_area_m2=round(face_area, 6),
+                    sampled_protected_fraction=round(sampled_frac, 6),
                 )
             )
 
         total_faces = len(inp.triangles)
         cov_pct = ((total_faces - unprotected_count) / total_faces) * 100.0
 
+        # Area-weighted sampled coverage (F-05): a partly-exposed face
+        # contributes its passing-sample fraction of its area, unlike the
+        # face-count percentage above which counts it as fully exposed.
+        total_area = sum(res.face_area_m2 for res in results)
+        if total_area > 0.0:
+            area_cov_frac = (
+                sum(res.face_area_m2 * res.sampled_protected_fraction for res in results)
+                / total_area
+            )
+        else:
+            area_cov_frac = 0.0
+
         return MeshRollingSphereResult(
             sphere_radius_m=r,
             evaluated_faces_count=total_faces,
             unprotected_faces_count=unprotected_count,
             coverage_percentage=round(cov_pct, 1),
+            sampled_area_coverage_fraction=round(area_cov_frac, 6),
+            sampled_area_exposed_fraction=round(1.0 - area_cov_frac, 6),
             coverage_certified=False,
             coverage_method="fixed_barycentric_sample_grid",
             face_clearances=results,

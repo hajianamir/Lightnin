@@ -51,6 +51,9 @@ class DOCXReportRenderer:
         # caller did not supply a keyed HMAC; the report then states
         # "NOT COMPUTED" instead of fabricating a value.
         optimization_result: dict[str, Any] | None = None,
+        # Optional zoned-risk result (plain dict from ZonedRiskResult dump);
+        # None means no zoned assessment was requested for this report.
+        zoned_risk_result: dict[str, Any] | None = None,
         # D-015: caller-supplied provenance (source revision, standards
         # editions, reproduction command).  None -> stated as not supplied.
         provenance: dict[str, str] | None = None,
@@ -661,6 +664,98 @@ class DOCXReportRenderer:
                 for line in diags:
                     p_d = doc.add_paragraph(style="List Bullet")
                     p_d.add_run(str(line)).font.size = Pt(8.5)
+
+        # ---------------------------------------------------------
+        # APPENDIX: ZONED RISK ASSESSMENT (IEC 62305-2:2024)
+        # ---------------------------------------------------------
+        if zoned_risk_result is not None:
+            doc.add_paragraph().paragraph_format.space_after = Pt(14)
+            h_zoned = doc.add_heading(
+                "Appendix. Zoned Risk Assessment (IEC 62305-2:2024)",
+                level=1,
+            )
+            h_zoned.runs[0].font.color.rgb = RGBColor(14, 116, 144)
+
+            def _fmt_bool(value: Any) -> str:
+                if value is True:
+                    return "YES"
+                if value is False:
+                    return "NO"
+                return "NOT DETERMINED"
+
+            protection_required = zoned_risk_result.get("protection_required")
+            doc.add_paragraph(
+                f"Assessment status: {zoned_risk_result.get('status', 'NOT SUPPLIED')} | "
+                f"Protection required: {_fmt_bool(protection_required)} | "
+                f"Complete assessment: {_fmt_bool(zoned_risk_result.get('risk_assessment_complete'))} | "
+                f"Tolerable risk R_T = {zoned_risk_result.get('tolerable_risk_rt', 'n/a')} per year"
+            )
+            doc.add_paragraph(
+                "Zone risks follow IEC 62305-2:2024 Clause 8 (Table 3 components) from the "
+                "declared project inputs; see calculation notes below. Annex E surroundings "
+                "risk is included when a surroundings declaration was supplied."
+            )
+
+            zone_rows = []
+            for zone in zoned_risk_result.get("zones") or []:
+                zone_rows.append(
+                    [
+                        str(zone.get("zone_id", "")),
+                        f"{float(zone.get('risk_l1') or 0.0):.3e}",
+                        f"{float(zone.get('risk_l2') or 0.0):.3e}",
+                        f"{float(zone.get('risk_total') or 0.0):.3e}",
+                        _fmt_bool(zone.get("risk_within_tolerable")),
+                        f"{float(zone.get('frequency_total') or 0.0):.3e}",
+                    ]
+                )
+            if zone_rows:
+                z_table = doc.add_table(rows=1, cols=6)
+                z_table.style = "Table Grid"
+                z_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+                headers = [
+                    "Zone",
+                    "R (L1) /yr",
+                    "R (L2) /yr",
+                    "R total /yr",
+                    "Within R_T",
+                    "F total /yr",
+                ]
+                for i, header in enumerate(headers):
+                    cell = z_table.rows[0].cells[i]
+                    cell.text = header
+                    DOCXReportRenderer.set_cell_background(cell, "E0F2FE")
+                    for paragraph in cell.paragraphs:
+                        for run in paragraph.runs:
+                            run.bold = True
+                            run.font.size = Pt(9)
+                for row_data in zone_rows:
+                    cells = z_table.add_row().cells
+                    for i, value in enumerate(row_data):
+                        cells[i].text = value
+                        for paragraph in cells[i].paragraphs:
+                            for run in paragraph.runs:
+                                run.font.size = Pt(9)
+
+            surroundings = zoned_risk_result.get("surroundings")
+            if surroundings is not None:
+                doc.add_paragraph(
+                    "Annex E surroundings risk (Table E.1): "
+                    f"R_1E = {float(surroundings.get('risk_l1e') or 0.0):.3e} /yr "
+                    f"(within R_T: {_fmt_bool(surroundings.get('within_tolerable_l1'))}); "
+                    f"R_2E = {float(surroundings.get('risk_l2e') or 0.0):.3e} /yr "
+                    f"(within R_T: {_fmt_bool(surroundings.get('within_tolerable_l2'))}); "
+                    f"P_PE = {surroundings.get('p_pe', 'n/a')}; "
+                    f"basis zone: {surroundings.get('basis_zone_id', 'n/a')}."
+                )
+            else:
+                doc.add_paragraph(
+                    "Annex E surroundings risk: no surroundings declaration supplied; "
+                    "not evaluated in this report."
+                )
+
+            for note in zoned_risk_result.get("calculation_notes") or []:
+                p_note = doc.add_paragraph(style="List Bullet")
+                p_note.add_run(str(note)).font.size = Pt(8.5)
 
         # ---------------------------------------------------------
         # PROVENANCE & REPRODUCTION (D-015)

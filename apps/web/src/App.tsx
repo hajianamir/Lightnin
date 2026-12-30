@@ -582,6 +582,17 @@ export default function App() {
           >
             Save Project (.lps)
           </button>
+          <a
+            href="/help.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open the complete HTML help & engineering reference guideline"
+            aria-label="Open help guideline"
+            data-testid="help-icon"
+            style={{ width: '30px', height: '30px', borderRadius: '50%', border: '2px solid #38bdf8', color: '#38bdf8', background: 'transparent', fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', textDecoration: 'none', flexShrink: 0 }}
+          >
+            ?
+          </a>
           <button
             onClick={() => setIsHelpOpen(true)}
             style={{ padding: '6px 12px', background: '#475569', color: '#38bdf8', border: 'none', borderRadius: '6px', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}

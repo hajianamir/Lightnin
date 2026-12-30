@@ -603,9 +603,30 @@ def _report_provenance() -> dict[str, str]:
     return prov
 
 
+def _zoned_risk_report_payload(project: Project) -> dict | None:
+    """Evaluate the project's optional zoned-risk input for report embedding.
+
+    None when the project carries no zoned-risk input. An invalid payload is a
+    422 (never a silently omitted section: the caller asked for a zoned
+    assessment in the report).
+    """
+    raw = getattr(project, "zoned_risk_input", None)
+    if raw is None:
+        return None
+    try:
+        zoned_input = ZonedRiskInput.model_validate(raw)
+        zoned_result = zoned_risk_engine.evaluate(zoned_input)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Invalid zoned_risk_input for report: {exc}"
+        ) from exc
+    return zoned_result.model_dump()
+
+
 @app.post("/api/v1/reports/docx")
 def generate_docx_report(project: Project):
     results = calc_engine.calculate_project(project)
+    zoned_risk_payload = _zoned_risk_report_payload(project)
 
     # ---------------------------------------------------------------
     # H7 disclosure: if the project defines air-termination rods, carry the
@@ -643,6 +664,7 @@ def generate_docx_report(project: Project):
         results,
         optimization_result=optimization_payload,
         checksum=project_checksum,
+        zoned_risk_result=zoned_risk_payload,
         provenance=_report_provenance(),
     )
     return Response(
@@ -657,7 +679,13 @@ def generate_docx_report(project: Project):
 @app.post("/api/v1/reports/pdf")
 def generate_pdf_report(project: Project):
     results = calc_engine.calculate_project(project)
-    pdf_bytes = ReportRenderer.render_pdf_report(project, results, provenance=_report_provenance())
+    zoned_risk_payload = _zoned_risk_report_payload(project)
+    pdf_bytes = ReportRenderer.render_pdf_report(
+        project,
+        results,
+        zoned_risk_result=zoned_risk_payload,
+        provenance=_report_provenance(),
+    )
 
     return Response(
         content=pdf_bytes,

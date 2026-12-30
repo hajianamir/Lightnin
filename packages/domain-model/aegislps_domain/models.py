@@ -306,6 +306,11 @@ class Project(BaseModel):
     segments: list[ConductorSegment] = Field(default_factory=list)
     separation_points: list[SeparationPoint] = Field(default_factory=list)
     results: list[SeparationCalculationResult] = Field(default_factory=list)
+    # Optional IEC 62305-2:2024 zoned-risk input payload (validated by the API
+    # into ZonedRiskInput and reported in DOCX/PDF). Stored as a raw mapping so
+    # the domain model stays independent of the calculation engine; None means
+    # no zoned assessment is reported.
+    zoned_risk_input: dict[str, Any] | None = None
     schema_version: str = "1.0.0"
 
     @field_validator("bonding_network_iec_62305_4_5_3_installed", mode="before")

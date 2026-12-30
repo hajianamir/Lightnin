@@ -132,14 +132,15 @@ def test_bom_takeoff_and_lifecycle_schedule():
     )
     # M3 verified: the BOM catalogue for this fixture is fully derivable from the engine contract -
     # 2 air-termination entries (rod + tip), 2 down-conductor entries, 1 fasteners entry,
-    # 2 earthing entries (strip + rod set) and 2 SPD entries = 9 line items.
+    # 2 earthing entries (strip + rod set) = 7 line items. SPD entries were removed
+    # 2026-12-23 (D-012 follow-up): counts/ratings are not derivable from BOM inputs.
     _categories = [item.category for item in bom.items]
-    assert bom.total_components_count == 9
+    assert bom.total_components_count == 7
     assert _categories.count("air_termination") == 2
     assert _categories.count("down_conductor") == 2
     assert _categories.count("fasteners") == 1
     assert _categories.count("earthing") == 2
-    assert _categories.count("spd") == 2
+    assert _categories.count("spd") == 0
     # Type B earthing strip length must follow IEC 62305-3:2024 Clause 5.4.3 (ring ~1 m from wall):
     #   perimeter = 2*(L + W + 4) = 2*(40+25+4) = 138 m, * 1.05 waste = 144.9 m
     _strip = [i.quantity for i in bom.items if i.item_code == "EARTH-STRIP-CU"][0]
@@ -147,7 +148,7 @@ def test_bom_takeoff_and_lifecycle_schedule():
     assert any(i.category == "air_termination" for i in bom.items)
     assert any(i.category == "down_conductor" for i in bom.items)
     assert any(i.category == "earthing" for i in bom.items)
-    assert any(i.category == "spd" for i in bom.items)
+    assert not any(i.category == "spd" for i in bom.items)
     # Class I inspection frequency is visual 1 yr, electrical 2 yr
     # D-012: §D.7.2.2 defaults are 1 yr visual / 3 yr complete (all classes)
     assert bom.inspection_schedule[0].frequency_years == 1

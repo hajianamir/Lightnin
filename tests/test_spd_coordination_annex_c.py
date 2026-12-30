@@ -38,6 +38,14 @@ def test_equation_c1_required_effective_protection_level():
     )
 
 
+def test_equation_c1_clamps_to_zero_when_induced_meets_withstand():
+    """D-044/O-2 (2026-12-23 audit): U_i >= U_w leaves no permissible SPD
+    protection level; Eq. (C.1) helper returns 0.0, never a negative kV."""
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 2.5, 1.0) == 0.0
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 10.0, 2.0) == 0.0
+    assert SPDCoordinationEngine.calculate_required_upf_c1(2.5, 0.5, 1.0) == pytest.approx(2.0)
+
+
 def test_equation_c2_voltage_limiting_and_hybrid_upf():
     """IEC 62305-4:2024 Clause C.2.3.3 Eq. (C.2) (p. 90): U_p/f = U_p + ΔU for limiting and hybrid SPDs."""
     assert SPDCoordinationEngine.calculate_effective_protection_level_upf(
@@ -536,3 +544,106 @@ def test_api_spd_coordination_accepts_explicit_equipment_distance_for_rule1():
     payload["equipment"]["equipment_distance_from_entrance_spd_m"] = -0.1
     rejected = client.post("/api/v1/calculations/spd-coordination", json=payload)
     assert rejected.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# 2. Decoupling screening (D-037) — IEC 61643-12 Annex F informative guidance:
+#    ~10 m cable (~1 uH/m) is a screen, not device-pair verification. A
+#    decoupling inductor or manufacturer-documented coordination (caller
+#    attestations) are the accepted alternatives.
+# ---------------------------------------------------------------------------
+
+
+def _assess_decoupling(t1: SPDEntry) -> SPDCoordinationAssessment:
+    engine = SPDCoordinationEngine()
+    t2 = SPDEntry(
+        id="t2",
+        spd_class="Type 2",
+        technology="varistor_mov",
+        i_n_ka=10.0,
+        up_kv=1.0,
+        lead_length_m=0.2,
+    )
+    equip = EquipmentWithstand(
+        category="Cat III",
+        uw_kv=4.0,
+        induced_voltage_kv=0.0,
+        reflection_coefficient_kr=2.0,
+    )
+    return engine.evaluate_coordination([t1, t2], equip)
+
+
+def _spark_gap_t1(**kwargs) -> SPDEntry:
+    base = {
+        "id": "t1",
+        "spd_class": "Type 1",
+        "technology": "spark_gap",
+        "i_imp_ka": 25.0,
+        "up_kv": 1.8,
+        "lead_length_m": 0.5,
+    }
+    base.update(kwargs)
+    return SPDEntry(**base)
+
+
+def test_decoupling_short_cable_without_provisions_fails_screen():
+    res = _assess_decoupling(_spark_gap_t1(cable_length_to_downstream_m=5.0))
+    assert res.energy_coordination_verified is False
+    assert any("below the 10 m screening distance" in w and "combined" in w for w in res.warnings)
+
+
+def test_decoupling_inductor_attestation_covers_short_cable():
+    res = _assess_decoupling(
+        _spark_gap_t1(cable_length_to_downstream_m=5.0, decoupling_inductor_installed=True)
+    )
+    assert res.energy_coordination_verified is True
+    assert any("decoupling inductor attested" in d for d in res.coordination_details)
+    assert not any("below the 10 m screening distance" in w for w in res.warnings)
+
+
+def test_manufacturer_documentation_attestation_covers_short_cable():
+    res = _assess_decoupling(
+        _spark_gap_t1(
+            cable_length_to_downstream_m=5.0,
+            manufacturer_energy_coordination_documented=True,
+        )
+    )
+    assert res.energy_coordination_verified is True
+    assert any(
+        "manufacturer energy-coordination documentation attested" in d
+        for d in res.coordination_details
+    )
+
+
+def test_screening_distance_met_does_not_claim_pair_verification():
+    res = _assess_decoupling(_spark_gap_t1(cable_length_to_downstream_m=15.0))
+    assert res.energy_coordination_verified is True
+    assert any(
+        "does not verify energy coordination of the specific" in d for d in res.coordination_details
+    )
+    assert not any("satisfies energy coordination" in d for d in res.coordination_details)
+
+
+def test_non_spark_gap_type1_makes_no_blanket_coordination_claim():
+    t1 = SPDEntry(
+        id="t1mov",
+        spd_class="Type 1",
+        technology="varistor_mov",
+        i_imp_ka=25.0,
+        up_kv=1.5,
+        lead_length_m=0.5,
+    )
+    res = _assess_decoupling(t1)
+    assert any("not verified by this screen" in d for d in res.coordination_details)
+    assert not any("satisfies energy coordination" in d for d in res.coordination_details)
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, 0, None])
+def test_decoupling_attestations_reject_non_booleans(bad):
+    with pytest.raises(ValueError):
+        _spark_gap_t1(cable_length_to_downstream_m=5.0, decoupling_inductor_installed=bad)
+    with pytest.raises(ValueError):
+        _spark_gap_t1(
+            cable_length_to_downstream_m=5.0,
+            manufacturer_energy_coordination_documented=bad,
+        )

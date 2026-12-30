@@ -25,6 +25,9 @@ export default function HelpManual({ isOpen, onClose }: HelpProps) {
           <div>
             <h3 style={{ margin: 0, fontSize: '18px', color: '#38bdf8' }}>AegisLPS Engineering Help & Standards Manual</h3>
             <span style={{ fontSize: '12px', color: '#94a3b8' }}>IEC 62305:2024 Reference & Operational Documentation</span>
+            <a href="/help.html" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: '4px', fontSize: '12px', color: '#38bdf8', fontWeight: 700 }}>
+              Open the complete HTML help guideline →
+            </a>
           </div>
           <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '20px', cursor: 'pointer' }}>×</button>
         </div>

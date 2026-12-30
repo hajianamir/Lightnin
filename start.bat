@@ -8,13 +8,16 @@ REM Usage:
 REM   start.bat              install if needed, then launch the app
 REM   start.bat --test       install if needed, then run the pytest suite
 REM   start.bat --reinstall  delete .venv first, then do a clean install
+REM   start.bat --no-web     do not start the web UI dev server window
 REM ------------------------------------------------------------------
 set "RUN_TESTS=0"
 set "DO_REINSTALL=0"
 set "FORCE_INSTALL=0"
+set "NO_WEB=0"
 for %%a in (%*) do (
     if /I "%%a"=="--test"      set "RUN_TESTS=1"
     if /I "%%a"=="--reinstall" ( set "DO_REINSTALL=1" & set "FORCE_INSTALL=1" )
+    if /I "%%a"=="--no-web"    set "NO_WEB=1"
 )
 
 echo ============================================================
@@ -150,6 +153,18 @@ if errorlevel 1 (
         echo [OK] Web frontend dependencies installed.
     ) else (
         echo [OK] Web frontend dependencies already present.
+    )
+)
+
+REM ------------------------------------------------------------
+REM 4b. Start the web UI dev server in its own window
+REM     (skipped with --no-web, or in --test mode)
+REM ------------------------------------------------------------
+if "%RUN_TESTS%"=="0" if "%NO_WEB%"=="0" (
+    where node >nul 2>nul
+    if not errorlevel 1 (
+        echo [OK] Starting web UI dev server in a separate window ...
+        start "AegisLPS Web UI" cmd /k "npm run dev --workspace=apps/web"
     )
 )
 

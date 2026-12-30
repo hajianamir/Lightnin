@@ -524,6 +524,99 @@ gap · **S4** cosmetic/process.
 
 ---
 
+## D-037 — SPD decoupling check over-claimed pair energy coordination; no inductor/manufacturer path
+
+| Field | Value |
+|---|---|
+| Severity | S3 (false assurance that a cascaded SPD pair is energy-coordinated) |
+| State | FIXED (2026-12-23), local gates in RELEASE_REPORT §19 |
+| File | `services/calculation-engine/aegislps_engine/spd_coordination.py` |
+| Finding | Check 2 reported "satisfies energy coordination criteria" for any cable length ≥ 10 m and for *every* non-spark-gap Type 1 SPD regardless of length, and offered no way to represent the standard decoupling alternatives (decoupling inductor, manufacturer-tested coordinated pair): a spark-gap Type 1 with an inductor but < 10 m cable was still failed. |
+| Evidence | Web research 2026-12-23 (RESEARCH_BIBLIOGRAPHY W4): IEC 61643-12's normative requirement is energy coordination of the specific device pair (its Annex F gives ~10 m of cable, ~1 µH/m, as informative decoupling guidance); ≥ 10 m alone does not verify coordination, and < 10 m with an inductor or a combined/coordinated pair can be compliant. Primary IEC 61643-12 text is not bundled in this repository, so this remains a screening rule, not a clause-verified claim. |
+| Disposition | Two strict-boolean caller attestations (`decoupling_inductor_installed`, `manufacturer_energy_coordination_documented`) now satisfy the screen; the ≥ 10 m branch reports a met screening distance without claiming pair verification; non-spark-gap Type 1 entries state coordination is not verified by this screen. The < 10 m warning now lists the alternatives. |
+| Verification | `test_spd_coordination_annex_c.py` §2 (6 tests incl. strict-bool rejection); reverting `spd_coordination.py` alone fails them. |
+
+---
+
+## D-038 … D-043 — Independent audit of 2026-12-26 (target `b286c34`) reviewed finding-by-finding
+
+The external audit report (10 findings F-01…F-10) was re-verified against the bundled primary
+sources (`docs/IEC_62305-*.html`, `docs/IEEE_80-2013.html`) and the live tree at `c8c2cf3`.
+Each finding was independently recomputed before any code changed. Dispositions:
+
+| Finding | Verdict on re-verification | Disposition |
+|---|---|---|
+| F-01 touch/step alias | **Confirmed** — `prospective_touch` and `prospective_step` were the identical expression; GPR unanchored input | **D-038 FIXED** (below) |
+| F-02 Table C.2 | **Refuted** — rowspan parse of the bundled Table C.2 (two `rowspan="4"` cells) matches all 24 engine upper bounds; the audit shifted columns | No engine change. D-019/D-033 records stand |
+| F-03 A.4 NOTE 3 ×10 | **Not sustained** — literal `0.6·√(ρ·L)` reading breaks continuity at ρ=400 (`12L` both sides) and NOTE 3 monotonicity; engines' `0.6·√ρ·L` is the continuous reading; C_I applied once | No engine change; ambiguity documented in §20 |
+| F-04 steel Table D.3 | **Refuted by recomputation** — Eq. (D.7) with Table D.2 steel constants gives 211.2/911.7/1114.2 K, exactly the printed rows the engine reproduces; the audit's 56 K is copper's row. Only the copper row was test-pinned | Steel oracle rows added to tests (D-043) |
+| F-05 mesh coverage | **Factually correct, was disclosed in code** (`coverage_certified=False`, face-count method) but the GUI-visible percentage is biased low on coarse meshes | **D-040 FIXED** (area-weighted sampled fraction added) |
+| F-06 UQ inversion | **Refuted** — samples are required separations; `samples_s > d_target` ≡ actual < required, identical to `separation.py` semantics | No change |
+| F-07 nodal earth V=0 | **Confirmed** — earth nodes pinned to 0 V, no per-branch grounding input | **D-039 FIXED** (below) |
+| F-08 Cs Eq. (27) cap | **Mostly disclosed** (`cs_clamp_note`, docstrings) but the field itself conflated capped vs computed values | **D-042 FIXED** (`cs_eq27_applicable`) |
+| F-09 Annex H l_eq | **Confirmed in part** — H.4 prints `l_eq = l_p + l_o` while its symbol list still defines `l_o′`; engine used H.2's `l_p + l′` for U_i3. The audit's "h ≈ 30 kV/m" note could not be located in the bundled text | **D-041 FIXED** (per-clause lengths, both exposed) |
+| F-10 docs accuracy | (1) profiles "enforced" claim false — no caller; (2) docstring digit 4.0917→4.0918; (3) steel SF row mutation-blind in the heidler file (suite-level pin existed in induction tests — mutation-verified); (4) `_clamp_cs` floor claim wrong | **D-042/D-043 FIXED** |
+
+- **D-038 — touch/step prospective model** (`touch_step.py`): touch and step are now computed
+  from their own declared endpoints (`touch_stand_distance_m`, default 1.0 m;
+  `step_stride_start_m`, default 0.0). GPR may be derived as `I * R_earth`
+  (`fault_current_a` × `earth_resistance_ohm`); a declared GPR still wins with the I·R value
+  disclosed as a cross-check. With both default conventions the intervals coincide on the
+  hemisphere and the trace says so explicitly instead of aliasing silently. The IEEE 80
+  AC-screen scope label is unchanged; no lightning-safety claim is made.
+- **D-039 — nodal earth boundary** (`nodal.py`): `NodeIn.grounding_impedance_ohm` (optional,
+  > 0) connects an earth node to remote earth through that impedance (floating potential,
+  physical GPR) instead of the legacy 0 V Dirichlet pin. The boundary mode per earth node is
+  reported (`earth_boundary_modes`, `earth_node_potentials_v`); Dirichlet use carries an
+  explicit "not a physical ground-potential rise" warning.
+- **D-040 — mesh coverage measure** (`mesh_rolling_sphere.py`): per-face `face_area_m2` and
+  `sampled_protected_fraction` added; result gains `sampled_area_coverage_fraction` /
+  `sampled_area_exposed_fraction` (area-weighted). The legacy face-count
+  `coverage_percentage` is retained and labelled; `coverage_certified` stays `False`.
+- **D-041 — Annex H H.4 length** (`induced_voltage.py`): U_i3 uses H.4's printed
+  `l_eq = l_p + l_o` (`l_eq_s3_m`); U_i1 keeps H.2's `l_p + l′`. The printed inconsistency is
+  disclosed in result notes when the lengths differ. One test oracle moved (S3 now dominates
+  the BASE geometry max); the original H.2 expectations are preserved in the H.1 test.
+- **D-042 — Cs applicability + clamp docstring** (`touch_step.py`): `cs_eq27_applicable`
+  distinguishes an Eq. (27) evaluation from the conservative 1.0 cap when ρ_s < ρ (IEEE 80
+  Cl. 7.4 declares Eq. (27) inapplicable there); `_clamp_cs` floor claim corrected (infimum 0
+  as h → 0).
+- **D-043 — docs/test pins**: README profiles claim corrected (registry data, not runtime
+  enforcement); `rolling_sphere` reference digit fixed (4.0918); Table D.3 steel rows pinned
+  against Eq. (D.7) in `test_peec_and_mesh_rolling_sphere.py`; Table A.4 steel SF pinned
+  closed-form in `test_lemp_induction_physics.py` (mutation 18e-6→1.8e-6 verified caught).
+
+- **D-044 — thermal Eq. (D.7) overflow + audit O-1/O-2** (`peec_thermal.py`,
+  `lemp_engine.py`, `spd_coordination.py`; `INDEPENDENT_AUDIT_2026-12-23.md`):
+  A-01: cross-sections far below Table A.4 minima overflowed `exp()` to
+  `inf`; `ConductorStressResult` now carries `allow_inf_nan=False`, the engine
+  raises a domain `ValueError` naming Table A.4 (finite-but-large results such
+  as steel 16 mm² Class I remain calculable), and the API returns a clean 422.
+  O-1: Heidler subsequent-stroke peak slope (~279 kA/µs at 50 kA vs Table 3's
+  200 kA/µs statistical maximum) disclosed in the `evaluate_heidler_current`
+  docstring and pinned by test. O-2: `calculate_required_upf_c1` clamps to 0.0
+  when U_i >= U_w (never negative kV); the Annex H oracle that pinned the raw
+  -202.14 kV value is preserved in the updated test. **FIXED** with regression
+  tests in `test_peec_and_mesh_rolling_sphere.py`, `test_api_error_mapping.py`,
+  `test_spd_coordination_annex_c.py`, `test_lemp_induction_physics.py`,
+  `test_annex_h_induced_voltage.py`.
+
+### Previously excluded scope, now remediated (owner instruction 2026-12-26: "do not exclude any scope")
+
+- **Annex E surroundings** (`zoned_risk.py`): `SurroundingsInput` (Table E.2 environment →
+  P_PE Eq. E.3; Table E.3/E.4 scenarios or detailed-investigation overrides) evaluates the
+  Table E.1 components from the governing zone's probability products (disclosed envelope);
+  footnote a/b components are zero unless justified; Table E.3 footnote g TWS factor applied
+  inside the fence. With the declaration supplied the assessment completes and the verdict
+  folds in R_1E/R_2E vs R_T; without it, the legacy honest INCOMPLETE path is preserved.
+- **TWS credit in the zoned engine**: per-zone Annex B.1 declaration wired into P_AT (Eq. B.2)
+  and P_AD (Eq. B.3) with B.2 NOTE 2 LPS gating via `risk_factors.p_tws`.
+- **Zoned DOCX/PDF reporting**: `Project.zoned_risk_input` (optional mapping) is validated by
+  the API (422 on invalid input, never a silently omitted section) and rendered as an appendix
+  in both report formats. No GUI zoned panel exists, so GUI downloads simply omit it.
+
+---
+
 ## Log of new findings
 
 _(append chronologically; each entry gets a D-xxx ID above)_
@@ -553,5 +646,10 @@ _(append chronologically; each entry gets a D-xxx ID above)_
 - 2026-12-23: D-023…D-028, D-034 and D-035 filed from the independent audit's eight findings and fixed. D-029…D-033 were found while matching the IEC 62305-2 Annex F case studies and fixed. D-036 filed, OPEN.
 - 2026-12-23: **D-036 FIXED** — wizard runs use explicit inputs, results carry their input set and show a stale banner/marker after any edit; browser checks added and shown to fail without the fix.
 - 2026-12-23: **D-033 owner-confirmed** — the corrected low-row L_T = 10⁻² / L_D = 10⁻¹ reading was confirmed against printed p. 73.
+- 2026-12-23: **D-037 filed and FIXED** — SPD decoupling screen no longer claims device-pair energy coordination from cable length alone; inductor/manufacturer attestations added (RELEASE_REPORT §19).
+- 2026-12-23: **D-012 follow-up** — BOM no longer emits invented SPD placeholder line items; excluded and disclosed instead (RELEASE_REPORT §19).
+- 2026-12-23: **RELEASE_REPORT §5 backlog items 5–10 reconciled** — steel Table A.4 implemented+tested, decoupling provenance researched (D-037), max_temp provenance resolved from IEC 62305-1 Table D.2 (no limit column exists), IFC upload limits already enforced, UQ offload not required at measured latencies, e2e wizard/download coverage already present (RELEASE_REPORT §19). Remote CI on the merged change set (`508a607`) verified green.
 - 2026-12-23: **D-002** — every Table 3 component (L1 and L2) and Table 4 frequency is now calculated by `zoned_risk.py` from explicit inputs and matches the Annex F house, office and hospital tables. The two older endpoints stay partial and still withhold total R1.
 - 2026-12-23: **D-019** low-loss L_T/L_D superseded by D-033; the other Table C.2 cells were re-checked against the HTML and are unchanged.
+- 2026-12-26: **D-038…D-043 filed from the 2026-12-26 independent audit and FIXED** — F-02/F-06 refuted on re-verification, F-03 not sustained (ambiguity documented), F-04 refuted by recomputation with steel test pins added; F-01/F-07/F-09 remediated in code, F-05/F-08/F-10 remediated in measures/fields/docs. Previously excluded Annex E surroundings, zoned TWS credit and zoned DOCX/PDF reporting implemented (RELEASE_REPORT §20).
+- 2026-12-23: **D-044 filed and FIXED** — 2026-12-23 independent performance audit (A-01 thermal Eq. (D.7) overflow to `inf`/invalid JSON; O-1 Heidler slope disclosure; O-2 Eq. (C.1) negative-kV clamp). Report: `INDEPENDENT_AUDIT_2026-12-23.md`.

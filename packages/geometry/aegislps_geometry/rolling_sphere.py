@@ -68,7 +68,7 @@ def protected_radius_at_height(
 
     Reference values for R = 20 m and h = 10 m:
         rho(0) = 17.3205 m; rho(2) = 8.6027 m;
-        rho(5) = 4.0917 m; rho(8) = 1.3205 m.
+        rho(5) = 4.0918 m; rho(8) = 1.3205 m.
     """
     r_val = _require_finite_float("R", R)
     h_val = _require_finite_float("h", h)

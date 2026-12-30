@@ -418,3 +418,81 @@ def test_nodal_inductive_earth_phasor_conservation():
     assert res["converged"] is True
     assert res["conservation_residual_a"] <= 1e-9 * i_total
     assert res["total_earth_current_a"] == pytest.approx(i_total, rel=1e-9)
+
+
+def test_f07_grounding_impedance_gives_physical_potentials():
+    """Audit F-07 oracle: two nodes, branch z_surge = 10 ohm (real), earth node
+    grounding impedance 5 ohm, I = 1000 A. Physical result:
+    V_earth = I * 5 = 5000 V; V_inj = I * (10 + 5) = 15000 V; branch carries
+    the full 1000 A. The legacy Dirichlet boundary would report V_inj = 10000 V
+    and V_earth = 0."""
+    solver = NodalCurrentSolver()
+    nodes = [
+        {"id": "inj", "x": 0, "y": 0, "z": 10, "node_type": "conductor"},
+        {
+            "id": "earth",
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "node_type": "earth_point",
+            "grounding_impedance_ohm": 5.0,
+        },
+    ]
+    segments = [
+        {
+            "id": "branch",
+            "start_node_id": "inj",
+            "end_node_id": "earth",
+            "cross_section_mm2": 50,
+            "resistivity_ohm_m": 1.72e-8,
+            "z_surge": 10.0,
+        }
+    ]
+    solver.build_network(nodes, segments)
+    res = solver.calculate_current_sharing("inj", ["earth"], 1000.0)
+
+    assert res["converged"] is True
+    assert res["earth_boundary_modes"] == {"earth": "grounding_impedance"}
+    assert res["earth_node_potentials_v"]["earth"] == pytest.approx(5000.0, rel=1e-9)
+    assert res["node_potentials"]["inj"] == pytest.approx(15000.0, rel=1e-9)
+    assert res["segment_currents"]["branch"] == pytest.approx(1000.0, rel=1e-9)
+    assert res["kc_factors"]["branch"] == pytest.approx(1.0, rel=1e-9)
+    # No Dirichlet disclosure needed when the physical boundary is declared.
+    assert not any("NOT a physical ground-potential rise" in w for w in res["warnings"])
+
+
+def test_f07_dirichlet_boundary_disclosed_when_no_impedance():
+    """Audit F-07: without grounding_impedance_ohm the legacy 0 V pin remains,
+    but the result must say potentials are not a physical GPR."""
+    solver = NodalCurrentSolver()
+    nodes = [
+        {"id": "inj", "x": 0, "y": 0, "z": 10, "node_type": "conductor"},
+        {"id": "earth", "x": 0, "y": 0, "z": 0, "node_type": "earth_point"},
+    ]
+    segments = [
+        {
+            "id": "branch",
+            "start_node_id": "inj",
+            "end_node_id": "earth",
+            "cross_section_mm2": 50,
+            "resistivity_ohm_m": 1.72e-8,
+            "z_surge": 10.0,
+        }
+    ]
+    solver.build_network(nodes, segments)
+    res = solver.calculate_current_sharing("inj", ["earth"], 1000.0)
+
+    assert res["earth_boundary_modes"] == {"earth": "dirichlet_zero_volt"}
+    assert res["earth_node_potentials_v"]["earth"] == pytest.approx(0.0, abs=1e-9)
+    assert res["node_potentials"]["inj"] == pytest.approx(10000.0, rel=1e-9)
+    assert any("NOT a physical ground-potential rise" in w for w in res["warnings"])
+
+
+def test_f07_nonpositive_grounding_impedance_rejected():
+    """grounding_impedance_ohm must be > 0 when supplied (None = Dirichlet)."""
+    from aegislps_engine.nodal import NodeIn
+
+    with pytest.raises(ValueError):
+        NodeIn(id="e", x=0, y=0, z=0, node_type="earth_point", grounding_impedance_ohm=0.0)
+    with pytest.raises(ValueError):
+        NodeIn(id="e", x=0, y=0, z=0, node_type="earth_point", grounding_impedance_ohm=-3.0)

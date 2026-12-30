@@ -25,6 +25,7 @@ class ReportRenderer:
     def render_pdf_report(
         project: Project,
         results: list[SeparationCalculationResult],
+        zoned_risk_result: dict | None = None,
         provenance: dict[str, str] | None = None,
     ) -> bytes:
         buffer = io.BytesIO()
@@ -96,6 +97,79 @@ class ReportRenderer:
             )
         )
         story.append(Spacer(1, 12))
+
+        # ---------------------------------------------------------------
+        # Zoned risk appendix (IEC 62305-2:2024), when supplied.
+        # ---------------------------------------------------------------
+        if zoned_risk_result is not None:
+            import html as _html
+
+            def _esc(value: object) -> str:
+                return _html.escape(str(value))
+
+            def _fmt_bool(value: object) -> str:
+                if value is True:
+                    return "YES"
+                if value is False:
+                    return "NO"
+                return "NOT DETERMINED"
+
+            story.append(
+                Paragraph(
+                    "<b>Appendix: Zoned Risk Assessment (IEC 62305-2:2024):</b>",
+                    styles["Heading2"],
+                )
+            )
+            protection_required = zoned_risk_result.get("protection_required")
+            story.append(
+                Paragraph(
+                    f"Assessment status: {_esc(zoned_risk_result.get('status', 'NOT SUPPLIED'))} | "
+                    f"Protection required: {_fmt_bool(protection_required)} | "
+                    f"Tolerable risk R_T = {_esc(zoned_risk_result.get('tolerable_risk_rt', 'n/a'))} per year",
+                    styles["Normal"],
+                )
+            )
+            zone_table_data = [
+                ["Zone", "R (L1) /yr", "R (L2) /yr", "R total /yr", "Within R_T", "F total /yr"]
+            ]
+            for zone in zoned_risk_result.get("zones") or []:
+                zone_table_data.append(
+                    [
+                        _esc(zone.get("zone_id", "")),
+                        f"{float(zone.get('risk_l1') or 0.0):.3e}",
+                        f"{float(zone.get('risk_l2') or 0.0):.3e}",
+                        f"{float(zone.get('risk_total') or 0.0):.3e}",
+                        _fmt_bool(zone.get("risk_within_tolerable")),
+                        f"{float(zone.get('frequency_total') or 0.0):.3e}",
+                    ]
+                )
+            t_zones = Table(zone_table_data, colWidths=[110, 80, 80, 90, 80, 90])
+            t_zones.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E0F2FE")),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 9),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#D1D5DB")),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ]
+                )
+            )
+            story.append(t_zones)
+            surroundings = zoned_risk_result.get("surroundings")
+            if surroundings is not None:
+                story.append(
+                    Paragraph(
+                        f"Annex E surroundings risk (Table E.1): "
+                        f"R_1E = {float(surroundings.get('risk_l1e') or 0.0):.3e} /yr "
+                        f"(within R_T: {_fmt_bool(surroundings.get('within_tolerable_l1'))}); "
+                        f"R_2E = {float(surroundings.get('risk_l2e') or 0.0):.3e} /yr "
+                        f"(within R_T: {_fmt_bool(surroundings.get('within_tolerable_l2'))}).",
+                        styles["Normal"],
+                    )
+                )
+            story.append(Spacer(1, 12))
 
         # ---------------------------------------------------------------
         # Provenance block (D-015): input fingerprint + caller-supplied

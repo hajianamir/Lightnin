@@ -12,7 +12,8 @@
 > equations as a lightning-impulse touch/step limit (**D-001 scope**), unverified
 > engineering models and missing product/site evidence. The zoned IEC 62305-2 risk engine
 > matches the Annex F case studies, but its inputs are not verified by the software.
-> The release verdict remains NOT VERIFIED; see the [`follow-up audit`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md)
+> The release verdict remains NOT VERIFIED; see the [`follow-up audit`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md),
+> the [`2026-12-23 performance audit`](docs/vv/INDEPENDENT_AUDIT_2026-12-23.md) (D-044),
 > and [`release report`](docs/vv/RELEASE_REPORT.md).
 > This software is a **verification tool, not a certification**. It must never be
 > presented as legal certification, standards conformance, or approval of an
@@ -42,16 +43,16 @@ Lightnin/
 │   ├── geometry/          # Rolling sphere, protective angle, mesh methods
 │   └── reporting/         # DOCX/PDF renderers, provenance & scope notices
 ├── services/
-│   ├── calculation-engine/# aegislps_engine — 23+ verified calculation modules
+│   ├── calculation-engine/# aegislps_engine — 26 calculation modules
 │   └── api/               # FastAPI app (/api/v1/**, health, reports, exports)
 ├── apps/
 │   ├── web/               # React SPA (dev server proxies /api → :8000)
 │   └── desktop/           # Tauri sidecar configuration
-├── tests/                 # ~60 suites: oracles, property/mutation anchors,
+├── tests/                 # 61 suites: oracles, property/mutation anchors,
 │   │                      # characterization baselines, API contract tests
 │   └── e2e/               # Real-browser GUI e2e (Playwright / Chromium)
 ├── benchmarks/            # bench_core.py — latency + oracle-enforced benchmarks
-└── docs/                  # Clause oracles, specs, ADRs, KNOWN_ISSUES,
+└── docs/                  # Bundled clause oracles (HTML), ADRs, KNOWN_ISSUES,
                            # and docs/vv/ — the full verification package
 ```
 
@@ -61,18 +62,19 @@ Lightnin/
 
 | Framework | Role |
 |---|---|
-| **IEC 62305:2024 Parts 1–4** | Primary calculation basis (bundled clause oracles in `docs/62305-*.md`) |
-| **IEEE Std 80-2013 / 81-2025 / 142-2007** | Touch/step tolerances, grounding context — kept strictly separate from IEC results |
+| **IEC 62305:2024 Parts 1–4** | Primary calculation basis (bundled clause oracles `docs/IEC_62305-*-2024.html`) |
+| **IEEE Std 80-2013** | Touch/step tolerances, grounding context — kept strictly separate from IEC results |
 | **NFPA / EN** | Profiles registered for separation only; no calculations sourced (OUT OF SCOPE) |
 
-Profiles are enforced by `aegislps_standards.profiles.profile_for_engine` — a calculation may consume exactly one framework profile per computation, and results are never blended into a single "compliant" claim.
+Framework separation is by construction: each engine declares exactly one framework profile in `aegislps_standards.profiles` (`profile_for_engine` resolves an engine id to its single owning profile and raises if an engine is claimed by zero or two profiles), and results are never blended into a single "compliant" claim. The registry is data, not a runtime gate: no engine consults it during a calculation, so separation rests on the declared ownership plus code review, not on enforcement at call time.
 
 ## Quick start
 
 ### Windows (one command)
 
 ```bat
-start.bat              :: install if needed, then launch API + web
+start.bat              :: install prerequisites if needed, then launch API + web UI
+start.bat --no-web     :: launch API only (skip the web UI window)
 start.bat --test       :: install, then run the pytest suite
 start.bat --reinstall  :: clean reinstall
 ```
@@ -108,7 +110,7 @@ npm run dev --workspace=apps/web
 # Python: lint, format, types, full suite
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/mypy --config-file mypy.toml
-.venv/bin/pytest tests/ -q                     # 1571 passed, 2 skipped, 1 xfailed
+.venv/bin/pytest tests/ -q                     # 1607 passed, 2 skipped, 1 xfailed
 
 # Frontend: unit tests, types, build, audit
 npm test                                        # vitest
@@ -116,7 +118,7 @@ npm run build --workspace=apps/web              # tsc + vite build
 npm audit --audit-level=moderate
 
 # GUI end-to-end (real Chromium + real API + Vite)
-node tests/e2e/gui_e2e.mjs                      # 40 checks; nonzero exit on any failure
+node tests/e2e/gui_e2e.mjs                      # nonzero exit on any failed check
 
 # Benchmarks (latency + independent oracles; exits nonzero on oracle mismatch)
 .venv/bin/python benchmarks/bench_core.py --iterations 200
@@ -130,18 +132,19 @@ CI (`.github/workflows/ci.yml`) runs `python-tests`, `frontend-build`, and `gui-
 |---|---|
 | **Release verdict & outstanding work** | [`docs/vv/RELEASE_REPORT.md`](docs/vv/RELEASE_REPORT.md) |
 | **Independent audit follow-up** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-12.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-12.md) |
+| **2026-12-23 performance audit (D-044)** | [`docs/vv/INDEPENDENT_AUDIT_2026-12-23.md`](docs/vv/INDEPENDENT_AUDIT_2026-12-23.md) |
+| **In-app help guideline (comprehensive HTML reference)** | [`apps/web/public/help.html`](apps/web/public/help.html) — open via the **? help icon** in the web workbench header (served at `/help.html`) |
 | Deliverables index (15/15) | [`docs/vv/README.md`](docs/vv/README.md) |
-| Defect register (D-001…D-036) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
+| Defect register (D-001…D-044) | [`docs/vv/DEFECT_REGISTER.md`](docs/vv/DEFECT_REGISTER.md) |
 | Calculation register (every formula + oracle) | [`docs/vv/CALCULATION_REGISTER.md`](docs/vv/CALCULATION_REGISTER.md) |
 | Traceability matrix (clause → code → test) | [`docs/vv/TRACEABILITY_MATRIX.md`](docs/vv/TRACEABILITY_MATRIX.md) |
 | Standards register & framework separation | [`docs/vv/STANDARDS_REGISTER.md`](docs/vv/STANDARDS_REGISTER.md) |
 | Source review ledger / research bibliography | [`docs/vv/SOURCE_REVIEW_LEDGER.md`](docs/vv/SOURCE_REVIEW_LEDGER.md), [`docs/vv/RESEARCH_BIBLIOGRAPHY.md`](docs/vv/RESEARCH_BIBLIOGRAPHY.md) |
 | Numerical & GUI verification reports | [`docs/vv/NUMERICAL_VERIFICATION_REPORT.md`](docs/vv/NUMERICAL_VERIFICATION_REPORT.md), [`docs/vv/GUI_VERIFICATION_REPORT.md`](docs/vv/GUI_VERIFICATION_REPORT.md) |
-| Requirements / architecture specs | `docs/01_…`, `docs/02_…`, `docs/04_…`, `docs/21_…` |
 | Open historical findings | [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) |
 | Architecture decision records | `docs/adr/` |
 
-Clause-verification oracles (`docs/62305-*.md`, `docs/80-2013.md`, `docs/81-2025.md`, `docs/142-2007.md`) are reference texts for tests — **never copy text from them into new documents or artifacts.**
+Clause-verification oracles (the bundled `docs/IEC_62305-*-2024.html`, `docs/IEC_62561-*.html` and `docs/IEEE_80-2013.html` texts) are reference texts for tests — **never copy text from them into new documents or artifacts.**
 
 ## Working with AI agents
 

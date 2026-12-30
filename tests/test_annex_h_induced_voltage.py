@@ -8,7 +8,12 @@ primary source (docs/62305-4-2024.md, Annex H, lines 4331-4500):
   l_eq  = l_p + l'
   H.1   U_i1 = 0,7 * h * k_c * k_s2 * l_eq                     (S1)
   H.2   U_i2 = k_s1 * k_s2 * S * q,  S = (l_p + l_o) * w       (S2)
-  H.3   U_i3 = 0,7 * k_s1 * k_s2 * h * l_eq                    (S3)
+  H.3   U_i3 = 0,7 * k_s1 * k_s2 * h * l_eq_s3                 (S3)
+
+Audit F-09 oracle change: H.4 prints l_eq = l_p + l_o (its symbol list still
+defines l_o'), while H.2 defines l_eq = l_p + l'. U_i3 therefore uses
+l_eq_s3 = l_p + l_o; the pre-audit test used l_p + l' for both. Original
+H.2-based expectations are preserved in test_eq_h1_* (U_i1 unchanged).
 
 with Table H.1 q = 10 / 7,5 / 5 / 5 kV/m^2 for LPL I / II / III / IV,
 Table H.2 k_c = 1 / 0,66 / 0,44 for 1 / 2 / >=3 down conductors and Table H.3
@@ -128,11 +133,16 @@ def test_eq_h2_near_flash_hand_calculation():
 
 
 def test_eq_h3_service_flash_hand_calculation():
-    """Eq. (H.3): U_i3 = 0,7 k_s1 k_s2 h l_eq."""
+    """Eq. (H.3): U_i3 = 0,7 k_s1 k_s2 h l_eq with H.4's printed l_eq = l_p + l_o
+    (audit F-09; previously the H.2 length l_p + l' was reused for U_i3)."""
     res = InducedVoltageEngine.evaluate(InducedVoltageInput(**BASE))
     h = _h(1.0, 5.0, 50.0)
-    l_eq = 10.0 + _l_prime(1.0, 5.0, 20.0)
-    assert res.u_i3_kv == pytest.approx(0.7 * 1.0 * 1.0 * h * l_eq, rel=1e-12)
+    l_eq_s3 = 10.0 + 20.0
+    assert res.l_eq_s3_m == pytest.approx(l_eq_s3, rel=1e-12)
+    assert res.u_i3_kv == pytest.approx(0.7 * 1.0 * 1.0 * h * l_eq_s3, rel=1e-12)
+    # The printed-text inconsistency must be disclosed when the lengths differ.
+    assert res.l_eq_m != pytest.approx(res.l_eq_s3_m)
+    assert any("printed inconsistency" in note for note in res.notes)
 
 
 @pytest.mark.parametrize("lpl,q", [("I", 10.0), ("II", 7.5), ("III", 5.0), ("IV", 5.0)])
@@ -342,8 +352,11 @@ def test_equipment_withstand_from_annex_h_selects_max_by_default():
     )
     res = box[0]
     assert eq.induced_voltage_kv == pytest.approx(max(res.u_i1_kv, res.u_i2_kv, res.u_i3_kv))
-    # For this geometry the S2 (near-flash) component dominates.
-    assert eq.induced_voltage_kv == pytest.approx(res.u_i2_kv)
+    # Audit F-09 consequence: with H.4's printed l_eq = l_p + l_o = 30 m, U_i3
+    # (approx 1505 kV) now exceeds U_i2 (1500 kV) for this geometry; under the
+    # pre-audit H.2-length reuse U_i2 dominated. The max-selection assertion
+    # above is unchanged; only which component attains the max moved.
+    assert eq.induced_voltage_kv == pytest.approx(res.u_i3_kv)
 
 
 @pytest.mark.parametrize("src,attr", [("S1", "u_i1_kv"), ("S2", "u_i2_kv"), ("S3", "u_i3_kv")])
@@ -361,14 +374,21 @@ def test_equipment_withstand_rejects_bad_source():
 
 
 def test_u_i_feeds_clause_c1_requirement():
-    """U_i from Annex H must reduce the required U_p/f per Eq. (C.1)."""
+    """U_i from Annex H must reduce the required U_p/f per Eq. (C.1).
+
+    D-044/O-2 (2026-12-23 audit): this case has U_i (~408 kV) >> U_w (4 kV).
+    Pre-fix the helper returned the raw Eq. (C.1) difference,
+    (4.0 - U_i) / 2 = -202.14 kV (original oracle, preserved here); the
+    helper now clamps to 0.0 — no permissible SPD level remains."""
     from aegislps_engine.spd_coordination import SPDCoordinationEngine
 
     eq = EquipmentWithstand.from_annex_h(uw_kv=4.0, which_source="S1", **BASE, n_down_conductors=4)
+    assert eq.induced_voltage_kv > eq.uw_kv
+    assert (4.0 - eq.induced_voltage_kv) / 2.0 == pytest.approx(-202.14, abs=0.01)
     u_req = SPDCoordinationEngine.calculate_required_upf_c1(
         eq.uw_kv, eq.induced_voltage_kv, eq.reflection_coefficient_kr
     )
-    assert u_req == pytest.approx((4.0 - eq.induced_voltage_kv) / 2.0, rel=1e-12)
+    assert u_req == 0.0
 
 
 def test_shielded_installation_yields_zero_and_restores_full_withstand():
